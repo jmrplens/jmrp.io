@@ -18,9 +18,9 @@ draft: false
 tags: ["Security", "Cryptography", "Firmware", "ESP32"]
 faq:
   - question: "¿Cómo puede ser seguro un PIN de 4 dígitos en un gestor de contraseñas hardware?"
-    answer: "Un PIN de 4 dígitos solo es seguro porque dos defensas complementarias acotan dónde puede adivinar un atacante. Una protección contra fuerza bruta online permite unos diez intentos antes de borrar el llavero, y la derivación de clave vinculada al dispositivo mezcla un secreto por-chip en la clave para que un barrido offline por GPU del espacio de 10.000 PINs no pueda reproducirse fuera del chip original."
+    answer: "Un PIN de 4 dígitos solo es seguro porque dos defensas complementarias acotan dónde puede adivinar un atacante. Una protección contra fuerza bruta online permite unos diez intentos antes de que un restablecimiento de fábrica borre el llavero, y la derivación de clave vinculada al dispositivo mezcla un secreto por-chip en la clave para que un barrido offline por GPU del espacio de 10.000 PINs no pueda reproducirse fuera del chip original."
   - question: "¿Por qué un número alto de iteraciones de PBKDF2 no protege un PIN en un microcontrolador?"
-    answer: "El número de iteraciones debe ser lo bastante bajo como para que el desbloqueo del usuario legítimo sea llevadero, unos 2 segundos, lo que significa 175.000 iteraciones en el ESP32-S3 y 40.000 en el ESP32 clásico. Las 600.000 recomendadas por OWASP empujarían un solo desbloqueo a unos 5 segundos en el S3 y 24 en el ESP32 clásico, mientras una sola GPU sigue barriendo los 10.000 PINs en medio segundo con ese recuento."
+    answer: "El número de iteraciones debe ser lo bastante bajo como para que el desbloqueo del usuario legítimo sea llevadero. Los recuentos de producción, 175.000 iteraciones en el ESP32-S3 y 40.000 en el ESP32 clásico, se eligieron para un desbloqueo de unos 2 segundos; medido de principio a fin, un desbloqueo tarda entre 1,8 y 2,4 s en las placas S3 y entre 2,8 y 4,8 s en las clásicas. Las 600.000 recomendadas por OWASP costarían 2,84 s solo de derivación de clave en el S3 (medido) y unos 23 s en el ESP32 clásico (calculado), mientras una sola GPU sigue barriendo los 10.000 PINs de cuatro dígitos en medio segundo con ese recuento."
   - question: "¿Qué es la vinculación al dispositivo en la derivación de clave?"
     answer: "La vinculación al dispositivo mezcla un deviceSecret por-chip de 32 bytes en la clave que produce PBKDF2, usando HKDF. El verificador almacenado en flash solo se reproduce entonces en el chip original, así que un atacante que vuelque la flash sigue sin poder recalcular la clave sin el secreto, convirtiendo un ataque offline de fuerza bruta de lineal a categóricamente imposible."
   - question: "¿De dónde sale el secreto del dispositivo por-chip en el ESP32?"
@@ -60,15 +60,19 @@ import AttackSurfaceMatrix from "@components/ui/AttackSurfaceMatrix.astro";
 import EFuseFlow from "@components/ui/EFuseFlow.astro";
 import Collapsible from "@components/ui/Collapsible.astro";
 
-Un PIN de cuatro dígitos tiene diez mil valores posibles. No es una errata ni un marcador de posición para "ya pondremos uno más largo luego": es el secreto real que desbloquea el llavero de **[un gestor de contraseñas hardware que estoy construyendo](https://kleidos.dev/es/) (aún sin publicar)**, un dispositivo de clase ESP32 que guarda tus credenciales en su flash interna. Diez mil. Una sola GPU moderna recorre diez mil de _cualquier cosa_ antes de que termines de leer esta frase.
+{/* cspell:ignore Cardputer */}
+
+Un PIN de cuatro dígitos tiene diez mil valores posibles. No es una errata ni un marcador de posición para "ya pondremos uno más largo luego": es una opción real para el secreto que desbloquea el llavero de **[un gestor de contraseñas hardware que estoy construyendo](https://kleidos.dev/es/) (aún sin publicar)**, un dispositivo de clase ESP32 que guarda tus credenciales en su flash interna. Diez mil. Una sola GPU moderna recorre diez mil de _cualquier cosa_ antes de que termines de leer esta frase.
 
 Entonces, ¿cómo es eso seguro? La respuesta honesta es que en un microcontrolador normalmente _no lo es_, y el arreglo habitual (subir el número de iteraciones de derivación de clave hasta que la fuerza bruta "tarde demasiado") falla en silencio en este tipo de silicio. Este artículo va sobre el arreglo que sí funciona: vincular la clave al chip físico para que cada intento offline necesite un secreto que el atacante no puede extraer, mientras una pequeña protección en el dispositivo se encarga de los intentos que alguien hace a mano.
 
-El "vale" del título es una afirmación sobre los builds endurecidos (`_secure`). Un build abierto, flasheable por desarrolladores, solo tiene el bloqueo en el dispositivo, que no hace nada contra una copia de la flash, y en el ESP32-S3 la ruta endurecida sigue esperando un paso de aprovisionamiento que queme su clave eFuse: mientras no exista, un build endurecido del S3 no puede ni crear un llavero ([detalles más abajo](#una-nota-a-pie-que-te-debo-la-clave-del-esp32-s3-aún-no-está-aprovisionada)).
+El "vale" del título es una afirmación sobre los builds endurecidos (`_secure`). Un build abierto, flasheable por desarrolladores, solo tiene el bloqueo en el dispositivo, que no hace nada contra una copia de la flash, y en el ESP32-S3 la ruta endurecida necesita un paso más: hay que quemar su clave eFuse antes del primer arranque, y un S3 endurecido sin ella se niega a crear un llavero ([detalles más abajo](#una-nota-a-pie-que-te-debo-la-clave-del-esp32-s3-se-quema-antes-del-primer-arranque)).
+
+Cuatro dígitos tampoco es ya lo predeterminado. Los llaveros nuevos piden seis desde el 2026-11-15, las placas táctiles admiten de 6 a 32 dígitos o una frase de paso de 8 a 32 caracteres, y las placas con teclado una frase de paso de 8 a 32. Pero en las placas que solo tienen botones, cuatro dígitos sigue siendo una de las tres longitudes que puedes elegir (4, 6 u 8), así que es el secreto más pequeño que acepta el dispositivo y el caso que defiende este artículo: si cuatro dígitos aguantan, cualquier secreto más largo también.
 
 <TLDRSummary title="TL;DR: por qué un PIN de 4 dígitos sobrevive a un volcado de flash">
 - Un PIN de 4 dígitos son **10⁴ = 10.000** combinaciones. Una RTX 5090 ejecuta PBKDF2-HMAC-SHA256 a **~11,16 MH/s** con 999 iteraciones; escalado a las 175.000 que usa el ESP32-S3, siguen siendo unos **63.700 intentos por segundo**, así que barre cada PIN offline en **unos 0,16 s**.
-- El número de iteraciones de PBKDF2 **no te salva en un MCU**: el conteo se dimensiona para un desbloqueo de ~2 segundos en el dispositivo, y sea cual sea el conteo que haga eso llevadero, una GPU lo hace muchísimo más rápido.
+- El número de iteraciones de PBKDF2 **no te salva en un MCU**: el conteo se elige para un desbloqueo de unos 2 segundos en el dispositivo, y sea cual sea el conteo que lo mantenga llevadero, una GPU lo hace muchísimo más rápido.
 - Las dos amenazas son distintas. El adivinado **online** (alguien con el dispositivo en la mano) está acotado por una protección de **lockout / borrado-tras-10**. El adivinado **offline** (alguien que volcó la flash) necesita una defensa diferente.
 - Esa defensa es la **vinculación al dispositivo**: tras PBKDF2, se mezcla un `deviceSecret` por-chip con **HKDF** (RFC 5869). En el ESP32-S3 el secreto es un **eFuse-HMAC** que la CPU no puede leer; en el ESP32 clásico es un **pepper en NVS**.
 - Una clave vinculada al dispositivo solo se reproduce en el chip original, así que un barrido offline por GPU de un espacio de 10.000 claves se convierte en un ataque offline **imposible**: una ganancia categórica, no lineal.
@@ -115,22 +119,22 @@ La diferencia entre **online** y **offline** lo es todo aquí. _Online_ es el la
 
 <AttackSurfaceMatrix
   title="Online vs offline: dos atacantes distintos, dos controles distintos"
-  ariaLabel="El atacante online tiene el dispositivo en la mano y teclea PINs en el teclado; lo detiene la protección contra fuerza bruta, que bloquea y borra tras 10 intentos. El atacante offline ha volcado la flash y muele intentos en una GPU; lo detiene la derivación de clave vinculada al dispositivo, porque el secreto por-chip no puede reproducirse fuera del chip."
+  ariaLabel="El atacante online tiene el dispositivo en la mano y teclea PINs en el teclado; lo detiene la protección contra fuerza bruta, que bloquea y, tras 10 intentos, borra el llavero con un restablecimiento de fábrica. El atacante offline ha volcado la flash y muele intentos en una GPU; lo detiene la derivación de clave vinculada al dispositivo, porque el secreto por-chip no puede reproducirse fuera del chip."
   lanes={[
     {
       kind: "online",
       title: "Atacante online",
       subtitle: "Tiene el dispositivo, teclea PINs",
-      rate: "~10 intentos, y luego se borra el llavero",
+      rate: "~10 intentos, y luego un restablecimiento de fábrica",
       can: [
         "Introducir PINs en el teclado del dispositivo",
         "Apagar y volver a encender para intentarlo de nuevo",
       ],
       cannot: [
         "Saltarse el contador de intentos persistente",
-        "Adelantar al temporizador de lockout respaldado por el RTC",
+        "Acortar un lockout cortando la corriente",
       ],
-      stoppedBy: "Protección contra fuerza bruta (lockout y luego borrado al 10)",
+      stoppedBy: "Protección contra fuerza bruta (lockout y luego restablecimiento de fábrica al 10)",
     },
     {
       kind: "offline",
@@ -151,7 +155,7 @@ La diferencia entre **online** y **offline** lo es todo aquí. _Online_ es el la
 
 ### El techo online: lockout y luego borrado
 
-El lado online es la mitad fácil, y es la que la mayoría de productos resuelve bien. Mi firmware lleva la cuenta de los intentos fallidos consecutivos en NVS para que el conteo sobreviva a un reinicio o a un ciclo de deep-sleep, y escala: nada en los tres primeros intentos, un lockout de 30 segundos para los intentos del cuatro al seis, un lockout de 300 segundos del siete al nueve, y un **borrado completo del llavero al décimo**. La fecha límite del lockout se guarda contra el reloj de tiempo real, así que quitar la corriente no resetea el temporizador.
+El lado online es la mitad fácil, y es la que la mayoría de productos resuelve bien. Mi firmware lleva la cuenta de los intentos fallidos consecutivos en NVS para que el conteo sobreviva a un reinicio o a un ciclo de deep-sleep, y escala: nada en los tres primeros intentos, un lockout de 30 segundos para los intentos del cuatro al seis, un lockout de 300 segundos del siete al nueve, y al décimo un **restablecimiento de fábrica** que borra el llavero. En los builds endurecidos (`_secure`) el conteo guardado lleva un MAC con clave del secreto del dispositivo, así que nadie puede falsificar uno más bajo, y un conteo que no supera su comprobación se bloquea ante el fallo; los builds abiertos guardan un contador sin proteger. Quitar la corriente tampoco da tiempo. El StickS3, el Cardputer y el T-Deck no tienen reloj de tiempo real contra el que guardar una fecha límite, así que en ellos el lockout es una cuenta atrás monótona en RAM que se rearma entera tras cualquier reinicio: cortar la corriente nunca acorta un lockout, solo lo hace empezar de nuevo.
 
 <Code lang="cpp" title="brute_force_guard.cpp: el techo online">
 ```cpp
@@ -163,22 +167,28 @@ static constexpr uint32_t kLongLockSec    = 300;
 
 uint32_t BruteForceGuard::registerFailure() {
     NvsStore prefs;
-    prefs.open(kNvsNs, NvsStore::OpenMode::ReadWrite);
-
-    uint8_t attempts = prefs.getU8(kNvsAttempts, 0) + 1;
-    prefs.setU8(kNvsAttempts, attempts);
+    if (!prefs.open(kNvsNs, NvsStore::OpenMode::ReadWrite)) {
+        return kLongLockSec;          // can't persist the attempt: fail closed
+    }
+    uint8_t attempts = 0;
+    // ... read the stored count. On _secure builds it carries a MAC keyed by
+    // the device secret: a forged count forces the reset below, and a count
+    // that can't be checked returns kLongLockSec, never a fresh zero ...
+    ++attempts;
+    // ... persist the new count (and, on _secure builds, its new MAC) ...
 
     if (attempts >= kWipeThreshold) {
-        return UINT32_MAX;            // caller MUST wipe the vault
+        return UINT32_MAX;            // caller MUST factory-reset the device
     }
     uint32_t lockoutSec = getLockoutDuration(attempts);
-    // ... persist an RTC-relative unlock time so it survives power loss ...
+    // ... arm the lockout; without a trusted clock it is a monotonic countdown
+    // in RAM that restarts in full after any reboot ...
     return lockoutSec;
 }
 ```
 </Code>
 
-Esta es la defensa canónica para un secreto corto, y es lo que quiere decir [NIST SP 800-63B](https://csrc.nist.gov/pubs/sp/800/63/b/4/final) cuando te dice que **limites la tasa del adivinado online**. Su revisión 4 topa los intentos fallidos consecutivos en 100 deshabilitando el autenticador, y añade una cláusula más estricta dirigida justo a secretos como un PIN: cuando el secreto de autenticación lleva **menos de 64 bits** de entropía, el verificador _deberá_ limitar la tasa del número total de intentos fallidos consecutivos. Un PIN de 13,3 bits cae de lleno dentro de esa cláusula. Para un atacante que teclea físicamente en el teclado, un PIN de 10.000 valores tras un "tienes unos diez intentos, y luego borro todo" es genuinamente fuerte. Diez intentos de diez mil son un 0,1 % de probabilidad, y solo tienes una pasada.
+Esta es la defensa canónica para un secreto corto, y es lo que quiere decir [NIST SP 800-63B](https://csrc.nist.gov/pubs/sp/800/63/b/4/final) cuando te dice que **limites la tasa del adivinado online**. Su revisión 4 topa los intentos fallidos consecutivos en 100 deshabilitando el autenticador, y añade una cláusula más estricta dirigida justo a secretos como un PIN: cuando el secreto de autenticación lleva **menos de 64 bits** de entropía, el verificador _deberá_ limitar la tasa del número total de intentos fallidos consecutivos. Un PIN de 13,3 bits cae de lleno dentro de esa cláusula. Para un atacante que teclea físicamente en el teclado, un PIN de 10.000 valores tras un "tienes unos diez intentos, y luego borro todo" es genuinamente fuerte. Diez intentos de diez mil son un 0,1 % de probabilidad contra un PIN de 4 dígitos (un 0,001 % contra los 6 dígitos predeterminados), y solo tienes una pasada.
 
 <Callout type="keypoint" title="Todo el problema en una frase">
 La protección contra fuerza bruta solo acota los intentos **en el dispositivo**. En el momento en que un atacante puede desoldar la flash y adivinar **fuera del dispositivo**, el contador deja de importar: nunca llaman a mi código. Ese carril offline es lo que cierra el resto de este artículo.
@@ -190,22 +200,43 @@ La protección contra fuerza bruta solo acota los intentos **en el dispositivo**
 
 La respuesta de manual a "mi secreto tiene poca entropía" es un [KDF basado en contraseña](https://datatracker.ietf.org/doc/html/rfc8018#section-5.2) con un factor de trabajo alto. PBKDF2 ([RFC 8018](https://datatracker.ietf.org/doc/html/rfc8018#section-5.2), el PKCS#5 actual; [NIST SP 800-132](https://csrc.nist.gov/pubs/sp/800/132/final) para la derivación de clave basada en contraseña) te deja elegir un número de iteraciones, y la [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) recomienda **600.000 iteraciones** de PBKDF2-HMAC-SHA256. Haz cada intento lo bastante caro y hasta un espacio de claves pequeño se vuelve molesto de barrer. Esa es la teoría.
 
-Se rompe en un microcontrolador por una razón física sencilla: **el factor de trabajo ralentiza al dispositivo legítimo mucho más de lo que ralentiza al atacante.** El número de iteraciones tiene que ser lo bastante bajo como para que el desbloqueo del _usuario_ sea llevadero, y en este silicio ese techo es bajo. Mis builds de producción usan **175.000 iteraciones en el ESP32-S3 y 40.000 en el ESP32 clásico**, cada uno dimensionado para un desbloqueo de unos **2 segundos** (medido: unos 1,55 s de derivación de clave en el S3 y 1,6 s en el chip clásico, ambos a 240 MHz). El S3 se permite el recuento mayor porque su derivación maneja directamente el periférico SHA, a unos 8,8 µs por iteración; el ESP32 clásico ejecuta un SHA-256 software propio a unos 39,4 µs. Las 600.000 recomendadas por OWASP empujarían un solo desbloqueo a unos **5 segundos** en el S3 y unos **24 segundos** en el ESP32 clásico. Cinco segundos es mucha espera en un dispositivo que desbloqueas muchas veces al día, y casi medio minuto en el chip clásico es inutilizable, no solo incómodo. Por eso [la hoja de ruta de Kleidos](https://kleidos.dev/es/roadmap/#dropped) incluye las 600.000 iteraciones entre las opciones descartadas.
+Se rompe en un microcontrolador por una razón física sencilla: **el factor de trabajo ralentiza al dispositivo legítimo mucho más de lo que ralentiza al atacante.** El número de iteraciones tiene que ser lo bastante bajo como para que el desbloqueo del _usuario_ sea llevadero, y en este silicio ese techo es bajo. Mis builds de producción usan **175.000 iteraciones en el ESP32-S3 y 40.000 en el ESP32 clásico**, recuentos elegidos para un desbloqueo de unos **2 segundos** en un build abierto. El S3 se permite el recuento mayor porque su derivación maneja directamente el periférico SHA; el ESP32 clásico ejecuta un SHA-256 software propio. Medida a 240 MHz, la derivación de clave por sí sola tarda **0,83 s** en el S3 (4,73 µs por iteración, lo mismo en cuatro placas S3 en noviembre de 2026, después de que un bucle de derivación más ligero la bajara de unos 1,42 s) y **entre 1,50 y 1,56 s** en el chip clásico (de 37,4 a 39,0 µs por iteración). Un desbloqueo completo añade la carga del llavero y unos 0,8 s de respuesta en pantalla, así que de principio a fin queda entre 1,8 y 2,4 s en las placas S3 y entre 2,8 y 4,8 s en las clásicas (tabla más abajo). Las 600.000 recomendadas por OWASP costarían **2,84 s** solo de derivación en el S3 (medido), unos 4 s de desbloqueo completo en un StickS3 (calculado) y unos **23 segundos** de derivación en el ESP32 clásico (calculado a partir del coste por iteración: de 22,4 a 23,4 s). Cuatro segundos es mucha espera en un dispositivo que desbloqueas muchas veces al día, y casi medio minuto en el chip clásico es inutilizable, no solo incómodo. Por eso [la hoja de ruta de Kleidos](https://kleidos.dev/es/roadmap/#dropped) incluye las 600.000 iteraciones entre las opciones descartadas.
 
 ### Lo que de verdad le cuesta al usuario subir las iteraciones
 
 <DeltaCompare
   title="Lo que de verdad le cuesta al usuario subir las iteraciones"
   unit=" s"
-  caption="Cada fila es un solo desbloqueo con el conteo de producción (175.000 en el S3, 40.000 en el ESP32 clásico) frente a las 600.000 de OWASP, que son 3,4 veces las iteraciones en el S3 y 15 en el ESP32 clásico. El usuario lo paga entero; el atacante apenas lo nota."
-  ariaLabel="Dos filas comparando un desbloqueo con el conteo de iteraciones de producción frente a las 600.000 recomendadas por OWASP. En el ESP32-S3, 175.000 iteraciones tardan unos 2 segundos y 600.000 tardan unos 5,3 segundos. En el ESP32 clásico, 40.000 tardan unos 2 segundos y 600.000 tardan unos 24 segundos. Una GPU sigue barriendo los 10.000 PINs en medio segundo incluso con 600.000."
+  caption="Las dos filas son la derivación de clave de un desbloqueo, con el conteo de producción (175.000 en el S3, 40.000 en el ESP32 clásico) frente a las 600.000 de OWASP, que son 3,4 veces las iteraciones en el S3 y 15 en el ESP32 clásico. La fila del S3 está medida (noviembre de 2026). En el ESP32 clásico la cifra de 40.000 está medida en un StickC Plus2 y la de 600.000 está calculada a partir de los 37,4 µs por iteración de esa placa. Un desbloqueo completo suma el resto de su trabajo a cualquiera de las dos cifras (unos 1,2 s en un StickS3). El usuario lo paga entero; el atacante apenas lo nota."
+  ariaLabel="Dos filas comparando la derivación de clave de un desbloqueo con el conteo de iteraciones de producción frente a las 600.000 recomendadas por OWASP. En el ESP32-S3, medido, 175.000 iteraciones tardan 0,83 segundos y 600.000 tardan 2,84 segundos. En el ESP32 clásico, 40.000 iteraciones tardan 1,5 segundos medidos y 600.000 unos 22,4 segundos calculados. Una GPU sigue barriendo los 10.000 PINs de cuatro dígitos en medio segundo incluso con 600.000."
   rows={[
-    { label: "ESP32-S3", before: 2, after: 5.3, lowerIsBetter: true },
-    { label: "ESP32 clásico", before: 2, after: 24, lowerIsBetter: true },
+    { label: "ESP32-S3 (medido)", before: 0.83, after: 2.84, lowerIsBetter: true },
+    { label: "ESP32 clásico (600k calculado)", before: 1.5, after: 22.4, lowerIsBetter: true },
   ]}
 />
 
-El gráfico muestra el único mando que te da el número de iteraciones: _hacer esperar más al usuario_. Subir el S3 de 175.000 a 600.000 convierte un desbloqueo de 2 segundos en uno de 5 (el ESP32 clásico sale mucho peor parado, unos 24 segundos). Mientras tanto, el lado del atacante en el balance apenas se mueve: escalada a 600.000 iteraciones, una sola RTX 5090 sigue moliendo unos 18.600 intentos por segundo, y un espacio de 10.000 claves se despeja en medio segundo. El MCU hace _una_ derivación en un segundo y medio; con el mismo recuento, la GPU hace decenas de miles cada segundo. Estás compitiendo contra un velocista mientras los lastres en los tobillos te los pones tú.
+El gráfico muestra el único mando que te da el número de iteraciones: _hacer esperar más al usuario_. Subir el S3 de 175.000 a 600.000 más que triplica su derivación de clave, de 0,83 s a 2,84 s, y convierte un desbloqueo completo de unos 2 segundos en un StickS3 en uno de unos 4 (calculado); el ESP32 clásico sale mucho peor parado, unos 23 segundos solo de derivación. Mientras tanto, el lado del atacante en el balance apenas se mueve: escalada a 600.000 iteraciones, una sola RTX 5090 sigue moliendo unos 18.600 intentos por segundo, y un espacio de 10.000 claves se despeja en medio segundo. El MCU hace _una_ derivación en 0,83 s en el S3 y en un segundo y medio en el ESP32 clásico; con el mismo recuento, la GPU hace decenas de miles cada segundo. Estás compitiendo contra un velocista mientras los lastres en los tobillos te los pones tú.
+
+Estos son los tiempos de desbloqueo completo medidos el 2026-11-27, en builds abiertos con un llavero de prueba pequeño, desde la última pulsación hasta la pantalla de inicio. El objetivo de diseño eran unos 2 segundos; las placas S3 quedan entre 1,8 y 2,4 s, y las clásicas, que gastan unos 1,5 s solo en la derivación, se pasan entre 0,8 y 2,8 s.
+
+<Table title="Tiempo de desbloqueo medido, de la última pulsación a la pantalla de inicio (builds abiertos, 2026-11-27)">
+  <thead>
+    <tr>
+      <th scope="col">Placa</th>
+      <th scope="col">Chip</th>
+      <th scope="col">Desbloqueo</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Cardputer</td><td>ESP32-S3</td><td>1,81 s</td></tr>
+    <tr><td>T-Deck</td><td>ESP32-S3</td><td>2,01 s</td></tr>
+    <tr><td>StickS3</td><td>ESP32-S3</td><td>2,05 s</td></tr>
+    <tr><td>CoreS3 SE</td><td>ESP32-S3</td><td>2,36 s</td></tr>
+    <tr><td>StickC Plus2</td><td>ESP32 clásico</td><td>2,77 s</td></tr>
+    <tr><td>Core2 v1.3</td><td>ESP32 clásico</td><td>4,17 s</td></tr>
+    <tr><td>CoreInk</td><td>ESP32 clásico</td><td>4,76 s</td></tr>
+  </tbody>
+</Table>
 
 <Callout type="warning" title="El factor de trabajo es una carrera perdida aquí">
 El número de iteraciones compra tiempo real contra una contraseña de _alta entropía_ atacada offline. Contra un PIN de 4 dígitos no compra casi nada, porque el espacio de claves es tan pequeño que incluso un coste caro por intento, multiplicado por diez mil, sigue siendo trivial en una GPU. El número de iteraciones en este dispositivo se fija para la latencia de desbloqueo, **no** como la defensa anti-fuerza-bruta. El build decide cuántas recibe un llavero nuevo, y cada llavero guarda el recuento con el que se creó en su `meta.bin` autenticado, así que subir el recuento del build nunca deja fuera a un llavero existente. El recuento no es secreto (no más que el salt): editarlo rompe el tag del registro, y el parseo lo acota antes de que PBKDF2 llegue a ejecutarse.
@@ -215,11 +246,11 @@ El número de iteraciones compra tiempo real contra una contraseña de _alta ent
 
 ## ¿Qué es la vinculación al dispositivo en la derivación de clave?
 
-La vinculación al dispositivo mezcla un `deviceSecret` de 32 bytes por chip en la clave maestra después de PBKDF2, usando HKDF. El verificador almacenado en flash solo se reproduce entonces en el chip original, así que un atacante que vuelque esa flash sigue sin poder recalcular la clave para ningún intento de PIN.
+La vinculación al dispositivo mezcla un `deviceSecret` de 32 bytes por chip en la clave de cifrado de clave después de PBKDF2, usando HKDF. El verificador almacenado en flash solo se reproduce entonces en el chip original, así que un atacante que vuelque esa flash sigue sin poder recalcular la clave para ningún intento de PIN.
 
-En el llavero de hoy esa salida de PBKDF2 es la _clave de cifrado de clave_ que desenvuelve la clave del llavero ([el artículo anterior](/es/blog/011-encrypt-then-mac-vault/#la-raíz-de-confianza-autenticar-metabin) cuenta el envoltorio); el código de vinculación la llama clave maestra, y este artículo también.
+En el llavero de hoy esa salida de PBKDF2 es la _clave de cifrado de clave_ que desenvuelve la clave del llavero ([el artículo anterior](/es/blog/011-encrypt-then-mac-vault/#la-raíz-de-confianza-autenticar-metabin) cuenta el envoltorio), KEK para abreviar, y el código de vinculación la nombra igual: la función que la vincula es `bindKek()`.
 
-El razonamiento es simple: si no puedes hacer cada intento offline lo bastante lento, haz que cada intento offline **necesite algo que el atacante no tiene**. Después de que PBKDF2 produce la clave maestra a partir del PIN y el salt, mezclo un `deviceSecret` de 32 bytes que solo el chip original puede producir. El verificador almacenado en flash se deriva entonces de esa clave maestra _vinculada_. [Un atacante que vuelca la flash](https://kleidos.dev/es/security/#threats) tiene el texto cifrado y el salt, pero recalcular la clave para cualquier intento de PIN exige ahora el secreto por-chip. En el ESP32-S3 ese secreto nunca aparece en la flash que copió: vive en un eFuse de solo lectura y el periférico HMAC lo usa sin exponerlo. En el ESP32 clásico, que no tiene ese periférico, el respaldo es un pepper guardado en NVS cifrada: sigue costándole trabajo al atacante, pero está en el chip y no fuera de su alcance, así que la garantía es más débil.
+El razonamiento es simple: si no puedes hacer cada intento offline lo bastante lento, haz que cada intento offline **necesite algo que el atacante no tiene**. Después de que PBKDF2 produce la KEK a partir del PIN y el salt, mezclo un `deviceSecret` de 32 bytes que solo el chip original puede producir. El verificador almacenado en flash se deriva entonces de esa KEK _vinculada_. [Un atacante que vuelca la flash](https://kleidos.dev/es/security/#threats) tiene el texto cifrado y el salt, pero recalcular la clave para cualquier intento de PIN exige ahora el secreto por-chip. En el ESP32-S3 ese secreto nunca aparece en la flash que copió: vive en un eFuse de solo lectura y el periférico HMAC lo usa sin exponerlo. En el ESP32 clásico, que no tiene ese periférico, el respaldo es un pepper guardado en NVS cifrada: sigue costándole trabajo al atacante, pero está en el chip y no fuera de su alcance, así que la garantía es más débil.
 
 Es como pedir, además del PIN, un ingrediente que solo existe en _este_ chip concreto y que no se puede copiar: por muy perfecta que sea la copia de la flash que se lleve el ladrón, sin ese ingrediente sus 10.000 intentos no van a ninguna parte. Este es todo el truco, y cambia el ataque de _lineal_ a _categórico_. Antes de la vinculación, el atacante offline necesita 10.000 evaluaciones baratas de PBKDF2 y gana. Después de la vinculación, necesita un secreto que físicamente no sale del chip, así que el ataque offline no se vuelve más lento: deja de existir. El único sitio donde se puede comprobar un intento es de vuelta en el dispositivo, donde la protección de lockout-y-borrado está esperando.
 
@@ -228,12 +259,12 @@ Es como pedir, además del PIN, un ingrediente que solo existe en _este_ chip co
 <Pipeline
   title="Dónde encaja la vinculación en la cadena del KDF"
   caption="Crear el llavero y desbloquearlo ejecutan esta misma cadena; el paso de vinculación es idéntico en ambas, así que el verificador solo se reproduce en el mismo chip."
-  ariaLabel="La cadena de derivación de clave, de izquierda a derecha: el PIN alimenta PBKDF2-SHA256 con el kdfSalt para producir la clave maestra; bindMasterKey mezcla el secreto del dispositivo mediante HKDF para producir la clave maestra vinculada; la clave vinculada deriva el verificador del PIN que se compara, en tiempo constante, contra el valor almacenado en flash."
+  ariaLabel="La cadena de derivación de clave, de izquierda a derecha: el PIN alimenta PBKDF2-SHA256 con el kdfSalt para producir la KEK; bindKek mezcla el secreto del dispositivo mediante HKDF para producir la KEK vinculada; la clave vinculada deriva el verificador del PIN que se compara, en tiempo constante, contra el valor almacenado en flash."
   stages={[
     { name: "PIN + kdfSalt", note: "secreto de usuario + 16 bytes aleatorios" },
     { name: "PBKDF2-SHA256", note: "175k iters en S3 (Tier 1)", via: "password" },
-    { name: "clave maestra", note: "32 bytes", via: "derive" },
-    { name: "bindMasterKey()", note: "HKDF + deviceSecret (Tier 2)", via: "master" },
+    { name: "KEK", note: "32 bytes", via: "derive" },
+    { name: "bindKek()", note: "HKDF + deviceSecret (Tier 2)", via: "KEK" },
     { name: "pinVerifier", note: "HMAC, comparación en tiempo constante", via: "bound key" },
   ]}
 />
@@ -243,7 +274,7 @@ En el firmware esto es una sola función, llamada tanto por la ruta que crea el 
 <Code lang="cpp" title="vault_meta.cpp: deriveKek(), compartida por la creación y el desbloqueo">
 ```cpp
 bool deriveKek(const char* bytes, size_t len, const std::array<uint8_t, kKdfSaltSize>& salt,
-               uint32_t iterations, std::array<uint8_t, kMasterKeySize>& kekOut) {
+               uint32_t iterations, std::array<uint8_t, kKeySize>& kekOut) {
     // Tier 1: stretch the secret, at the count THIS vault recorded.
     if (!VaultCrypto::deriveKey(bytes, len, salt.data(), salt.size(),
                                 kekOut.data(), kekOut.size(), iterations)) {
@@ -252,8 +283,8 @@ bool deriveKek(const char* bytes, size_t len, const std::array<uint8_t, kKdfSalt
     }
     // Tier 2: bind it to THIS device (a no-op on open builds). Identical in the
     // mint and in the unlock, or the verifier never reproduces.
-    if (!kleidos::crypto::bindMasterKey(salt.data(), salt.size(),
-                                        kekOut.data(), kekOut.size())) {
+    if (!kleidos::crypto::bindKek(salt.data(), salt.size(),
+                                  kekOut.data(), kekOut.size())) {
         VaultCrypto::secureWipe(kekOut.data(), kekOut.size());
         return false;
     }
@@ -297,7 +328,7 @@ El "secreto que solo este chip puede producir" tiene dos implementaciones, elegi
     <tr>
       <td>**`None`**</td>
       <td>Builds abiertos / sin capacidad</td>
-      <td>Identidad: la clave maestra se deja sin cambios</td>
+      <td>Identidad: la KEK se deja sin cambios</td>
       <td data-status="info">Sin vinculación (builds de dev reflasheables)</td>
     </tr>
   </tbody>
@@ -371,14 +402,21 @@ Esta es la parte que hace colapsar el ataque offline. Incluso con la flash volca
 
 ## Pepper en NVS: el fallback del ESP32 clásico
 
-El ESP32 clásico no tiene periférico HMAC, así que la ruta fuerte sencillamente no está disponible: no hay hardware que retenga una clave y se niegue a devolverla. El fallback es una idea vieja y bien entendida: un **[pepper](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#peppering)**. En el primer aprovisionamiento, el firmware genera un valor aleatorio de 32 bytes, lo almacena una vez, y lo recarga en cada desbloqueo a partir de entonces.
+El ESP32 clásico no tiene periférico HMAC, así que la ruta fuerte sencillamente no está disponible: no hay hardware que retenga una clave y se niegue a devolverla. El fallback es una idea vieja y bien entendida: un **[pepper](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#peppering)**. En el primer aprovisionamiento, el firmware genera un valor aleatorio de 32 bytes, lo almacena una vez, y lo recarga en cada desbloqueo a partir de entonces. Solo un almacén que responde "aquí no hay nada guardado" autoriza uno nuevo: una lectura que falla es un desbloqueo fallido, nunca un pepper nuevo, porque un pepper nuevo derivaría otra clave y dejaría huérfano el llavero existente.
 
 <Code lang="cpp" title="device_secret.cpp: computePepper() (generar una vez, luego recargar)">
 ```cpp
 bool DeviceSecret::computePepper(PepperStore& store,
                                  std::array<uint8_t, kDeviceSecretSize>& out) {
-    if (store.load(out)) {
+    const PepperLoad loaded = store.load(out);
+    if (loaded == PepperLoad::Loaded) {
         return true;                       // reload the existing pepper
+    }
+    if (loaded != PepperLoad::Absent) {
+        // The store couldn't answer. A new pepper would orphan the vault,
+        // so fail this unlock and leave the stored one alone.
+        VaultCrypto::secureWipe(out.data(), out.size());
+        return false;
     }
     // First provision on this device: generate and persist a fresh pepper.
     VaultCrypto::generateRandom(out.data(), out.size());
@@ -403,19 +441,19 @@ Ambos backends producen un `deviceSecret` de 32 bytes y se lo entregan al mismo 
 
 HKDF (RFC 5869) es un KDF de extract-then-expand publicado y analizado que convierte un secreto no uniforme en material de clave uniforme con separación de dominio, así que la construcción se mantiene estándar y citable en vez de casera. Se apoya en un único primitivo HMAC, que es lo que mantiene la salida idéntica byte a byte en host y dispositivo.
 
-Una vez que tienes un secreto del dispositivo de 32 bytes y una clave maestra de PBKDF2 de 32 bytes, hay que combinarlos en una clave nueva. La tentación es echar mano de un `HMAC(deviceSecret, master)` pelado y darlo por hecho. Yo no lo hice, porque existe un primitivo publicado y analizado construido justo para esto (la herramienta homologada en lugar de mezclar a ojo): **[HKDF](https://datatracker.ietf.org/doc/html/rfc5869)** (RFC 5869), el KDF de extract-then-expand cuyo argumento de seguridad expuso Hugo Krawczyk en [_Cryptographic Extraction and Key Derivation: The HKDF Scheme_](https://eprint.iacr.org/2010/264). HKDF te convierte un secreto no uniforme en material de clave uniforme _con separación de dominio_, y usarlo tal cual mantiene toda la construcción como algo citable y estándar en lugar de algo que me inventé un martes.
+Una vez que tienes un secreto del dispositivo de 32 bytes y una KEK de PBKDF2 de 32 bytes, hay que combinarlos en una clave nueva. La tentación es echar mano de un `HMAC(deviceSecret, kek)` pelado y darlo por hecho. Yo no lo hice, porque existe un primitivo publicado y analizado construido justo para esto (la herramienta homologada en lugar de mezclar a ojo): **[HKDF](https://datatracker.ietf.org/doc/html/rfc5869)** (RFC 5869), el KDF de extract-then-expand cuyo argumento de seguridad expuso Hugo Krawczyk en [_Cryptographic Extraction and Key Derivation: The HKDF Scheme_](https://eprint.iacr.org/2010/264). HKDF te convierte un secreto no uniforme en material de clave uniforme _con separación de dominio_, y usarlo tal cual mantiene toda la construcción como algo citable y estándar en lugar de algo que me inventé un martes.
 
 La construcción es la canónica de dos pasos:
 
 <MergeFlow
-  caption="HKDF vincula la clave en dos pasos: extraer un PRK con clave del secreto del dispositivo, luego expandirlo bajo una etiqueta versionada hasta la clave maestra vinculada."
-  ariaLabel="La vinculación HKDF mostrada como dos etapas de fusión. Etapa uno, HKDF-Extract combina el secreto del dispositivo como salt con la clave maestra de PBKDF2 como material de clave de entrada para producir una clave pseudoaleatoria, PRK. Etapa dos, HKDF-Expand combina ese PRK con la cadena info kleidos-device-bind-v1 para producir la clave maestra vinculada de 32 bytes."
+  caption="HKDF vincula la clave en dos pasos: extraer un PRK con clave del secreto del dispositivo, luego expandirlo bajo una etiqueta versionada hasta la KEK vinculada."
+  ariaLabel="La vinculación HKDF mostrada como dos etapas de fusión. Etapa uno, HKDF-Extract combina el secreto del dispositivo como salt con la KEK de PBKDF2 como material de clave de entrada para producir una clave pseudoaleatoria, PRK. Etapa dos, HKDF-Expand combina ese PRK con la cadena info kleidos-device-bind-v1 para producir la KEK vinculada de 32 bytes."
   stages={[
     {
       op: "HKDF-Extract",
       inputs: [
         { name: "deviceSecret", role: "salt" },
-        { name: "PBKDF2 master", role: "IKM" },
+        { name: "PBKDF2 KEK", role: "IKM" },
       ],
       out: { name: "PRK", note: "clave pseudoaleatoria" },
     },
@@ -425,16 +463,16 @@ La construcción es la canónica de dos pasos:
         { name: "PRK", role: "del extract" },
         { name: '"kleidos-device-bind-v1"', role: "info" },
       ],
-      out: { name: "clave maestra vinculada", note: "32 bytes" },
+      out: { name: "KEK vinculada", note: "32 bytes" },
     },
   ]}
 />
 
-El salt es el secreto del dispositivo y el material de clave de entrada es la clave maestra de PBKDF2, así que `PRK = HKDF-Extract(salt = deviceSecret, IKM = master)` y luego `boundMaster = HKDF-Expand(PRK, info = "kleidos-device-bind-v1", L = 32)`. La cadena `info` versionada es separación de dominio: si alguna vez cambio la construcción de la vinculación, un `info` distinto hace que las claves nuevas sean demostrablemente distintas de las viejas.
+El salt es el secreto del dispositivo y el material de clave de entrada es la KEK de PBKDF2, así que `PRK = HKDF-Extract(salt = deviceSecret, IKM = kek)` y luego `boundKek = HKDF-Expand(PRK, info = "kleidos-device-bind-v1", L = 32)`. La cadena `info` versionada es separación de dominio: si alguna vez cambio la construcción de la vinculación, un `info` distinto hace que las claves nuevas sean demostrablemente distintas de las viejas.
 
 ### Un único primitivo HMAC, idéntico byte a byte en host y dispositivo
 
-Aquí va el detalle de ingeniería del que estoy más orgulloso. Mi HKDF está construido sobre el propio `VaultCrypto::hmacSha256` del firmware, no sobre el módulo HKDF de una librería; eso es una característica, no reinvención. **Mbed TLS 4.0 eliminó el módulo legacy `mbedtls_hkdf`** (se espera que manejes `psa_key_derivation_*` con `PSA_ALG_HKDF` en su lugar), y cuando se escribió esto los tests nativos del host aún corrían un Mbed TLS legacy, así que ningún HKDF de librería habría compilado en los dos sitios. Construir HKDF sobre un único primitivo HMAC esquivó por completo el cambio de API de 3.6 a 4.0. Desde entonces los tests del host usan también Mbed TLS 4 y TF-PSA-Crypto, una versión de parche por detrás del dispositivo, así que ese HMAC es ahora un único backend PSA en los dos lados, y ambos lo contrastan con el mismo vector publicado (el caso de prueba 1 de RFC 4231): la salida es **idéntica byte a byte en todas partes**.
+Aquí va el detalle de ingeniería del que estoy más orgulloso. Mi HKDF está construido sobre el propio `VaultCrypto::hmacSha256` del firmware, no sobre el módulo HKDF de una librería; eso es una característica, no reinvención. **Mbed TLS 4.0 eliminó el módulo legacy `mbedtls_hkdf`** (se espera que manejes `psa_key_derivation_*` con `PSA_ALG_HKDF` en su lugar), y cuando se escribió esto los tests nativos del host aún corrían un Mbed TLS legacy, así que ningún HKDF de librería habría compilado en los dos sitios. Construir HKDF sobre un único primitivo HMAC esquivó por completo el cambio de API de 3.6 a 4.0. Desde entonces los tests del host usan el mismo Mbed TLS 4.1.1 y TF-PSA-Crypto 1.1.1 que el dispositivo, así que ese HMAC es ahora un único backend PSA en los dos lados, y ambos lo contrastan con el mismo vector publicado (el caso de prueba 1 de RFC 4231): la salida es **idéntica byte a byte en todas partes**.
 
 <Code lang="cpp" title="device_secret.cpp: hkdfSha256() construido sobre un único primitivo HMAC">
 ```cpp
@@ -454,7 +492,7 @@ for (uint32_t counter = 1; ok && done < outLen; ++counter) {
 ```
 </Code>
 
-`bindMasterKey()` lo ata todo: para el backend `None` retorna de inmediato con la clave maestra intacta; en otro caso computa el secreto del dispositivo, ejecuta HKDF, sobrescribe la clave maestra in situ con el resultado vinculado, y limpia cada valor intermedio con `secureWipe` antes de retornar.
+`bindKek()` lo ata todo: para el backend `None` retorna de inmediato con la KEK intacta; en otro caso computa el secreto del dispositivo, ejecuta HKDF, sobrescribe la KEK in situ con el resultado vinculado, y limpia cada valor intermedio con `secureWipe` antes de retornar.
 
 ---
 
@@ -494,27 +532,27 @@ La vinculación al dispositivo no es gratis, y fingir lo contrario sería su pro
 
 <CheckList title="Compromisos que estás aceptando">
 <li data-check="warning">**Un chip muerto o borrado es irrecuperable, por diseño.** El llavero está vinculado a _este_ silicio. Si el chip falla o se dispara el borrado, la clave no puede reconstruirse en ningún otro sitio. La recuperación es la ruta de exportación/copia de seguridad que dejaste preparada de antemano, **no** custodia de claves.</li>
-<li data-check="warning">**El quemado del eFuse es de una sola vez e irreversible.** Aprovisionar el backend `EFuseHmac` quema un bloque de clave eFuse con propósito `HMAC_UP`, que consume ese bloque de forma permanente. Tiene que ser una decisión del propietario tomada a conciencia, no algo que un build flag haga a tus espaldas, y todavía no lo hace ningún paso (ver la nota de abajo).</li>
+<li data-check="warning">**El quemado del eFuse es de una sola vez e irreversible.** Aprovisionar el backend `EFuseHmac` quema un bloque de clave eFuse con propósito `HMAC_UP`, que consume ese bloque de forma permanente. Tiene que ser una decisión del propietario tomada a conciencia, no algo que un build flag haga a tus espaldas, y en un S3 endurecido tiene que hacerse antes del primer arranque (ver la nota de abajo).</li>
 <li data-check="cross">**Los builds abiertos no vinculan en absoluto.** Los builds de desarrollo resuelven al backend `None`, así que el paso de vinculación es un no-op byte a byte y el firmware sigue siendo reflasheable sin quemar eFuse. Cómodo para trastear con el dispositivo; también significa que un build abierto ofrece cero protección offline.</li>
 <li data-check="check">**La ruta del pepper es totalmente testeable hoy**: generar, persistir, recargar y la mezcla HKDF corren todos bajo el harness nativo del host contra el vector de la RFC.</li>
 </CheckList>
 
-### Una nota a pie que te debo: la clave del ESP32-S3 aún no está aprovisionada
+### Una nota a pie que te debo: la clave del ESP32-S3 se quema antes del primer arranque
 
-<Callout type="important" title="Bloqueado antes de validar">
-La ruta **eFuse-HMAC** está bloqueada un paso antes de cualquier validación en hardware: nada aprovisiona todavía su clave. Ningún paso de la checklist, script ni rutina del firmware quema el bloque de clave `HMAC_UP` que lee el backend, así que en un ESP32-S3 endurecido PSA rechaza la importación de la clave, la derivación falla y crear un llavero se bloquea ante el fallo (el onboarding lo presenta como un PIN que no coincide). Mientras no exista ese paso de aprovisionamiento, un build endurecido del S3 **no puede crear un llavero**. La ruta del pepper del ESP32 clásico no necesita aprovisionamiento, así que allí la vinculación funciona desde el primer llavero. Para ser claro sobre el resto: el periférico HMAC, el propósito de clave `HMAC_UP` y la ruta de clave opaca de PSA son todos **tecnología ESP-IDF estándar y documentada**, la misma maquinaria que ESP-IDF usa para la derivación de claves de cifrado de NVS basada en HMAC. Lo que falta es el paso de quemado, y la decisión de darlo, no la característica.
+<Callout type="important" title="Aprovisionada por dispositivo, antes del primer arranque">
+La ruta **eFuse-HMAC** ya se puede aprovisionar: el bloque de clave `HMAC_UP` que lee el backend se quema, y la vinculación se validó en un ESP32-S3 en el banco de pruebas el 2026-11-02. Esa prueba usó una imagen de depuración con la vinculación activada, no un build endurecido `_secure`. Lo que hay que respetar es el orden: cada ESP32-S3 endurecido necesita su clave quemada **antes de su primer arranque**. Sin ella PSA rechaza la importación de la clave, la derivación falla y el firmware se niega a crear un llavero, y lo dice en pantalla ("Device key missing"). La ruta del pepper del ESP32 clásico no necesita aprovisionamiento, así que allí la vinculación funciona desde el primer llavero. Para ser claro sobre el resto: el periférico HMAC, el propósito de clave `HMAC_UP` y la ruta de clave opaca de PSA son todos **tecnología ESP-IDF estándar y documentada**, la misma maquinaria que ESP-IDF usa para la derivación de claves de cifrado de NVS basada en HMAC. Lo que cada dispositivo sigue necesitando es el quemado en sí, y la decisión del propietario de hacerlo.
 </Callout>
 
 ---
 
 ## Cierre: un PIN corto, dos defensas complementarias
 
-Da un paso atrás y el diseño es una división del trabajo limpia. Un PIN de 4 dígitos no tiene nada que hacer contra una GPU offline y es perfectamente válido contra alguien que teclea en un teclado, así que defiendo cada carril con el control que de verdad le encaja. El adivinado **online** se topa con la protección contra fuerza bruta: un puñado de intentos, lockouts que escalan y un borrado del llavero al décimo. El adivinado **offline** se topa con la vinculación al dispositivo: un secreto por-chip, sellado en el periférico HMAC en el S3 o guardado en NVS cifrado en el ESP32 clásico, mezclado en la clave con HKDF para que la clave maestra vinculada solo se reproduzca jamás en el silicio original. Los dos carriles tienen que estar presentes: eso es un build endurecido y, en el S3, una clave eFuse aprovisionada.
+Da un paso atrás y el diseño es una división del trabajo limpia. Un PIN de 4 dígitos no tiene nada que hacer contra una GPU offline y es perfectamente válido contra alguien que teclea en un teclado, así que defiendo cada carril con el control que de verdad le encaja. El adivinado **online** se topa con la protección contra fuerza bruta: un puñado de intentos, lockouts que escalan y un restablecimiento de fábrica al décimo. El adivinado **offline** se topa con la vinculación al dispositivo: un secreto por-chip, sellado en el periférico HMAC en el S3 o guardado en NVS cifrado en el ESP32 clásico, mezclado en la clave con HKDF para que la KEK vinculada solo se reproduzca jamás en el silicio original. Los dos carriles tienen que estar presentes: eso es un build endurecido y, en el S3, una clave eFuse quemada antes del primer arranque.
 
 Ninguna defensa por sí sola basta. El lockout no significa nada si el atacante puede adivinar fuera del dispositivo; la vinculación no significa nada contra alguien que simplemente sigue tecleando PINs. Juntas, una flash volcada es solo texto cifrado y un salt para una clave que el atacante no puede recalcular, y un dispositivo robado está a diez intentos de quedar borrado. Así es como diez mil combinaciones se vuelven genuinamente suficientes.
 
 <SecurityRating
   rating="A"
   title="PIN de 4 dígitos, vinculado al dispositivo"
-  description="Una protección contra fuerza bruta online (lockout que escala, borrado-tras-10) acota el adivinado en el dispositivo, mientras que la vinculación al dispositivo por eFuse-HMAC o pepper en NVS vía HKDF hace inviable un barrido offline por GPU del espacio de 10.000 claves del PIN. Las salvedades honestas: solo se cumple en builds endurecidos (un build abierto solo tiene el bloqueo, y un ESP32-S3 endurecido aún necesita su clave eFuse aprovisionada), y el llavero está atado al chip, así que un dispositivo muerto es irrecuperable por diseño; la recuperación es vía exportación/copia de seguridad, no custodia."
+  description="Una protección contra fuerza bruta online (lockout que escala, restablecimiento de fábrica tras 10) acota el adivinado en el dispositivo, mientras que la vinculación al dispositivo por eFuse-HMAC o pepper en NVS vía HKDF hace inviable un barrido offline por GPU del espacio de 10.000 claves del PIN. Las salvedades honestas: solo se cumple en builds endurecidos (un build abierto solo tiene el bloqueo, y un ESP32-S3 endurecido necesita su clave eFuse quemada antes del primer arranque), y el llavero está atado al chip, así que un dispositivo muerto es irrecuperable por diseño; la recuperación es vía exportación/copia de seguridad, no custodia."
 />

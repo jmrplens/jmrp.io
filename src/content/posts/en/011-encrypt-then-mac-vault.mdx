@@ -8,8 +8,8 @@ lastVerified:
     - ESP-IDF 6.0.3
     - Mbed TLS 4.1.1
     - TF-PSA-Crypto 1.1.1
-description: "How a hardware password manager authenticates every vault file before it decrypts: encrypt-then-MAC, verify-before-decrypt, and fail-closed reads."
-lead: "The tag is verified before a single byte is decrypted, so a relocated, retyped or rolled-back vault file fails the MAC, even for an attacker holding the raw flash but not the PIN."
+description: "How a hardware password manager authenticates every encrypted record before it decrypts: encrypt-then-MAC, verify-before-decrypt, fail-closed reads."
+lead: "The tag is verified before a single byte is decrypted, so a relocated, retyped or rolled-back record fails the MAC, even for an attacker holding the raw flash but not the PIN."
 coverImage: "../../../assets/images/blog/etm-vault.webp"
 author: "José Manuel Requena Plens"
 authorEmail: "mail@jmrp.io"
@@ -32,11 +32,11 @@ articleType: "TechArticle"
 proficiencyLevel: "Expert"
 faq:
   - question: "What is encrypt-then-MAC?"
-    answer: "Encrypt-then-MAC authenticates the ciphertext before any decryption. Each vault file is an envelope ([ver][iv][hmacTag][cipher]), and the HMAC tag is verified in constant time before AES runs, so a tampered file is rejected without ever being decrypted. The tag is an HMAC-SHA256 over the IV, the ciphertext and a context prefix."
+    answer: "Encrypt-then-MAC authenticates the ciphertext before any decryption. Each encrypted record is an envelope ([ver][iv][hmacTag][cipher]), and the HMAC tag is verified in constant time before AES runs, so a tampered file is rejected without ever being decrypted. The tag is an HMAC-SHA256 over the IV, the ciphertext and a context prefix."
   - question: "Why verify the MAC before decrypting?"
     answer: "Decrypting first exposes a padding oracle: the decrypt step inspects PKCS#7 padding and leaks timing or error differences an attacker can exploit offline. Verifying the tag first means no attacker-controlled bytes ever reach the cipher: the vault fails closed. It is Moxie Marlinspike's Cryptographic Doom Principle: no cryptographic operation before the MAC check."
   - question: "How does the format stop a rolled-back or relocated vault file?"
-    answer: "The HMAC authenticates a context prefix (ver ‖ recordType ‖ slotId ‖ generation), so a file moved to another slot, retyped, or replaced with an older generation fails the tag, even against an attacker with raw flash access and no PIN."
+    answer: "The HMAC authenticates a context prefix (ver ‖ recordType ‖ slotId ‖ generation), so a record moved to another slot, retyped, or replaced with an older generation fails the tag, even against an attacker with raw flash access and no PIN. Two small files, the saved Wi-Fi networks and the group list, are sealed under a fixed generation 0 on purpose, so they get no rollback protection: an older authentic copy still verifies."
   - question: "Does encrypt-then-MAC need separate keys?"
     answer: "Yes. Encryption and authentication use independent keys, each derived from the vault key under its own label; the PIN unlocks that vault key rather than producing the record keys directly. Reusing a single key for both the cipher and the MAC weakens the construction and should be avoided."
   - question: "Why AES-256-CBC plus HMAC instead of AES-GCM?"
@@ -66,10 +66,10 @@ A password vault has one job at rest: hand back exactly the bytes you stored, or
 This post is about the file format I use in **[a hardware password manager I'm building](https://kleidos.dev/) (not yet released)**, an ESP32-class device that stores credentials on its internal flash. The whole design rests on one rule that is surprisingly easy to get wrong: **never decrypt a byte you haven't authenticated first.** Get the order wrong and you've built a [padding oracle](https://en.wikipedia.org/wiki/Padding_oracle_attack). Get it right and the vault *fails closed*.
 
 <TLDRSummary title="TL;DR: what this format does">
-- Every vault file is an **encrypt-then-MAC** envelope: `[ver][iv][hmacTag][cipher]`. The tag authenticates a **context prefix** (`ver ‖ recordType ‖ slotId ‖ generation`) ahead of the IV and ciphertext.
+- Every encrypted record is an **encrypt-then-MAC** envelope: `[ver][iv][hmacTag][cipher]`. The tag authenticates a **context prefix** (`ver ‖ recordType ‖ slotId ‖ generation`) ahead of the IV and ciphertext.
 - On read, the tag is recomputed and compared **in constant time _before_ any decryption**: verify-before-decrypt.
 - Binding slot, type, and a freshness counter makes a **relocated, retyped, or rolled-back** file fail the MAC, even against an attacker with raw flash access but no PIN.
-- The freshness counters live in `meta.bin`, which is **itself authenticated**; mutations are crash-safe (append → prove → commit → index), with the `meta.bin` rename as the one commit point.
+- The freshness counters live in `meta.bin`, which is **itself authenticated**; writes are built to survive a power cut, with the `meta.bin` rename as the one commit point: a save appends, proves, commits and then indexes, while a delete commits first and appends its tombstone after.
 - The PIN unlocks a **random vault key** wrapped inside `meta.bin`, so a PIN change rewraps one value instead of re-encrypting every record. The price: a PIN change no longer revokes a key someone already captured.
 - Encryption and authentication use **separate keys**; every reject path produces **no plaintext** and wipes its scratch.
 </TLDRSummary>
@@ -89,7 +89,7 @@ This post is about the file format I use in **[a hardware password manager I'm b
 
 ## Decrypt-first is a footgun
 
-First, the threat. This is a device you can hold in your hand, and the credentials live on a flash chip soldered to the board. An attacker who steals it isn't limited to typing PINs at the screen: they can desolder the flash and read it on a bench programmer, or dump it over a debug port, and walk away with the raw ciphertext. From then on the attack is *offline*: no lockout, no rate limit, all the time in the world. The [threat model](https://en.wikipedia.org/wiki/Threat_model) for the firmware treats raw flash readout as a real possibility (mitigated in production by the ESP32's own flash encryption), so the file format has to assume the attacker is holding the exact bytes it wrote and is free to modify them and feed them back.
+First, the threat. This is a device you can hold in your hand, and the credentials live on a flash chip soldered to the board. An attacker who steals it isn't limited to typing PINs at the screen: they can desolder the flash and read it on a bench programmer, or dump it over a debug port, and walk away with the raw ciphertext. From then on the attack is *offline*: no lockout, no rate limit, all the time in the world. The [threat model](https://en.wikipedia.org/wiki/Threat_model) for the firmware treats raw flash readout as a real possibility (mitigated in production by the ESP32's own flash encryption, which has covered the vault partition since November 2026 and so far has been observed on one bench board, in development mode), so the file format has to assume the attacker is holding the exact bytes it wrote and is free to modify them and feed them back.
 
 That's what makes decrypt-first dangerous. The intuitive design is the wrong one: you have ciphertext, you want plaintext, so you decrypt, and only then, maybe, you check whether the result "looks right." To see why that order is fatal, you have to look at what happens inside.
 
@@ -229,8 +229,8 @@ Put the two orderings side by side and the doom is obvious. The composition isn'
 Every encrypted record in the vault (each credential, each TOTP secret, each segment of the listing index) is one self-contained **envelope**. Picture a postal envelope: the outside carries, in the clear, just enough to handle and verify it (the version, the IV, and the tag that acts as the seal), and the encrypted letter rides inside. They all share the same fixed prefix:
 
 <ByteFrame
-  title="Vault file envelope"
-  ariaLabel="A byte-layout diagram of a vault file. From the start: a 1-byte version field, a 16-byte IV, a 32-byte HMAC tag, then a variable-length ciphertext field."
+  title="Record envelope"
+  ariaLabel="A byte-layout diagram of an encrypted record. From the start: a 1-byte version field, a 16-byte IV, a 32-byte HMAC tag, then a variable-length ciphertext field."
   caption="The HMAC tag is stored inline, between the IV and the ciphertext: no sidecar files."
   fields={[
     { label: "ver", bytes: 1, note: "format version" },
@@ -257,7 +257,7 @@ VaultCrypto::hmacSha256Parts(macKey, macKeyLen, ctxBuf.data(), ctxBuf.size(),
 
 That context prefix is **not part of the envelope**: the version byte stays `0x01` and the envelope layout doesn't change a single byte. `recordType` and `slotId` come from *where the record lives*; `generation` comes from the authenticated `meta.bin`. Credentials and TOTP entries are stored as entries of an append-only record log, a few segment files of 32 slots each, and every entry header repeats its type, slot and generation in the clear so a scan can find entries without a key. Nothing believes those clear copies: the tag, recomputed with the generation `meta.bin` holds, decides. So the tag proves that *this exact ciphertext, in this exact slot, of this exact type, at this exact revision* belongs here, untouched, not just that someone who knew the key produced some ciphertext. Why those three extra fields earn their keep is [its own section](#what-the-tag-really-binds-slot-type-and-freshness); first, the basics of writing and reading one.
 
-The **IV** (initialization vector) is the 16 random bytes that seed CBC's chaining for the first block; without it, two records with the same first block would decrypt to the same plaintext, leaking equality. The vault draws a fresh IV from the ESP32 hardware RNG on *every* write, so saving the same password twice produces two completely different ciphertexts: an attacker reading flash can't even tell that two slots hold the same value. The IV isn't secret (it's stored in the clear, right there in the envelope), but it must be unpredictable and unique per write, and authenticating it under the tag stops anyone from quietly substituting one.
+The **IV** (initialization vector) is the 16 random bytes that seed CBC's chaining for the first block; without it, two records with the same first block would encrypt to the same first ciphertext block, leaking equality. The vault draws a fresh IV from the ESP32 hardware RNG on *every* write, so saving the same password twice produces two completely different ciphertexts: an attacker reading flash can't even tell that two slots hold the same value. The IV isn't secret (it's stored in the clear, right there in the envelope), but it must be unpredictable and unique per write, and authenticating it under the tag stops anyone from quietly substituting one.
 
 ## Writing a record: encrypt, then MAC
 
@@ -349,11 +349,11 @@ The vault doesn't hand-write that loop: it calls Mbed TLS's [`mbedtls_ct_memcmp`
 
 ### Second: fail-closed by design
 
-Second, **fail-closed**. The record is wiped *before* anything is read, so there is no code path (not a bad size, not a bad version, not a MAC mismatch, not a decrypt failure, not a malformed record) that can leave a partially-populated credential in the caller's buffer. The function either returns `Ok` with a complete record or a refusal with nothing. It even keeps two refusals apart: `Rejected` means the stored bytes were read and refused, `Unreadable` means the check itself could not run (a busy buffer, a crypto resource failure), which says nothing about what is on flash.
+Second, **fail-closed**. The record is wiped *before* anything is read, so there is no code path (not a bad size, not a bad version, not a MAC mismatch, not a decrypt failure, not a malformed record) that can leave a partially-populated credential in the caller's buffer. The function either returns `Ok` with a complete record or a refusal with nothing. It even keeps two refusals apart: `Rejected` means the stored bytes were read and refused, `Unreadable` means the check itself could not run (a busy buffer, a crypto resource failure) or a decrypt failed after the tag had already verified, and neither says anything about what is on flash.
 
 <Gauntlet
   caption="Every reject path produces no plaintext: the read returns a complete credential or nothing at all."
-  ariaLabel="A decision gauntlet for reading a vault file. Five checks run in order: plausible size and block alignment, known format version, MAC tag matches in constant time, decrypts with valid padding, and record decodes. Passing each check flows down to the next; failing any one diverts to a single shared fail-closed outcome that wipes scratch and produces no plaintext. Only when all five pass is the decoded credential returned."
+  ariaLabel="A decision gauntlet for reading an encrypted record. Five checks run in order: plausible size and block alignment, known format version, MAC tag matches in constant time, decrypts with valid padding, and record decodes. Passing each check flows down to the next; failing any one diverts to a single shared fail-closed outcome that wipes scratch and produces no plaintext. Only when all five pass is the decoded credential returned."
   steps={[
     { label: "Size & alignment", detail: "block-aligned?" },
     { label: "Known version", detail: "format byte" },
@@ -445,13 +445,15 @@ So a relocated file carries the wrong `slotId`, a retyped file the wrong `record
   ]}
 />
 
+Not every file gets the third promise. The saved Wi-Fi networks (`wifi.bin`) and the group list (`groups.bin`) ride in the same envelope, but under a fixed generation 0, on purpose: an older authentic copy of either still verifies, so they have no rollback freshness. And `meta.bin`, next, has a format of its own.
+
 ## The root of trust: authenticating `meta.bin`
 
 Every check so far has leaned on something already being trustworthy: the keys, the freshness counters. That trust has to bottom out somewhere: in a **root of trust**, the one piece you don't get to question, because if it were forged everything built on top would inherit the lie. Here that piece is `meta.bin`.
 
 The `generation` counters have to live somewhere, and that somewhere has to be tamper-evident: otherwise an attacker would simply lower a counter to make a stale file look current. They live in `meta.bin`, the small record the device reads first, and it is **two authenticated halves with a tag each**.
 
-The reason for two halves is that the PIN does not produce the record keys directly. PBKDF2 turns it into a **key-encryption key** (KEK), and the KEK unwraps a random 32-byte **vault key** that every record is keyed to. The first half holds what the secret alone has to open: the KDF salt and work factor, the PIN verifier, the wrapped vault key, and a tag under a KEK-derived key. Only an operation that holds the secret may replace it.
+The reason for two halves is that the PIN does not produce the record keys directly. PBKDF2 turns it (together with the SHA-256 hash of a key file on the SD card, when one is set up) into a **key-encryption key** (KEK), and the KEK unwraps a random 32-byte **vault key** that every record is keyed to. The first half holds what the secret alone has to open: the KDF salt and work factor, the PIN verifier, the wrapped vault key, and a tag under a KEK-derived key. Only an operation that holds the secret may replace it.
 
 <ByteFrame
   title="meta.bin, KEK half: 154 fixed bytes (formatVer 0x01)"
@@ -474,18 +476,18 @@ The second half is what any unlocked session may rewrite, which is what lets an 
 <ByteFrame
   title="meta.bin, VK half: from byte 154, scales with capacity"
   ariaLabel="A byte layout of the second half of meta.bin, with offsets counted from byte 154 of the file: a 16-byte HMAC salt, a 67-byte rotation state, a variable skip bitmap with one bit per rotation step, a variable table of one uint32 generation per credential slot, a variable table of one uint32 generation per TOTP slot, and a trailing 32-byte meta tag."
-  caption="Offsets count from the start of this half. meta.bin is never rebuilt from the record files: it is the root of trust. metaTag covers everything from wrapTag on, so it also commits to the KEK half and the two halves cannot be spliced apart."
+  caption="Offsets count from the start of this half and are shown for the default capacity of 50 credentials and 20 TOTP entries (credGen at 93, totpGen at 293, metaTag at 373); from rotSkip on they move with the board's capacity. meta.bin is never rebuilt from the record files: it is the root of trust. metaTag covers everything from wrapTag on, so it also commits to the KEK half and the two halves cannot be spliced apart."
   fields={[
     { label: "hmacSalt", bytes: 16 },
     { label: "rotation", bytes: 67, note: "key-rotation state" },
     { label: "rotSkip", bytes: 10, variable: true, note: "1 bit / rotation step" },
-    { label: "credGen", bytes: 40, variable: true, note: "u32 / credential slot" },
-    { label: "totpGen", bytes: 20, variable: true, note: "u32 / TOTP slot" },
+    { label: "credGen", bytes: 200, variable: true, note: "u32 / credential slot" },
+    { label: "totpGen", bytes: 80, variable: true, note: "u32 / TOTP slot" },
     { label: "metaTag", bytes: 32, note: "HMAC, last" },
   ]}
 />
 
-There are two tags because there are two writers. One tag under a PIN-derived key would make every save re-run PBKDF2 (about 1.55 s on an ESP32-S3); one tag under a vault-key-derived key would mean unwrapping the vault key before anything was authenticated, a decrypt-before-verify on the wrap. So each half is sealed by a key its legitimate writer holds.
+There are two tags because there are two writers. One tag under a PIN-derived key would make every save re-run PBKDF2 (measured at about 0.83 s on an ESP32-S3 and about 1.5 s on a classic ESP32); one tag under a vault-key-derived key would mean unwrapping the vault key before anything was authenticated, a decrypt-before-verify on the wrap. So each half is sealed by a key its legitimate writer holds.
 
 The unlock sequence becomes a careful ladder: nothing in the file is trusted until a tag checks out, and a wrong PIN derives a different KEK, so the wrap tag and the PIN verifier both miss at once.
 
@@ -503,7 +505,7 @@ The unlock sequence becomes a careful ladder: nothing in the file is trusted unt
   ]}
 />
 
-Step two has to run before anything is authenticated, so the stored work factor reaches PBKDF2 unverified. The parse range-checks it, so a tampered record can neither stall the device past its watchdog nor talk it into a weak derivation, and editing it cannot forge anything: the verifier only reproduces at the count the vault was provisioned with.
+Step two has to run before anything is authenticated, so the stored work factor reaches PBKDF2 unverified. The parse range-checks it. The ceiling is a denial-of-service limit: the count the chip derives in about 6 s, capped at 600,000 (by computation, that allows the full 600,000 on an ESP32-S3 and about 150,000 on a classic ESP32). So a tampered record can neither hang the device in one endless derivation nor talk it into a weak one, and editing it cannot forge anything: the verifier only reproduces at the count the vault was provisioned with.
 
 The format byte does not move during development. It stays `0x01` while the layout changes, because before release the only deployment path is to erase the flash and re-provision, so a device only ever meets the current layout. Parsing is strict on that byte, so a foreign or older record fails closed and the vault is re-provisioned. There is no migration and no dual-read. (The device [isn't in production](https://kleidos.dev/roadmap/), so there's no real data to migrate.)
 
@@ -517,14 +519,14 @@ The remedy is that separate re-encrypt action: it walks every record under a new
 
 ## How do you make anti-rollback crash-safe?
 
-Selective rollback is a [replay attack](https://datatracker.ietf.org/doc/html/rfc4949) (the attacker re-presents an authentic-but-stale file), and the standard defense is a *freshness value*: a monotonic counter the verifier expects to only ever increase, so a replayed older record fails the check. But a freshness counter is only as good as its update story. Every mutation (add, edit, **or delete**) bumps the slot's `generation`, and the record is written again under the new value. That creates a torn-write hazard: lose power *between* writing the record (under generation N+1) and writing `meta.bin` (which records N+1), and the two disagree. Resolve that wrong and you either brick a valid slot or quietly re-open the rollback you just closed.
+Selective rollback is a [replay attack](https://datatracker.ietf.org/doc/html/rfc4949) (the attacker re-presents an authentic-but-stale file), and the standard defense is a *freshness value*: a monotonic counter the verifier expects to only ever increase, so a replayed older record fails the check. But a freshness counter is only as good as its update story. Every add or edit bumps the slot's `generation` and writes the record again under the new value, and a delete made from an unlocked session bumps it too. That creates a torn-write hazard: lose power *between* writing the record (under generation N+1) and writing `meta.bin` (which records N+1), and the two disagree. Resolve that wrong and you either brick a valid slot or quietly re-open the rollback you just closed.
 
 The fix is to pick one single, indivisible moment that "counts," like the signature on a contract: before the pen lifts nothing is binding, after it everything is. The firmware makes the **`meta.bin` swap that moment** (written to a temp file, then [atomically renamed](https://pubs.opengroup.org/onlinepubs/9699919799/functions/rename.html) into place, so a reader always sees the old `meta.bin` or the new one, never a torn half-write) and recovers deterministically around it:
 
 <Pipeline
-  title="Crash-safe mutation: the meta swap is the commit point"
-  caption="The meta.bin rename is the one linearization point. An entry appended under a generation meta.bin never reached is garbage the scan skips; an index row written after the commit is a cache the log can rebuild."
-  ariaLabel="A four-stage crash-safe mutation pipeline. APPEND: write the new record as an entry at the end of its record-log segment, under generation N plus 1. PROVE: read the entry back at its offset and verify its tag. COMMIT: bump the generation in meta.bin and persist it atomically by a temp-file rename; the rename is the commit point. INDEX: write the entry's offset into the list-index segment."
+  title="Crash-safe save: the meta swap is the commit point"
+  caption="The meta.bin rename is the one linearization point. An entry appended under a generation meta.bin never reached is not live; an index row written after the commit is a cache the log can rebuild."
+  ariaLabel="A four-stage crash-safe save pipeline. APPEND: write the new record as an entry at the end of its record-log segment, under generation N plus 1. PROVE: read the entry back at its offset and verify its tag. COMMIT: bump the generation in meta.bin and persist it atomically by a temp-file rename; the rename is the commit point. INDEX: write the entry's offset into the list-index segment."
   stages={[
     { name: "APPEND", note: "entry → log segment, gen N+1" },
     { name: "PROVE", note: "re-read, verify the tag" },
@@ -533,7 +535,11 @@ The fix is to pick one single, indivisible moment that "counts," like the signat
   ]}
 />
 
-An append that closed is on flash, but whether it is *live* is decided by `meta.bin` alone: a slot's live entry is the one whose generation matches the authenticated table. Lose power before the commit and the new entry carries a generation `meta.bin` never reached, so it is garbage and the slot keeps its previous record. Lose power after the commit and before the index write, and the index row is stale; the segment's own tag check catches that and the row is rebuilt from the log. Each time `meta.bin` is authenticated, the store also re-appends the committed entry on top of any orphan, so presence, counts and the compaction agree with what readers trust. Compaction copies one segment's live entries into a `.tmp` twin and renames it over the segment, so a segment is never absent. No window bricks a slot or silently re-opens rollback, and those interruptions have their own native tests. A `delete` appends a tombstone and bumps the generation in the same commit, so a deleted entry can't be resurrected by replaying its old bytes.
+An append that closed is on flash, but whether it is *live* is decided by `meta.bin` alone: a slot's live entry is the one whose generation matches the authenticated table. Lose power before the commit and the new entry carries a generation `meta.bin` never reached, so it is not live and the slot keeps its previous record. Lose power after the commit and before the index write, and the index row is stale; the segment's own tag check catches that and the row is rebuilt from the log. Each time `meta.bin` is authenticated, the store also re-appends the committed entry on top of any orphan, so presence, counts and the compaction agree with what readers trust. Compaction copies one segment's live entries into a `.tmp` twin and renames it over the segment, so a segment is never absent. Those interruptions have their own native tests.
+
+A `delete` made with the session open runs in the other order. It first bumps the slot's generation and commits `meta.bin`, and only then appends a tombstone and updates the index. The bump is what fences off the old bytes: once `meta.bin` has moved past them, a replayed copy of the deleted entry fails its tag like any rollback. A delete reached through a fallback path, with no session open to rewrite `meta.bin`, removes the entry without a bump, and so does one whose `meta.bin` commit fails; everyday deletes run with the session open.
+
+That order also opened the one window the native tests missed, and it took real power cuts to find it. A save cut before its commit leaves an orphan at generation N+1, which is harmless while `meta.bin` stays at N. If a later delete of the same slot then committed N+1 and lost power before its tombstone, the orphan's generation matched the table and it read as live: the deleted entry came back, carrying an edit the device had never confirmed, and the next reconciliation would have copied it forward for good. A campaign of real power cuts on a T-Deck bench board found it. It was fixed in the firmware on 2026-11-28, and so far the fix has been tested on the host only, not yet on the bench that found it.
 
 ## The honest boundary: open vs `_secure`
 
@@ -613,6 +619,8 @@ ok = ok && deriveLabeled(vaultKey, kMetaMacKeyLabel,
   ]}
 />
 
+Those three are what the records use, not the whole list. The vault key also derives `vkCheck`, the tag in the first half that names it, under a label of its own, and a re-encryption keeps keys for the vault key it is replacing. Each has its own label too, so the rule holds: no key ever does two jobs.
+
 ### How do you check a PIN without storing it?
 
 The PIN verifier is how the device checks the PIN without storing it: unlock derives the KEK from the entered PIN, computes the verifier, and compares it, again in constant time, against the stored value, once the wrap tag has already verified. A wrong PIN simply produces a different verifier, with no hint about *how* wrong it was. (The verifier sits in the first half of `meta.bin`, beside the salt; the PIN itself is never written anywhere.)
@@ -675,7 +683,7 @@ if (padInvalid != 0) {   // the caller logs ONE message for corruption AND bad p
 ```
 </Code>
 
-The decrypted plaintext is then handed to an **in-house binary codec**, not a general-purpose parser. The decrypted bytes are the most sensitive range in the whole product, and I don't want a JSON or CBOR library (with its surface area, its allocations, its surprises) anywhere near them. The decoder is a forward-only cursor where every read is bounds-checked before it copies, every string length is rejected if it exceeds the field's compile-time cap, and any trailing garbage fails the record:
+The decrypted plaintext is then handed to an **in-house binary codec**, not a general-purpose parser. The decrypted bytes are the most sensitive range in the whole product, and I don't want a JSON or CBOR library (with its surface area, its allocations, its surprises) anywhere near them. The decoder is a forward-only cursor where every read is bounds-checked before it copies, every string length is rejected if it exceeds the field's compile-time cap, and in the variable-length records (TOTP entries and index segments) any trailing garbage fails the record. A credential's plaintext is always the fixed 4,096 bytes, so its tail past the last field is padding the decoder never interprets; it sits under the MAC like every other byte, so it cannot be changed unnoticed either. The reader below is the variable-length one:
 
 <Code lang="cpp" title="record_codec: a bounds-checked, fail-closed reader">
 ```cpp
@@ -705,7 +713,7 @@ A fair question. The modern default for authenticated encryption is an [AEAD](ht
 
 The vault uses encrypt-then-MAC with AES-256-CBC and HMAC-SHA256 for reasons that are about this device, not about the primitives. CBC with HMAC has **no catastrophic failure mode if an IV ever repeats**: a repeated IV leaks that two records share their first blocks, not a key, while a repeated GCM nonce gives away the authentication key. AES and SHA-256 are both **hardware-accelerated** on the ESP32. And the hard part of this format, freshness, is a state problem that associated data would not solve: an AEAD would carry the same `type ‖ slot ‖ generation` in its associated data, with a riskier primitive underneath. Encrypt-then-MAC is the [generically secure composition](https://eprint.iacr.org/2000/025), so building AEAD out of CBC+HMAC this way is sound; it's how IPsec (in its standard configuration) and KDBX 4 do it too.
 
-There used to be a third reason, byte-identical output from a host build whose unit tests ran against the legacy Mbed TLS API and a device where Mbed TLS 4.0's PSA Crypto API is the only public path. That one is gone: the host tests now link Mbed TLS 4 and TF-PSA-Crypto too, so both sides run the same PSA backend and there is no second API to keep in step. The versions differ by a patch release (the device's ESP-IDF 6.0.3 ships Mbed TLS 4.1.1 with TF-PSA-Crypto 1.1.1; the host builds Mbed TLS 4.1.0 with TF-PSA-Crypto 1.1.0), and what anchors their output is the standards, not the version: both run the production primitives against the same published known-answer vectors (PBKDF2-HMAC-SHA256 against RFC 7914 §11, HMAC-SHA256 against RFC 4231 Test Case 1), and the device also checks AES-256-CBC against NIST SP 800-38A.
+There used to be a third reason, byte-identical output from a host build whose unit tests ran against the legacy Mbed TLS API and a device where Mbed TLS 4.0's PSA Crypto API is the only public path. That one is gone: the host tests now link Mbed TLS 4 and TF-PSA-Crypto too, so both sides run the same PSA backend and there is no second API to keep in step. They also run the same versions: the host builds the Mbed TLS 4.1.1 and TF-PSA-Crypto 1.1.1 that the device's ESP-IDF 6.0.3 ships. What anchors their output is still the standards, not the version: both run the production primitives against the same published known-answer vectors (PBKDF2-HMAC-SHA256 against RFC 7914 §11, HMAC-SHA256 against RFC 4231 Test Case 1, AES-256-CBC against NIST SP 800-38A), and the host adds the RFC 7914 PBKDF2 vector at 80,000 iterations.
 
 <BeforeAfter beforeLabel="AES-GCM (AEAD)" afterLabel="AES-CBC + HMAC (EtM)">
 <div slot="before">
@@ -761,4 +769,4 @@ The cipher isn't what makes this vault trustworthy at rest; the *order of operat
   description="Binding slot, type, and a freshness counter into the tag (and authenticating the metadata that holds those counters) removes the padding-oracle class and defeats relocation, type-confusion, and selective rollback before any decryption. The residual gaps are documented: full-snapshot rollback (raised but not closed on _secure builds), a PIN change that rewraps the vault key instead of revoking it, and the low entropy of a short PIN (the next post)."
 />
 
-There's one thing this format doesn't solve, though. All of it protects the *file*, but the key that unlocks the vault still ultimately comes from a short PIN, and a short PIN has very little entropy. *On* the device that's fine: a brute-force guard locks out and eventually wipes the vault after a handful of wrong PINs, so online guessing dies quickly. The problem is *offline*. If someone desolders the flash and copies the ciphertext, the lockout never runs: they can derive keys from PIN guesses on a GPU, with no device in the loop to stop them, and a 4-digit keyspace falls in a fraction of a second. (Production flash encryption raises that bar, but the file format shouldn't have to depend on it.) Closing that gap needs a different trick: one that mixes a secret only the original chip can produce into the key, so the exfiltrated ciphertext is useless on any other hardware. That's the [next post](/blog/012-device-bound-key-derivation/).
+There's one thing this format doesn't solve, though. All of it protects the *file*, but the key that unlocks the vault still ultimately comes from a short PIN, and a short PIN has very little entropy. *On* the device that's fine: a brute-force guard imposes short lockouts from the fourth wrong PIN and long ones from the seventh, and the tenth triggers a full factory reset, so online guessing dies quickly. The problem is *offline*. If someone desolders the flash and copies the ciphertext, the lockout never runs: they can derive keys from PIN guesses on a GPU, with no device in the loop to stop them, and a 4-digit keyspace falls in a fraction of a second. (Production flash encryption raises that bar, but the file format shouldn't have to depend on it.) Closing that gap needs a different trick: one that mixes a secret only the original chip can produce into the key, so the exfiltrated ciphertext is useless on any other hardware. That's the [next post](/blog/012-device-bound-key-derivation/).

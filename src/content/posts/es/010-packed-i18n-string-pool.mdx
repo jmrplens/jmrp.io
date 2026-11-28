@@ -9,7 +9,7 @@ lastVerified:
   versions:
     - ESP-IDF 6.0.3
 description: "Un generador empaqueta las traducciones del firmware en un pool indexado por offsets uint16, reduciendo a la mitad la tabla índice en un MCU de 32 bits."
-lead: "Reducir a la mitad la tabla índice ahorra 2.730 B que ningún enlazador, ni siquiera LTO, puede recuperar; el blob empaquetado solo es 282 B menor que lo que ya produce GNU ld."
+lead: "Reducir a la mitad la tabla índice ahorra 2.730 B que ningún enlazador, ni siquiera LTO, puede recuperar; el blob empaquetado apenas gana nada frente a lo que ya produce GNU ld por su cuenta."
 author: "José Manuel Requena Plens"
 authorEmail: "mail@jmrp.io"
 draft: false
@@ -21,13 +21,13 @@ faq:
   - question: "¿Por qué usar offsets uint16_t en vez de una tabla de punteros?"
     answer: "En un MCU de 32 bits cada const char* ocupa 4 bytes, así que una rejilla de 5×273 cuesta 5.460 bytes de puro direccionamiento. Un offset uint16_t ocupa 2 bytes, reduciendo la tabla índice a la mitad, a 2.730 bytes (−50%): una mejora estructural que ningún linker, ni siquiera LTO, hará por ti."
   - question: "¿No deduplica y hace tail-merge el linker ya por su cuenta?"
-    answer: "Sí. GNU ld hace tail-merge de cadenas idénticas y de sufijos por defecto, y ld.lld lo hace con -O2. Por eso el blob empaquetado es solo unos 282 B más pequeño que lo que produce el linker. La mejora real, a prueba de optimizador, es estructural: reducir la tabla índice a la mitad y borrar las relocations, algo que el linker no puede hacer."
+    answer: "Sí. GNU ld hace tail-merge de cadenas idénticas y de sufijos por defecto, y ld.lld lo hace con -O2. Por eso el blob empaquetado apenas gana nada frente al texto enlazado: el tail-merge del propio generador solo recorta 283 B (alrededor del 2%) de las cadenas deduplicadas, y GNU ld aplica la misma fusión a los literales del esquema básico. La mejora real, a prueba de optimizador, es estructural: reducir la tabla índice a la mitad (lo que de paso elimina sus relocations), algo que el linker no puede hacer."
   - question: "¿Cuánta RAM usa el pool de cadenas?"
     answer: "Cero, más allá de un índice de idioma actual de un byte. Tanto el pool como la tabla de offsets son constexpr .rodata, así que viven enteramente en flash; en el ESP32 están mapeados en memoria (execute-in-place) y se leen con cargas normales."
   - question: "¿Cuánto firmware ahorró el empaquetado en realidad?"
-    answer: "El firmware encogió 2.224 B netos en el -Os de producción, sin cambios de API ni en los puntos de llamada. El ahorro es menor que el −2.730 B de reducir el índice a la mitad porque agrupar en un pool renuncia a unos 500 B de deduplicación cruzada del linker; la mejora neta la sostienen la tabla a la mitad y las 1.365 relocations borradas, no el blob."
+    answer: "El firmware encogió 2.224 B netos en el -Os de producción, sin cambios de API ni en los puntos de llamada. El ahorro es menor que el −2.730 B de reducir el índice a la mitad porque agrupar en un pool renuncia a unos 500 B de deduplicación cruzada del linker; la mejora neta la sostiene la tabla a la mitad (−2.730 B más unos 500 B devueltos), no el blob. Las 1.365 relocations borradas se resuelven en tiempo de enlace, así que no añaden bytes a la imagen en ninguno de los dos formatos."
   - question: "¿Escala la técnica y funciona en otros MCUs?"
-    answer: "La eliminación de relocations escala sin límite (una por celda), pero el −50% de tabla solo se mantiene mientras el pool cabe en un offset de 16 bits (unos 1.300 IDs); pasado eso un offset uint32 iguala el ancho del puntero. No es específica del ESP32: cualquier Cortex-M de 32 bits obtiene el mismo −50%, y un objetivo de 64 bits ahorra −75% por celda."
+    answer: "La eliminación de relocations escala sin límite (una por celda), pero el −50% de tabla solo se mantiene mientras el pool cabe en un offset de 16 bits (unos 1.300 IDs con la longitud de cadena medida, cerca de 950 con la actual, más larga); pasado eso un offset uint32 iguala el ancho del puntero. No es específica del ESP32: cualquier Cortex-M de 32 bits obtiene el mismo −50%, y un objetivo de 64 bits ahorra −75% por celda."
 topics:
   - name: "Internationalization and localization"
     wikidata: "Q41271"
@@ -62,7 +62,7 @@ import StructPacking from "@components/ui/StructPacking.astro";
 import LayerStack from "@components/ui/LayerStack.astro";
 import ForkJoin from "@components/ui/ForkJoin.astro";
 
-Mi firmware habla cinco idiomas en un microcontrolador con dos botones y una pantalla diminuta. Cinco idiomas, 273 IDs de cadena cuando lo medí (844 ahora) y un chip de 32 bits donde cada byte de flash está contado. La forma canónica de almacenar eso es una tabla bidimensional de punteros `const char*`, y la primera vez que miré el _map file_, me molestó que una buena parte de esos bytes se gastara en **direccionar**, no en un solo carácter de texto real.
+Mi firmware habla cinco idiomas en un microcontrolador con dos botones y una pantalla diminuta. Cinco idiomas, 273 IDs de cadena cuando lo medí (920 hoy) y un chip de 32 bits donde cada byte de flash está contado. La forma canónica de almacenar eso es una tabla bidimensional de punteros `const char*`, y la primera vez que miré el _map file_, me molestó que una buena parte de esos bytes se gastara en **direccionar**, no en un solo carácter de texto real.
 
 Así que escribí un generador para _empaquetar mejor_ que el linker. Luego descubrí que el linker ya hacía casi todo lo que yo había reinventado, y di con la única cosa que de verdad _no puede_ hacer, que resultó ser la mejora que valía la pena conservar. Esta es esa historia: un pool de cadenas empaquetado y con _tail-merge_ (fusión por sufijos), indexado con offsets `uint16_t`, lo que ahorró de verdad, y una contabilidad honesta de dónde vienen realmente los ahorros.
 
@@ -70,8 +70,8 @@ Así que escribí un generador para _empaquetar mejor_ que el linker. Luego desc
 - El esquema i18n básico es un `const char* table[langs][ids]`; en un MCU de 32 bits eso son **5.460 bytes de índice de punteros** para 5×273 cadenas, con independencia del texto.
 - Un generador en tiempo de compilación emite un **pool de cadenas empaquetado, deduplicado y con tail-merge** más una **tabla de offsets `uint16_t`**; el índice baja a **2.730 bytes (−50%)**, y las **1.365 relocations** de la tabla básica (una dirección que fijar por celda) pasan a **cero**.
 - El firmware encogió **2.224 B** netos en el `-Os` de producción, sin cambios de API ni en los puntos de llamada, y el empaquetado se mantiene más pequeño en **todos** los niveles de optimización, de `-O0` a `-O3`.
-- **Giro inesperado:** los linkers modernos _ya_ hacen tail-merge de los literales de cadena (GNU `ld` por defecto, `ld.lld` con `-O2`), así que el _blob_ empaquetado es solo **282 B** más pequeño que lo que produce el linker. La mejora real, a prueba de optimizador, es **estructural** (reducir la tabla a la mitad y borrar las relocations), algo que ningún linker, ni siquiera LTO, puede hacer.
-- Coste honesto: agrupar en un pool renuncia a **500 B** de deduplicación cruzada del linker; la mejora de tabla + relocations es la que produce la ganancia neta, no el blob.
+- **Giro inesperado:** los linkers modernos _ya_ hacen tail-merge de los literales de cadena (GNU `ld` por defecto, `ld.lld` con `-O2`), así que el _blob_ empaquetado apenas gana nada frente a lo que produce el linker (el tail-merge del propio generador solo recorta **283 B**, alrededor del 2%). La mejora real, a prueba de optimizador, es **estructural** (reducir la tabla a la mitad, lo que de paso elimina sus relocations), algo que ningún linker, ni siquiera LTO, puede hacer.
+- Coste honesto: agrupar en un pool renuncia a **500 B** de deduplicación cruzada del linker; la ganancia neta la produce la tabla a la mitad (−2.730 B + 500 B ≈ los −2.224 B medidos), no el blob.
 </TLDRSummary>
 
 ---
@@ -218,7 +218,7 @@ La salida generada son dos `constexpr std::array`: el blob, y un array anidado d
 
 <FileContent filename="strings_gen.cpp (empaquetado)" language="cpp">
 ```cpp
-// All translations concatenated into one flash blob — deduplicated and
+// All translations concatenated into one flash blob, deduplicated and
 // tail-merged, emitted longest-first.
 constexpr std::array<char, 13531> kPool = {
     "A:avanti  B:modifica  tieni B:indietro\0"  // @0
@@ -226,18 +226,18 @@ constexpr std::array<char, 13531> kPool = {
     "A:weiter  B:bearb.  halten B:zurück\0"      // @77
     "j/k:nav  Espace:ouvrir  S:réglages\0"       // @114
     // ... ~1,000 more entries (longest-first) ...
-    // "OK" lands at @1164 (shared by all five languages); "Kleidos" at @9379.
+    // "OK" lands at @1192 (shared by all five languages); "Kleidos" at @9493.
 };
 
 // 2-byte offsets into kPool instead of 4-byte pointers. Identical strings
 // collapse to one offset; a suffix points partway into a longer entry.
 constexpr std::array<std::array<uint16_t, kStringCount>, kLangCount> kOffsets = {{
-    //          BRAND  CommonOk  CommonCancel       (… 266 more)
-    /* EN */ {{  9379,    1164,        12542, /* … */ }},  // Kleidos · OK · "Cancel"
-    /* ES */ {{  9379,    1164,        11279, /* … */ }},  // Kleidos · OK · "Cancelar"
-    /* FR */ {{  9379,    1164,        11901, /* … */ }},  // Kleidos · OK · "Annuler"
-    /* DE */ {{  9379,    1164,        10295, /* … */ }},  // Kleidos · OK · "Abbrechen"
-    /* IT */ {{  9379,    1164,        11909, /* … */ }},  // Kleidos · OK · "Annulla"
+    //          BRAND  CommonOk  CommonCancel       (… 270 more)
+    /* EN */ {{  9493,    1192,        12699, /* … */ }},  // Kleidos · OK · "Cancel"
+    /* ES */ {{  9493,    1192,        11436, /* … */ }},  // Kleidos · OK · "Cancelar"
+    /* FR */ {{  9493,    1192,        12058, /* … */ }},  // Kleidos · OK · "Annuler"
+    /* DE */ {{  9493,    1192,        10442, /* … */ }},  // Kleidos · OK · "Abbrechen"
+    /* IT */ {{  9493,    1192,        12066, /* … */ }},  // Kleidos · OK · "Annulla"
 }};
 
 static_assert(kPool.size() <= UINT16_MAX, "pool exceeds uint16_t offset range");
@@ -256,12 +256,12 @@ Varias cosas hacen que esto sea seguro y barato de adoptar:
 <MemoryMap
   title="Dónde vive: básico vs empaquetado (flash)"
   scale="shared"
-  ariaLabel="Huella en flash, ambos diseños a la misma escala. El esquema básico es un blob de literales de unos 13,8 KB más una tabla de punteros de 5,5 KB, 19.273 bytes en total. El esquema empaquetado es un pool de 13,5 KB más una tabla de offsets de 2,7 KB, 16.261 bytes en total. Los dos blobs son casi igual de largos; la diferencia visible es la tabla índice, que se reduce a la mitad al pasar de la versión de punteros a la de offsets."
+  ariaLabel="Huella en flash según el modelo del generador, ambos diseños a la misma escala. El esquema básico es el texto deduplicado, unos 13,8 KB, más una tabla de punteros de 5,5 KB, 19.273 bytes en total. El esquema empaquetado es un pool de 13,5 KB más una tabla de offsets de 2,7 KB, 16.261 bytes en total. Los dos blobs son casi igual de largos; la diferencia visible es la tabla índice, que se reduce a la mitad al pasar de la versión de punteros a la de offsets."
   bars={[
     {
       label: "Básico (tabla de punteros)",
       segments: [
-        { label: "blob de literales", bytes: 13813, sizeLabel: "≈ 13,8 KB", color: "var(--mm-6)" },
+        { label: "blob de literales (solo dedup)", bytes: 13813, sizeLabel: "≈ 13,8 KB", color: "var(--mm-6)" },
         { label: "tabla de punteros (4 B)", bytes: 5460, sizeLabel: "≈ 5,5 KB", color: "var(--mm-5)" },
       ],
     },
@@ -273,7 +273,7 @@ Varias cosas hacen que esto sea seguro y barato de adoptar:
       ],
     },
   ]}
-  caption="El mismo texto de cualquier forma: los dos blobs quedan a 282 B uno del otro. La diferencia visible es el índice: una tabla de punteros de 5.460 B frente a una tabla de offsets de 2.730 B. Ambas viven enteramente en flash (.rodata) y gastan 0 RAM extra más allá de un índice de idioma de 1 byte."
+  caption="El mismo texto de cualquier forma: el generador cuenta 13.813 B de texto básico deduplicado frente a un pool de 13.531 B, y cuando GNU ld aplica también el tail-merge a los literales básicos, los dos blobs quedan más o menos igual. La diferencia visible es el índice: una tabla de punteros de 5.460 B frente a una tabla de offsets de 2.730 B. Ambas viven enteramente en flash (.rodata) y gastan 0 RAM extra más allá de un índice de idioma de 1 byte."
 />
 
 ### Recuperar una cadena
@@ -283,7 +283,7 @@ Detrás de cada lookup hay dos funciones pequeñas. La de bajo nivel, `gen::stri
 <FileContent filename="strings_gen.cpp + i18n.cpp" language="cpp">
 ```cpp
 namespace i18n::gen {
-// Low-level accessor: one uint16 load + one add. No bounds check — caller-guaranteed.
+// Low-level accessor: one uint16 load + one add. No bounds check (caller-guaranteed).
 const char* string(uint8_t lang, uint16_t index) {
     return kPool.data() + kOffsets[lang][index];
 }
@@ -300,6 +300,8 @@ const char* tr(StringId id) {
 }  // namespace i18n
 ```
 </FileContent>
+
+(Hoy los archivos generados viven en `src/i18n/generated/` y el espacio de nombres es `kleidos::i18n`; la lógica de `tr()` es la misma: comprobación de rango, luego el idioma actual y, si esa celda está vacía, el inglés.)
 
 Cada llamada a `tr()` recorre el mismo camino corto, desde un punto de llamada de la UI hasta una única lectura de flash mapeada en memoria, sin heap y sin copia a RAM:
 
@@ -326,14 +328,14 @@ using enum i18n::StringId;   // PinEnter, PopBattLow, CommonCancel, …
 const char* prompt = tr(PinEnter);            // resolve once…
 display::drawString(prompt, cx, titleY);      // …then draw the label
 
-popup::toast(tr(PopBattLow), nullptr, CAUTION, 3000);   // or inline, for a toast
+popup::toast(tr(PopBattLow), body, CAUTION, 3000);   // or inline: title, then body text
 
-// What tr() does under the hood — Spanish "Cancel" (lang ES = 1, CommonCancel = 2):
-const char* cancel = i18n::gen::string(1, 2);  // kPool.data() + 11279 → "Cancelar"
+// What tr() does under the hood for Spanish "Cancel" (lang ES = 1, CommonCancel = 2):
+const char* cancel = i18n::gen::string(1, 2);  // kPool.data() + 11436 → "Cancelar"
 ```
 </FileContent>
 
-Ese `gen::string(1, 2)` es exactamente lo que hace el desensamblado: la tabla básica haría un `l32i` de un puntero de 32 bits; el accessor empaquetado hace un `l16ui` de un offset de 16 bits y lo suma a la base del pool. **Ambos son una sola carga de tabla** (no hay indirección extra) y la tabla de offsets, al ser la mitad de grande, toca menos líneas de D-cache en un redibujado de menú frecuente. El contrato (`tr()` devuelve un `const char*` prestado, válido durante toda la vida del programa) es lo que permite que el cambio de formato sea invisible para los **210 puntos de llamada de `tr()`** repartidos por la UI, popups, onboarding y el portal de administración: ni uno cambió.
+Ese `gen::string(1, 2)` es exactamente lo que hace el desensamblado: la tabla básica haría un `l32i` de un puntero de 32 bits; el accessor empaquetado hace un `l16ui` de un offset de 16 bits y lo suma a la base del pool. **Ambos son una sola carga de tabla** (no hay indirección extra) y la tabla de offsets, al ser la mitad de grande, toca menos líneas de D-cache en un redibujado de menú frecuente. El contrato (`tr()` devuelve un `const char*` prestado, válido durante toda la vida del programa) es lo que permite que el cambio de formato sea invisible para **unos 210 puntos de llamada de `tr()`** de entonces (hoy, unos 1.170 en 86 archivos) repartidos por la UI, popups, onboarding y la pantalla de administración del propio dispositivo: ni uno cambió.
 
 ### Dedup y tail-merge: el núcleo del generador
 
@@ -353,9 +355,9 @@ for s in uniq:
     needle = s.encode("utf-8") + b"\0"
     pos = bytes(blob).find(needle)   # already present (identical OR a tail)?
     if pos >= 0:
-        offsets[s] = pos             # reuse — dedup or tail-merge
+        offsets[s] = pos             # reuse: dedup or tail-merge
     else:
-        offsets[s] = len(blob)       # new string — append
+        offsets[s] = len(blob)       # new string: append
         blob += needle
 ```
 </FileContent>
@@ -381,7 +383,7 @@ En la tabla tal como la medí, 273 IDs de cadena, el efecto es concreto:
     <tr>
       <td>Tras dedup</td>
       <td>1.071</td>
-      <td>13.813 B: `"Kleidos"` ×15, `"OK"` ×14 → almacenadas una vez cada una</td>
+      <td>13.813 B: `"Kleidos"` ×15, `"OK"` ×14 (×19 hoy) → almacenadas una vez cada una</td>
     </tr>
     <tr>
       <td>Tras tail-merge</td>
@@ -393,18 +395,18 @@ En la tabla tal como la medí, 273 IDs de cadena, el efecto es concreto:
 
 <small>\*El tail-merge no elimina cadenas (siguen siendo todas distintas); solapa su _almacenamiento_, así que el recuento se queda en 1.071 mientras el de bytes baja.</small>
 
-Fíjate en las proporciones: el dedup colapsa 1.365 celdas a **1.071** cadenas distintas (**−294**); el tail-merge solapa luego sufijos, recortando otros **282 bytes** (13.813 → 13.531 B). En texto de UI real, las cadenas totalmente idénticas (nombres de marca, `"OK"`, etiquetas compartidas) son mucho más comunes que los sufijos compartidos, así que **el dedup hace el trabajo pesado y el tail-merge es una pequeña propina encima**. Encaja con la tesis de honestidad: la mejora titular es reducir el índice a la mitad, no el blob, al que, como mediremos, el linker se acerca por su cuenta hasta quedar a solo 282 bytes.
+Fíjate en las proporciones: el dedup colapsa 1.365 celdas a **1.071** cadenas distintas (**−294**); el tail-merge solapa luego sufijos, recortando otros **283 bytes** de texto (13.813 → 13.530 B; el array se declara con un byte más, 13.531, para el terminador implícito del literal de cadena). En texto de UI real, las cadenas totalmente idénticas (nombres de marca, `"OK"`, etiquetas compartidas) son mucho más comunes que los sufijos compartidos, así que **el dedup hace el trabajo pesado y el tail-merge es una pequeña propina encima**. Encaja con la tesis de honestidad: la mejora titular es reducir el índice a la mitad, no el blob. Esos 283 bytes son la contabilidad del propio generador, y GNU `ld` aplica el mismo tail-merge a los literales del esquema básico, así que en el firmware enlazado hasta esa pequeña propina se diluye, como muestra el delta medido más abajo.
 
 Esa propina sí plantea una pregunta justa: si `"Tresor gelöscht"` nunca se almacena por su cuenta, ¿cómo se recupera? Su offset simplemente apunta **a un punto interior** de la entrada más larga con la que comparte bytes. Como el blob termina en NUL, leer desde ese offset da exactamente la cadena más corta (sin caso especial, el mismo `kPool.data() + offset` que todo lo demás):
 
-<Mermaid caption="Una cadena con tail-merge es solo un offset que apunta dentro de otra más larga" maxWidth="760px" ariaLabel="Dos entradas de la tabla de offsets indexan la misma cadena almacenada. OnbPinWarn (alemán) tiene offset 1034, el inicio de la entrada del blob 'Verlust = Tresor gelöscht'. PopVaultWiped (alemán) tiene offset 1044, que apunta diez bytes más adentro de esa misma entrada, cayendo en 'Tresor gelöscht'. La traducción más corta nunca se almacena por separado; reutiliza los bytes de la cola de la más larga, y como el blob termina en NUL, leer desde el offset 1044 devuelve exactamente 'Tresor gelöscht'.">
+<Mermaid caption="Una cadena con tail-merge es solo un offset que apunta dentro de otra más larga" maxWidth="760px" ariaLabel="Dos entradas de la tabla de offsets indexan la misma cadena almacenada. OnbPinWarn (alemán) tiene offset 1062, el inicio de la entrada del blob 'Verlust = Tresor gelöscht'. PopVaultWiped (alemán) tiene offset 1072, que apunta diez bytes más adentro de esa misma entrada, cayendo en 'Tresor gelöscht'. La traducción más corta nunca se almacena por separado; reutiliza los bytes de la cola de la más larga, y como el blob termina en NUL, leer desde el offset 1072 devuelve exactamente 'Tresor gelöscht'.">
 ```mermaid-render
 flowchart LR
-    O1["kOffsets[DE][OnbPinWarn]<br/>= 1034"]:::secondary
-    O2["kOffsets[DE][PopVaultWiped]<br/>= 1044"]:::highlight
-    POOL["kPool: one NUL-terminated blob<br/>@1034: 'Verlust = Tresor gelöscht'"]
-    O1 -->|"kPool.data() + 1034"| POOL
-    O2 -->|"kPool.data() + 1044 → 'Tresor gelöscht'"| POOL
+    O1["kOffsets[DE][OnbPinWarn]<br/>= 1062"]:::secondary
+    O2["kOffsets[DE][PopVaultWiped]<br/>= 1072"]:::highlight
+    POOL["kPool: one NUL-terminated blob<br/>@1062: 'Verlust = Tresor gelöscht'"]
+    O1 -->|"kPool.data() + 1062"| POOL
+    O2 -->|"kPool.data() + 1072 → 'Tresor gelöscht'"| POOL
 ```
 </Mermaid>
 
@@ -419,19 +421,19 @@ El empaquetado encogió el firmware en **2.224 B** netos en el `-Os` de producci
 <DeltaCompare
   title="Empaquetado vs la tabla de punteros básica (-Os)"
   unit=" B"
-  ariaLabel="Comparación de bytes antes/después, tabla de punteros básica frente a pool empaquetado. Tabla índice de 5.460 a 2.730 bytes, un 50 por ciento menos. Datos i18n totales de 19.273 a 16.261 bytes. Imagen de firmware de 1.564.784 a 1.562.560 bytes, 2.224 bytes menos."
+  ariaLabel="Comparación de bytes antes/después, tabla de punteros básica frente a pool empaquetado. Tabla índice de 5.460 a 2.730 bytes, un 50 por ciento menos. Datos i18n totales según el modelo del generador, de 19.273 a 16.261 bytes. Imagen de firmware de 1.564.784 a 1.562.560 bytes, 2.224 bytes menos."
   rows={[
     { label: "Tabla índice", before: 5460, after: 2730 },
-    { label: "datos i18n (pool + tabla)", before: 19273, after: 16261 },
+    { label: "datos i18n, modelo (pool + tabla)", before: 19273, after: 16261 },
     { label: "Imagen de firmware", before: 1564784, after: 1562560 },
   ]}
-  caption="Básico (antes) vs empaquetado (después) en -Os. El índice se reduce a la mitad con un −2.730 B (−50%) constante; los datos i18n bajan −3.012 B; todo el firmware encoge −2.224 B: todas las métricas a favor del diseño empaquetado."
+  caption="Básico (antes) vs empaquetado (después) en -Os. El índice se reduce a la mitad con un −2.730 B (−50%) constante; los datos i18n bajan −3.012 B en el modelo del generador; todo el firmware encoge −2.224 B: todas las métricas a favor del diseño empaquetado."
 />
 
-Reducir el índice a la mitad es la mejora limpia y estructural: un **−2.730 B (−50%)** constante que, como veremos, no se mueve con el nivel de optimización. Pero fíjate en que el delta del firmware (−2.224 B) es _más pequeño_ que el delta de datos (−3.012 B), y hay una razón honesta:
+Reducir el índice a la mitad es la mejora limpia y estructural: un **−2.730 B (−50%)** constante que, como veremos, no se mueve con el nivel de optimización. Pero fíjate en que el delta del firmware (−2.224 B) es _más pequeño_ que el delta de datos modelado (−3.012 B), y hay dos razones honestas:
 
 <Callout type="warning" title="El blob no es de donde viene la mejora">
-Meter cada cadena en un pool privado **renuncia a la deduplicación cruzada del linker**: 70 de las cadenas del pool (`"OK"`, `"FAIL"`, `"Done"`…) también viven sueltas en otros sitios del firmware (etiquetas de la interfaz y tokens de log; cuando lo medí, las etiquetas eran de LVGL, una biblioteca que toda la flota ha retirado después en favor de su propio código de interfaz) y ya no se fusionan con la copia del pool. Eso cuesta **500 B**. Y en `-Os` el propio dedup de literales del linker deja el blob _básico_ a solo **282 B** del nuestro, así que el blob **no** es de donde viene la mejora. El ahorro neto del firmware se apoya en **reducir la tabla a la mitad y borrar las relocations**, no en que el texto empaquetado sea drásticamente más pequeño que lo que producen `-fmerge-constants` y el linker por su cuenta.
+Meter cada cadena en un pool privado **renuncia a la deduplicación cruzada del linker**: 70 de las cadenas del pool (`"OK"`, `"FAIL"`, `"Done"`…) también viven sueltas en otros sitios del firmware (etiquetas de la interfaz y tokens de log; cuando lo medí, las etiquetas eran de LVGL, una biblioteca que toda la flota ha retirado después en favor de su propio código de interfaz) y ya no se fusionan con la copia del pool. Eso cuesta **500 B**. Y los −3.012 B son el modelo del generador, que cuenta el texto _básico_ solo tras el dedup (13.813 B); en `-Os` el linker también aplica el tail-merge a los literales básicos, lo que se come los 283 B que había ahorrado el tail-merge del pool, así que el blob **no** es de donde viene la mejora. Lo que queda es la tabla: −2.730 B de índice a la mitad más 500 B devueltos dan −2.230 B, a pocos bytes de los −2.224 B medidos. El ahorro neto del firmware se apoya en **reducir la tabla a la mitad**, no en que el texto empaquetado sea más pequeño que lo que producen `-fmerge-constants` y el linker por su cuenta (las relocations borradas, como explica la sección siguiente, no cuestan bytes en la imagen final en ningún formato).
 </Callout>
 
 Como la `.rodata` en flash del ESP32 está mapeada en memoria (execute-in-place), el firmware lee el pool con cargas normales: `kPool.data() + offset` es un simple desreferenciado de puntero, sin nada del baile de `pgm_read_*` que necesita el `PROGMEM` clásico de AVR.
@@ -450,7 +452,7 @@ Hay una segunda diferencia estructural que los recuentos de bytes no muestran. U
 En este firmware es una señal estructural limpia, no un coste en runtime. La imagen está **enlazada estáticamente y es execute-in-place**, así que el linker resuelve los 1.365 registros básicos a direcciones absolutas _en tiempo de enlace_; ninguno de los dos formatos arrastra relocations al `.bin` final, y lo que sobrevive son exactamente los **+2.730 B** de la tabla de punteros. Pero el conteo es el indicador honesto de "cuántas direcciones hay que materializar": el empaquetado es **O(1)** (dos cargas de base en el accessor), el básico es **O(celdas)** (una por cadena, creciendo con cada ID y cada idioma que añades). También deja la tabla _independiente de la posición_, que es el único sitio donde se gana el sueldo en un dispositivo que se actualiza en campo: con **delta OTA** (enviar un diff binario) una tabla de punteros absolutos cambia cada vez que algo aguas arriba en flash desplaza sus direcciones, inflando el parche, mientras que los offsets enteros se quedan quietos (una ventaja estructural, aunque no he medido los tamaños de parche).
 
 <Callout type="info" title="¿Merecen la pena 2 KB siquiera?">
-En términos absolutos, no: un módulo ESP32-S3 típico viene con 8 o 16 MB de flash ([referencias de Espressif](https://developer.espressif.com/blog/2025/03/espressif-part-numbers-explained/)), y la partición de app donde vive el firmware se mide en megabytes ([tablas de particiones de ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-guides/partition-tables.html)). Ahorrar 2 KB no salva un dispositivo asfixiado. La cuestión es lo que esos 2 KB _son_: puro overhead de índice que no aporta texto, y que **se acumula** según crece la tabla. La regla práctica: empaquetar ahorra **2 × (ids × idiomas)** bytes de tabla más una relocation por celda (hoy 2.730 B; un sexto idioma añade +546 B). Reducirlo a la mitad una vez evita que esa línea siga subiendo para siempre.
+En términos absolutos, no: un módulo ESP32-S3 típico viene con 8 o 16 MB de flash ([referencias de Espressif](https://developer.espressif.com/blog/2025/03/espressif-part-numbers-explained/)), y la partición de app donde vive el firmware se mide en megabytes ([tablas de particiones de ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-guides/partition-tables.html)). Ahorrar 2 KB no salva un dispositivo asfixiado. La cuestión es lo que esos 2 KB _son_: puro overhead de índice que no aporta texto, y que **se acumula** según crece la tabla. La regla práctica: empaquetar ahorra **2 × (ids × idiomas)** bytes de tabla más una relocation por celda (2.730 B con los 273 IDs medidos, 9.200 B con los 920 de hoy; un sexto idioma añadiría hoy +1.840 B). Reducirlo a la mitad una vez evita que esa línea siga subiendo para siempre.
 </Callout>
 
 ### ¿Escala?
@@ -482,17 +484,17 @@ Por tanto, los números de tabla ahorrada y de relocations están **calculados, 
   <tbody>
     <tr><td>273 (medido)</td><td>1.365</td><td>5.460 B</td><td>2.730 B (`uint16`)</td><td data-status="success">2.730 B</td><td>1.365</td></tr>
     <tr><td>500</td><td>2.500</td><td>10.000 B</td><td>5.000 B (`uint16`)</td><td data-status="success">5.000 B</td><td>2.500</td></tr>
-    <tr><td>1.000</td><td>5.000</td><td>20.000 B</td><td>10.000 B (`uint16`)</td><td data-status="success">10.000 B</td><td>5.000</td></tr>
+    <tr><td>1.000‡</td><td>5.000</td><td>20.000 B</td><td>10.000 B (`uint16`)</td><td data-status="success">10.000 B</td><td>5.000</td></tr>
     <tr><td>2.000</td><td>10.000</td><td>40.000 B</td><td>40.000 B (`uint32`)†</td><td>0 B</td><td>10.000</td></tr>
     <tr><td>10.000</td><td>50.000</td><td>200.000 B</td><td>200.000 B (`uint32`)†</td><td>0 B</td><td>50.000</td></tr>
   </tbody>
 </Table>
 
-<small>† Pasados unos **1.300 IDs** el pool supera los 64 KiB, así que un offset `uint16` ya no llega al extremo lejano y salta el `static_assert(kPool.size() <= UINT16_MAX)`. El arreglo mínimo del generador es un offset `uint32`, que **iguala en ancho al puntero de 32 bits, así que la ventaja de tabla desaparece** y solo siguen rindiendo las relocations eliminadas y el blob con tail-merge. (Empaquetar offsets `uint24` de 3 bytes, que direccionan 16 MB, recuperaría una ventaja de 1 byte por celda, pero el generador no los emite hoy.)</small>
+<small>† Con los ≈ 50 B por ID medidos, pasados unos **1.300 IDs** el pool supera los 64 KiB (con los ≈ 69 B por ID de hoy, pasados unos **950**), así que un offset `uint16` ya no llega al extremo lejano y salta el `static_assert(kPool.size() <= UINT16_MAX)`. El arreglo mínimo del generador es un offset `uint32`, que **iguala en ancho al puntero de 32 bits, así que la ventaja de tabla desaparece** y solo siguen rindiendo las relocations eliminadas y el blob con tail-merge. (Empaquetar offsets `uint24` de 3 bytes, que direccionan 16 MB, recuperaría una ventaja de 1 byte por celda, pero el generador no los emite hoy.)<br/>‡ Con la densidad medida. Con los ≈ 69 B por ID de hoy, 1.000 IDs supondrían un pool de unos 69 KB, fuera del rango de `uint16`, así que esa fila ya necesitaría offsets `uint32` y no ahorraría ni un byte de tabla.</small>
 
-La tabla real ya ha puesto a prueba esa proyección. Con 844 IDs el pool ocupa 53.603 B, unos 63,5 B por ID, porque las cadenas crecieron de media más de lo que suponía la estimación lineal. Sigue cabiendo en offsets `uint16`, pero con esa densidad el límite de 64 KiB llega hacia los 1.030 IDs y no a los 1.300.
+La tabla real ya ha puesto a prueba esa proyección. Hoy, con 920 IDs, el pool ocupa 63.455 B, unos 69 B por ID, porque las cadenas crecieron de media más de lo que suponía la estimación lineal. Sigue cabiendo en offsets `uint16`, con 2.079 B de margen, pero con esa densidad el límite de 64 KiB llega hacia los 950 IDs y no a los 1.300. (No es el tail-merge lo que lo mantiene dentro del rango: recorta unos 1,9 KB, el 2,9% del texto, y las cadenas deduplicadas cabrían igualmente por sí solas.)
 
-Así que la respuesta honesta sobre el escalado tiene dos mitades. **La eliminación de relocations escala sin límite** (una por celda, siempre): 50.000 fuera con 10.000 IDs. El **−50% de tabla tiene techo**: solo se mantiene mientras el pool cabe en un offset de 16 bits (≲ 1.300 IDs con este perfil de texto), y pasado eso un offset `uint32` iguala el ancho del puntero, así que el ahorro de índice se aplana a cero y el valor pasa por completo a la independencia de posición (relocations, buen encaje con delta-OTA) y al blob con tail-merge. Ese pool de 64 KiB es justo la frontera que el `static_assert` te obliga a reconsiderar: no un punto donde la técnica deja de ayudar, sino donde su _forma_ tiene que cambiar.
+Así que la respuesta honesta sobre el escalado tiene dos mitades. **La eliminación de relocations escala sin límite** (una por celda, siempre): 50.000 fuera con 10.000 IDs. El **−50% de tabla tiene techo**: solo se mantiene mientras el pool cabe en un offset de 16 bits (≲ 1.300 IDs con el perfil de texto medido, ≈ 950 con el de hoy), y pasado eso un offset `uint32` iguala el ancho del puntero, así que el ahorro de índice se aplana a cero y el valor pasa por completo a la independencia de posición (relocations, buen encaje con delta-OTA) y al blob con tail-merge. Ese pool de 64 KiB es justo la frontera que el `static_assert` te obliga a reconsiderar: no un punto donde la técnica deja de ayudar, sino donde su _forma_ tiene que cambiar.
 
 ### Otros MCUs: a menudo una mejora mayor que aquí
 
@@ -585,26 +587,26 @@ LTO recorta unos insignificantes **64 B** de la imagen básica, **0 B** de la em
 
 ## Por qué generarlo en tiempo de compilación
 
-Nada de esto valdría la pena mantenerlo a mano, y mantenerlo a mano sería el bug. Las traducciones viven en un simple `strings.csv` (una fila por ID, una columna por idioma: fácil de comparar en diffs, editable por alguien que no programa, y añadir un idioma es añadir una columna). Un generador lo convierte en C++, conectado como un [hook pre-build de PlatformIO](https://docs.platformio.org/en/latest/scripting/launch_types.html):
+Nada de esto valdría la pena mantenerlo a mano, y mantenerlo a mano sería el bug. Las traducciones viven en un simple `strings.csv` (una fila por ID, una columna por idioma: fácil de comparar en diffs, editable por alguien que no programa, y añadir una cadena es añadir una fila). Un generador lo convierte en C++, conectado como un [hook pre-build de PlatformIO](https://docs.platformio.org/en/latest/scripting/launch_types.html):
 
 <FileContent filename="platformio.ini" language="ini">
 ```ini
-[env]
+[esp32_base]
 extra_scripts = pre:scripts/gen_i18n.py
 ```
 </FileContent>
 
-El prefijo `pre:` ([la opción extra_scripts de PlatformIO](https://docs.platformio.org/en/latest/projectconf/sections/env/options/advanced/extra_scripts.html)) ejecuta el script antes del build de la plataforma, así que el `.cpp`/`.h` generado siempre está sincronizado con el CSV antes de compilar. El script escribe su salida solo cuando el contenido cambia de verdad, así que no dispara recompilaciones innecesarias, y es una parte documentada del [scripting avanzado de PlatformIO](https://docs.platformio.org/en/latest/scripting/index.html), no un añadido. El CSV es la única fuente de verdad; los archivos generados nunca se editan a mano.
+La línea está en `[esp32_base]`, la sección común que extienden los entornos del ESP32 (hoy también la llevan los entornos nativos de test). El prefijo `pre:` ([la opción extra_scripts de PlatformIO](https://docs.platformio.org/en/latest/projectconf/sections/env/options/advanced/extra_scripts.html)) ejecuta el script antes del build de la plataforma, así que el `.cpp`/`.h` generado siempre está sincronizado con el CSV antes de compilar. El script escribe su salida solo cuando el contenido cambia de verdad, así que no dispara recompilaciones innecesarias, y es una parte documentada del [scripting avanzado de PlatformIO](https://docs.platformio.org/en/latest/scripting/index.html), no un añadido. El CSV es la única fuente de verdad; los archivos generados nunca se editan a mano.
 
 Aquí también es donde rinde la propiedad de "antes de compilar, sin importar `-O2`": el empaquetado es determinista y vive en el código fuente que subes al repositorio. (La clave de ordenación es `(-byte_length, string)`: ese segundo término rompe empates lexicográficamente, dando un orden _total_, así que el mismo CSV produce siempre una salida byte a byte idéntica con independencia del orden de iteración del hash-set.) Los ahorros no dependen del nivel de optimización con que se ejecute el enlace final.
 
 ### Añadir un idioma o una cadena
 
-Todo el flujo sigue siendo editar un CSV (sin tocar C++ a mano):
+Añadir una cadena es editar el CSV y nada más. Añadir un idioma, no: el conjunto de idiomas no se genera, así que además de su columna en el CSV hacen falta cuatro pequeñas ediciones a mano, en la lista `LANGS` del generador, la constante `kLangCount` que el generador escribe tal cual (es el `5` literal del listado de abajo), el enum `Lang` escrito a mano y la tabla que traduce un código de idioma a ese enum.
 
 <StepByStep title="Añadir una traducción">
-  <li>Añade una **columna** para un idioma nuevo (o una **fila** para un ID de cadena nuevo) a `strings.csv`.</li>
-  <li>Compila. El hook `pre:` regenera `strings_gen.{h,cpp}`, así que el nuevo valor del enum `StringId` y sus offsets por idioma aparecen automáticamente.</li>
+  <li>Añade una **fila** para el ID de cadena nuevo a `strings.csv`, con una celda por idioma. (Un idioma nuevo necesita además su columna y las cuatro ediciones a mano de arriba.)</li>
+  <li>Compila. El hook `pre:` regenera `strings_gen.{h,cpp}` (hoy en `src/i18n/generated/`), así que el nuevo valor del enum `StringId` y sus offsets por idioma aparecen automáticamente.</li>
   <li>Úsalo: `tr(StringId::MyNewLabel)`. Una traducción que falta no es un crash ni un hueco: `tr()` recae en la columna inglesa, así que un idioma a medio traducir sigue renderizando.</li>
 </StepByStep>
 
@@ -612,7 +614,7 @@ Todo el flujo sigue siendo editar un CSV (sin tocar C++ a mano):
 
 ## El generador completo
 
-El bucle de empaquetado de arriba es el corazón, pero el generador completo vale la pena leerlo de cabo a rabo: el parseo del CSV con fallback a inglés, el enum `StringId` y la emisión de la cabecera, la salida estable con `clang-format`, y el guard `write_if_changed` que evita recompilaciones innecesarias. Descárgalo, o despliégalo abajo.
+El bucle de empaquetado de arriba es el corazón, pero el generador completo vale la pena leerlo de cabo a rabo: el parseo del CSV con fallback a inglés, el enum `StringId` y la emisión de la cabecera, la salida estable con `clang-format`, y el guard `write_if_changed` que evita recompilaciones innecesarias. Es el script tal como estaba en el árbol medido, con las rutas de los archivos generados escritas en minúsculas, el nombre real de esos archivos. Descárgalo, o despliégalo abajo.
 
 <FileDownload
   href="/downloads/gen_i18n.py"
@@ -625,7 +627,7 @@ El bucle de empaquetado de arriba es el corazón, pero el generador completo val
 <FileContent filename="scripts/gen_i18n.py" language="python">
 ```python
 #!/usr/bin/env python3
-# Kleidos — i18n codegen.
+# Kleidos: i18n codegen.
 #
 # Reads i18n/strings.csv and emits:
 #   src/i18n/strings_gen.h   (StringId enum + gen::string accessor decl)
@@ -675,13 +677,10 @@ def parse_csv(path: Path):
     rows = []
     with path.open("r", encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
-        header = next(reader, None)
-        if not header or header[0].lower() != "id":
-            raise SystemExit(f"i18n: missing or unexpected header {header}")
+        header = next(reader)
+        if header[0].lower() != "id":
+            raise SystemExit(f"i18n: unexpected header {header}")
         col = {h.lower(): i for i, h in enumerate(header)}
-        # English is the fallback column, so it must exist before parsing rows.
-        if "en" not in col:
-            raise SystemExit("i18n: CSV must contain an 'en' column")
         for r in reader:
             if not r or not r[0].strip() or r[0].strip().startswith("#"):
                 continue
@@ -698,7 +697,7 @@ def parse_csv(path: Path):
 
 def render_header(rows):
     lines = []
-    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py — DO NOT EDIT MANUALLY.")
+    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py: DO NOT EDIT MANUALLY.")
     lines.append("// Regenerated from i18n/strings.csv on every build.")
     lines.append("#pragma once")
     lines.append("#include <cstdint>")
@@ -720,7 +719,7 @@ def render_header(rows):
     lines.append(" * @brief Return translation (@p lang, @p index) as a NUL-terminated string.")
     lines.append(" *")
     lines.append(" * Points into the packed flash pool; the returned pointer stays valid for")
-    lines.append(" * the program lifetime. No bounds checking — callers must ensure")
+    lines.append(" * the program lifetime. No bounds checking: callers must ensure")
     lines.append(" * @p lang < @c kLangCount and @p index < @c kStringCount.")
     lines.append(" */")
     lines.append("const char* string( uint8_t lang, uint16_t index );")
@@ -769,7 +768,7 @@ def render_cpp(rows):
     pool_size = blob_len + 1
 
     lines = []
-    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py — DO NOT EDIT MANUALLY.")
+    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py: DO NOT EDIT MANUALLY.")
     lines.append('#include "strings_gen.h"')
     lines.append("")
     lines.append("#include <array>")
@@ -876,11 +875,11 @@ Algunas alternativas parecían tentadoras y se descartaron por razones concretas
   <tbody>
     <tr>
       <td>**Mantener la tabla de punteros**</td>
-      <td>Lo más simple, pero gasta los 2,7 KB de overhead de índice que la tabla de offsets recupera, y mantiene las 1.365 relocations que los offsets borran.</td>
+      <td>Lo más simple, pero gasta los 2,7 KB de overhead de índice que la tabla de offsets recupera, y mantiene las 1.365 relocations que los offsets borran (9,2 KB y 4.600 con los 920 IDs de hoy).</td>
     </tr>
     <tr>
       <td>**Tabla de `std::string_view`**</td>
-      <td>"Más moderno", pero cada view es `{ptr, size}` = 8 bytes en un objetivo de 32 bits; _duplicaría_ la tabla de punteros a ~10,9 KB (4× la tabla de offsets) por una longitud que `tr()` nunca necesita.</td>
+      <td>"Más moderno", pero cada view es `{ptr, size}` = 8 bytes en un objetivo de 32 bits; _duplicaría_ la tabla de punteros a ~10,9 KB con los 273 IDs medidos (36.800 B con los 920 de hoy), 4× la tabla de offsets, por una longitud que `tr()` nunca necesita.</td>
     </tr>
     <tr>
       <td>**X-macros**</td>
@@ -888,7 +887,7 @@ Algunas alternativas parecían tentadoras y se descartaron por razones concretas
     </tr>
     <tr>
       <td>**Compresión en runtime**</td>
-      <td>Huffman por cadena ahorra más flash pero necesita un buffer de decodificación en RAM y rompe el contrato "`tr()` devuelve un puntero estable" del que dependen los puntos de llamada. No vale la pena para ~13 KB de texto.</td>
+      <td>Huffman por cadena ahorra más flash pero necesita un buffer de decodificación en RAM y rompe el contrato "`tr()` devuelve un puntero estable" del que dependen los puntos de llamada. No vale la pena para ~13 KB de texto (unos 63 KB hoy).</td>
     </tr>
   </tbody>
 </Table>
@@ -964,7 +963,7 @@ El [string-pool packer](/es/tools/string-pool-packer/) se ejecuta enteramente en
   <li data-check="check">**La forma de tu índice es tuya.** Punteros frente a offsets es una elección estructural que ningún toolchain, ni siquiera LTO, hará por ti, y arrastra las relocations consigo (1.365 → 0).</li>
   <li data-check="check">**Hazte cargo de la optimización por adelantado** cuando no quieres que dependa de un flag del linker: el codegen la hace determinista, y los datos empaquetados son byte a byte idénticos de `-O0` a `-O3`.</li>
   <li data-check="check">**Mantén la fuente cómoda para las personas.** Un CSV más un generador supera a una tabla escrita a mano que acabarás desincronizando.</li>
-  <li data-check="warning">**Haz las cuentas con honestidad.** El titular (−50% de índice) es real; el delta de firmware (−2.224 B en `-Os`) es menor porque devuelves 500 B de dedup cruzado, y en `-Os` el linker ya deja el blob a 282 B, así que la tabla + relocations es la mejora que sostiene el peso, no el texto.</li>
+  <li data-check="warning">**Haz las cuentas con honestidad.** El titular (−50% de índice) es real; el delta de firmware (−2.224 B en `-Os`) es menor porque devuelves 500 B de dedup cruzado, y en `-Os` el linker ya aplica al texto básico un tail-merge casi tan bueno como el del pool, así que la tabla a la mitad es la mejora que sostiene el peso, no el texto.</li>
 </CheckList>
 
 Esto salió de Kleidos, un [gestor de contraseñas hardware](/es/blog/011-encrypt-then-mac-vault/) que estoy construyendo, [todavía no publicado](https://kleidos.dev/es/roadmap/). La [capa i18n](https://kleidos.dev/es/architecture/) es un rincón pequeño de él, pero es un buen recordatorio de que en un objetivo limitado los ahorros interesantes a menudo no están en los datos que almacenas, sino en cómo los _indexas_.
