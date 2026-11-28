@@ -18,7 +18,7 @@ draft: false
 tags: ["Security", "Cryptography", "Firmware", "ESP32"]
 faq:
   - question: "¿Cómo puede ser seguro un PIN de 4 dígitos en un gestor de contraseñas hardware?"
-    answer: "Un PIN de 4 dígitos solo es seguro porque dos defensas complementarias acotan dónde puede adivinar un atacante. Una protección contra fuerza bruta online permite unos diez intentos antes de borrar la bóveda, y la derivación de clave vinculada al dispositivo mezcla un secreto por-chip en la clave para que un barrido offline por GPU del espacio de 10.000 PINs no pueda reproducirse fuera del chip original."
+    answer: "Un PIN de 4 dígitos solo es seguro porque dos defensas complementarias acotan dónde puede adivinar un atacante. Una protección contra fuerza bruta online permite unos diez intentos antes de borrar el llavero, y la derivación de clave vinculada al dispositivo mezcla un secreto por-chip en la clave para que un barrido offline por GPU del espacio de 10.000 PINs no pueda reproducirse fuera del chip original."
   - question: "¿Por qué un número alto de iteraciones de PBKDF2 no protege un PIN en un microcontrolador?"
     answer: "El número de iteraciones debe ser lo bastante bajo como para que el desbloqueo del usuario legítimo sea llevadero, unos 2 segundos, lo que significa 175.000 iteraciones en el ESP32-S3 y 40.000 en el ESP32 clásico. Las 600.000 recomendadas por OWASP empujarían un solo desbloqueo a unos 5 segundos en el S3 y 24 en el ESP32 clásico, mientras una sola GPU sigue barriendo los 10.000 PINs en medio segundo con ese recuento."
   - question: "¿Qué es la vinculación al dispositivo en la derivación de clave?"
@@ -27,7 +27,7 @@ faq:
     answer: "Tiene dos backends elegidos en tiempo de compilación. En el ESP32-S3 es un eFuse-HMAC: el periférico HMAC computa un tag usando una clave en eFuse protegida contra lectura que nunca sale del silicio. En el ESP32 clásico, que no tiene periférico HMAC, es un pepper aleatorio de 32 bytes almacenado en NVS cifrado. Es más débil, pero aun así frena un volcado de flash ingenuo."
   - question: "¿Por qué usar HKDF en lugar de un HMAC hecho a mano para mezclar el secreto del dispositivo?"
     answer: "HKDF (RFC 5869) es un KDF de extract-then-expand publicado y analizado que convierte un secreto no uniforme en material de clave uniforme con separación de dominio, manteniendo la construcción estándar y citable. Está construido sobre un único primitivo HMAC, así que la salida es byte a byte idéntica en host y dispositivo, y queda fijado por un known-answer test contra los vectores del Apéndice A de la RFC 5869."
-  - question: "¿Qué pasa con la bóveda si el dispositivo muere?"
+  - question: "¿Qué pasa con el llavero si el dispositivo muere?"
     answer: "Un chip muerto o borrado es irrecuperable por diseño, porque la clave está vinculada a ese silicio concreto y no puede reconstruirse en otro sitio. La recuperación se apoya en una ruta de exportación/copia de seguridad preparada de antemano, no en custodia de claves. El quemado del eFuse es además de una sola vez e irreversible."
 topics:
   - name: "Key derivation function"
@@ -60,11 +60,11 @@ import AttackSurfaceMatrix from "@components/ui/AttackSurfaceMatrix.astro";
 import EFuseFlow from "@components/ui/EFuseFlow.astro";
 import Collapsible from "@components/ui/Collapsible.astro";
 
-Un PIN de cuatro dígitos tiene diez mil valores posibles. No es una errata ni un marcador de posición para "ya pondremos uno más largo luego": es el secreto real que desbloquea la bóveda de **[un gestor de contraseñas hardware que estoy construyendo](https://kleidos.dev/es/) (aún sin publicar)**, un dispositivo de clase ESP32 que guarda tus credenciales en su flash interna. Diez mil. Una sola GPU moderna recorre diez mil de _cualquier cosa_ antes de que termines de leer esta frase.
+Un PIN de cuatro dígitos tiene diez mil valores posibles. No es una errata ni un marcador de posición para "ya pondremos uno más largo luego": es el secreto real que desbloquea el llavero de **[un gestor de contraseñas hardware que estoy construyendo](https://kleidos.dev/es/) (aún sin publicar)**, un dispositivo de clase ESP32 que guarda tus credenciales en su flash interna. Diez mil. Una sola GPU moderna recorre diez mil de _cualquier cosa_ antes de que termines de leer esta frase.
 
 Entonces, ¿cómo es eso seguro? La respuesta honesta es que en un microcontrolador normalmente _no lo es_, y el arreglo habitual (subir el número de iteraciones de derivación de clave hasta que la fuerza bruta "tarde demasiado") falla en silencio en este tipo de silicio. Este artículo va sobre el arreglo que sí funciona: vincular la clave al chip físico para que cada intento offline necesite un secreto que el atacante no puede extraer, mientras una pequeña protección en el dispositivo se encarga de los intentos que alguien hace a mano.
 
-El "vale" del título es una afirmación sobre los builds endurecidos (`_secure`). Un build abierto, flasheable por desarrolladores, solo tiene el bloqueo en el dispositivo, que no hace nada contra una copia de la flash, y en el ESP32-S3 la ruta endurecida sigue esperando un paso de aprovisionamiento que queme su clave eFuse: mientras no exista, un build endurecido del S3 no puede ni crear una bóveda ([detalles más abajo](#una-nota-a-pie-que-te-debo-la-clave-del-esp32-s3-aún-no-está-aprovisionada)).
+El "vale" del título es una afirmación sobre los builds endurecidos (`_secure`). Un build abierto, flasheable por desarrolladores, solo tiene el bloqueo en el dispositivo, que no hace nada contra una copia de la flash, y en el ESP32-S3 la ruta endurecida sigue esperando un paso de aprovisionamiento que queme su clave eFuse: mientras no exista, un build endurecido del S3 no puede ni crear un llavero ([detalles más abajo](#una-nota-a-pie-que-te-debo-la-clave-del-esp32-s3-aún-no-está-aprovisionada)).
 
 <TLDRSummary title="TL;DR: por qué un PIN de 4 dígitos sobrevive a un volcado de flash">
 - Un PIN de 4 dígitos son **10⁴ = 10.000** combinaciones. Una RTX 5090 ejecuta PBKDF2-HMAC-SHA256 a **~11,16 MH/s** con 999 iteraciones; escalado a las 175.000 que usa el ESP32-S3, siguen siendo unos **63.700 intentos por segundo**, así que barre cada PIN offline en **unos 0,16 s**.
@@ -121,7 +121,7 @@ La diferencia entre **online** y **offline** lo es todo aquí. _Online_ es el la
       kind: "online",
       title: "Atacante online",
       subtitle: "Tiene el dispositivo, teclea PINs",
-      rate: "~10 intentos, y luego se borra la bóveda",
+      rate: "~10 intentos, y luego se borra el llavero",
       can: [
         "Introducir PINs en el teclado del dispositivo",
         "Apagar y volver a encender para intentarlo de nuevo",
@@ -151,7 +151,7 @@ La diferencia entre **online** y **offline** lo es todo aquí. _Online_ es el la
 
 ### El techo online: lockout y luego borrado
 
-El lado online es la mitad fácil, y es la que la mayoría de productos resuelve bien. Mi firmware lleva la cuenta de los intentos fallidos consecutivos en NVS para que el conteo sobreviva a un reinicio o a un ciclo de deep-sleep, y escala: nada en los tres primeros intentos, un lockout de 30 segundos para los intentos del cuatro al seis, un lockout de 300 segundos del siete al nueve, y un **borrado completo de la bóveda al décimo**. La fecha límite del lockout se guarda contra el reloj de tiempo real, así que quitar la corriente no resetea el temporizador.
+El lado online es la mitad fácil, y es la que la mayoría de productos resuelve bien. Mi firmware lleva la cuenta de los intentos fallidos consecutivos en NVS para que el conteo sobreviva a un reinicio o a un ciclo de deep-sleep, y escala: nada en los tres primeros intentos, un lockout de 30 segundos para los intentos del cuatro al seis, un lockout de 300 segundos del siete al nueve, y un **borrado completo del llavero al décimo**. La fecha límite del lockout se guarda contra el reloj de tiempo real, así que quitar la corriente no resetea el temporizador.
 
 <Code lang="cpp" title="brute_force_guard.cpp: el techo online">
 ```cpp
@@ -208,7 +208,7 @@ Se rompe en un microcontrolador por una razón física sencilla: **el factor de 
 El gráfico muestra el único mando que te da el número de iteraciones: _hacer esperar más al usuario_. Subir el S3 de 175.000 a 600.000 convierte un desbloqueo de 2 segundos en uno de 5 (el ESP32 clásico sale mucho peor parado, unos 24 segundos). Mientras tanto, el lado del atacante en el balance apenas se mueve: escalada a 600.000 iteraciones, una sola RTX 5090 sigue moliendo unos 18.600 intentos por segundo, y un espacio de 10.000 claves se despeja en medio segundo. El MCU hace _una_ derivación en un segundo y medio; con el mismo recuento, la GPU hace decenas de miles cada segundo. Estás compitiendo contra un velocista mientras los lastres en los tobillos te los pones tú.
 
 <Callout type="warning" title="El factor de trabajo es una carrera perdida aquí">
-El número de iteraciones compra tiempo real contra una contraseña de _alta entropía_ atacada offline. Contra un PIN de 4 dígitos no compra casi nada, porque el espacio de claves es tan pequeño que incluso un coste caro por intento, multiplicado por diez mil, sigue siendo trivial en una GPU. El número de iteraciones en este dispositivo se fija para la latencia de desbloqueo, **no** como la defensa anti-fuerza-bruta. El build decide cuántas recibe una bóveda nueva, y cada bóveda guarda el recuento con el que se creó en su `meta.bin` autenticado, así que subir el recuento del build nunca deja fuera a una bóveda existente. El recuento no es secreto (no más que el salt): editarlo rompe el tag del registro, y el parseo lo acota antes de que PBKDF2 llegue a ejecutarse.
+El número de iteraciones compra tiempo real contra una contraseña de _alta entropía_ atacada offline. Contra un PIN de 4 dígitos no compra casi nada, porque el espacio de claves es tan pequeño que incluso un coste caro por intento, multiplicado por diez mil, sigue siendo trivial en una GPU. El número de iteraciones en este dispositivo se fija para la latencia de desbloqueo, **no** como la defensa anti-fuerza-bruta. El build decide cuántas recibe un llavero nuevo, y cada llavero guarda el recuento con el que se creó en su `meta.bin` autenticado, así que subir el recuento del build nunca deja fuera a un llavero existente. El recuento no es secreto (no más que el salt): editarlo rompe el tag del registro, y el parseo lo acota antes de que PBKDF2 llegue a ejecutarse.
 </Callout>
 
 ---
@@ -217,7 +217,7 @@ El número de iteraciones compra tiempo real contra una contraseña de _alta ent
 
 La vinculación al dispositivo mezcla un `deviceSecret` de 32 bytes por chip en la clave maestra después de PBKDF2, usando HKDF. El verificador almacenado en flash solo se reproduce entonces en el chip original, así que un atacante que vuelque esa flash sigue sin poder recalcular la clave para ningún intento de PIN.
 
-En la bóveda de hoy esa salida de PBKDF2 es la _clave de cifrado de clave_ que desenvuelve la clave de bóveda ([el artículo anterior](/es/blog/011-encrypt-then-mac-vault/#la-raíz-de-confianza-autenticar-metabin) cuenta el envoltorio); el código de vinculación la llama clave maestra, y este artículo también.
+En el llavero de hoy esa salida de PBKDF2 es la _clave de cifrado de clave_ que desenvuelve la clave del llavero ([el artículo anterior](/es/blog/011-encrypt-then-mac-vault/#la-raíz-de-confianza-autenticar-metabin) cuenta el envoltorio); el código de vinculación la llama clave maestra, y este artículo también.
 
 El razonamiento es simple: si no puedes hacer cada intento offline lo bastante lento, haz que cada intento offline **necesite algo que el atacante no tiene**. Después de que PBKDF2 produce la clave maestra a partir del PIN y el salt, mezclo un `deviceSecret` de 32 bytes que solo el chip original puede producir. El verificador almacenado en flash se deriva entonces de esa clave maestra _vinculada_. [Un atacante que vuelca la flash](https://kleidos.dev/es/security/#threats) tiene el texto cifrado y el salt, pero recalcular la clave para cualquier intento de PIN exige ahora el secreto por-chip. En el ESP32-S3 ese secreto nunca aparece en la flash que copió: vive en un eFuse de solo lectura y el periférico HMAC lo usa sin exponerlo. En el ESP32 clásico, que no tiene ese periférico, el respaldo es un pepper guardado en NVS cifrada: sigue costándole trabajo al atacante, pero está en el chip y no fuera de su alcance, así que la garantía es más débil.
 
@@ -227,7 +227,7 @@ Es como pedir, además del PIN, un ingrediente que solo existe en _este_ chip co
 
 <Pipeline
   title="Dónde encaja la vinculación en la cadena del KDF"
-  caption="Crear la bóveda y desbloquearla ejecutan esta misma cadena; el paso de vinculación es idéntico en ambas, así que el verificador solo se reproduce en el mismo chip."
+  caption="Crear el llavero y desbloquearlo ejecutan esta misma cadena; el paso de vinculación es idéntico en ambas, así que el verificador solo se reproduce en el mismo chip."
   ariaLabel="La cadena de derivación de clave, de izquierda a derecha: el PIN alimenta PBKDF2-SHA256 con el kdfSalt para producir la clave maestra; bindMasterKey mezcla el secreto del dispositivo mediante HKDF para producir la clave maestra vinculada; la clave vinculada deriva el verificador del PIN que se compara, en tiempo constante, contra el valor almacenado en flash."
   stages={[
     { name: "PIN + kdfSalt", note: "secreto de usuario + 16 bytes aleatorios" },
@@ -238,7 +238,7 @@ Es como pedir, además del PIN, un ingrediente que solo existe en _este_ chip co
   ]}
 />
 
-En el firmware esto es una sola función, llamada tanto por la ruta que crea la bóveda como por la que la desbloquea, para que nunca puedan divergir:
+En el firmware esto es una sola función, llamada tanto por la ruta que crea el llavero como por la que lo desbloquea, para que nunca puedan divergir:
 
 <Code lang="cpp" title="vault_meta.cpp: deriveKek(), compartida por la creación y el desbloqueo">
 ```cpp
@@ -348,7 +348,7 @@ ESP-IDF 6.x maneja el periférico HMAC a través de la interfaz de clave opaca d
 std::memcpy(message.data(), kEFuseLabel, kLabelLen);     // "kleidos-device-secret-v1"
 std::memcpy(message.data() + kLabelLen, vaultSalt, vaultSaltLen);
 
-// Import a REFERENCE to the eFuse key block — never the key bytes.
+// Import a REFERENCE to the eFuse key block, never the key bytes.
 esp_hmac_opaque_key_t opaque = {};
 opaque.efuse_key_id = kHmacEfuseKeyId;                   // HMAC_KEY0 by default
 
@@ -460,7 +460,7 @@ for (uint32_t counter = 1; ok && done < outLen; ++counter) {
 
 ## Demostrarlo: un known-answer test
 
-Una vinculación que esté mal es peor que no tener vinculación: si `provision()` y `unlock()` discreparan en un solo byte, cada desbloqueo fallaría y la bóveda quedaría inutilizada. Así que la construcción está fijada por tests, y el que carga el peso es un **known-answer test** (comprobar que nuestra salida coincide, byte a byte, con unos números de referencia oficiales, como cotejar un resultado con la hoja de respuestas) contra los vectores publicados en el [Apéndice A de la RFC 5869](https://datatracker.ietf.org/doc/html/rfc5869#appendix-A). Como el HKDF corre idéntico en el host y en el dispositivo, comprobarlo contra el vector de la RFC en el build nativo demuestra que el primitivo HKDF en sí es byte-exacto, así que la vinculación que computa se reproduce de forma idéntica en host y dispositivo.
+Una vinculación que esté mal es peor que no tener vinculación: si `provision()` y `unlock()` discreparan en un solo byte, cada desbloqueo fallaría y el llavero quedaría inutilizado. Así que la construcción está fijada por tests, y el que carga el peso es un **known-answer test** (comprobar que nuestra salida coincide, byte a byte, con unos números de referencia oficiales, como cotejar un resultado con la hoja de respuestas) contra los vectores publicados en el [Apéndice A de la RFC 5869](https://datatracker.ietf.org/doc/html/rfc5869#appendix-A). Como el HKDF corre idéntico en el host y en el dispositivo, comprobarlo contra el vector de la RFC en el build nativo demuestra que el primitivo HKDF en sí es byte-exacto, así que la vinculación que computa se reproduce de forma idéntica en host y dispositivo.
 
 <Code lang="cpp" title="test_device_secret.cpp: known-answer test del Apéndice A.1 de la RFC 5869">
 ```cpp
@@ -480,10 +480,10 @@ static void test_hkdf_rfc5869_case1_matches_known_answer() {
 ```
 </Code>
 
-El mismo archivo de test comprueba además las partes que no necesitan silicio: que la mezcla es **determinista** (el mismo chip y PIN siempre dan la misma clave vinculada), que la vinculación es un **no-op byte a byte** cuando está deshabilitado, y, mediante un `PepperStore` falso en memoria, que el pepper se genera exactamente una vez y se recarga a partir de entonces. Si quieres el panorama más amplio de cómo esa clave vinculada protege luego cada archivo en reposo, ese es el tema del artículo complementario sobre el [sobre encrypt-then-MAC de la bóveda](/es/blog/011-encrypt-then-mac-vault/); esta clave es la que rellena ese sobre.
+El mismo archivo de test comprueba además las partes que no necesitan silicio: que la mezcla es **determinista** (el mismo chip y PIN siempre dan la misma clave vinculada), que la vinculación es un **no-op byte a byte** cuando está deshabilitado, y, mediante un `PepperStore` falso en memoria, que el pepper se genera exactamente una vez y se recarga a partir de entonces. Si quieres el panorama más amplio de cómo esa clave vinculada protege luego cada archivo en reposo, ese es el tema del artículo complementario sobre el [sobre encrypt-then-MAC del llavero](/es/blog/011-encrypt-then-mac-vault/); esta clave es la que rellena ese sobre.
 
 <Callout type="keypoint" title="El determinismo es el requisito">
-El paso de vinculación tiene exactamente un trabajo más allá de mezclar el secreto: producir la _misma_ salida en el mismo hardware cada vez. Los tests lo comprueban contra un vector público, así que un refactor que cambiara la clave en silencio fallaría en CI en lugar de inutilizar una bóveda sobre el terreno.
+El paso de vinculación tiene exactamente un trabajo más allá de mezclar el secreto: producir la _misma_ salida en el mismo hardware cada vez. Los tests lo comprueban contra un vector público, así que un refactor que cambiara la clave en silencio fallaría en CI en lugar de inutilizar un llavero sobre el terreno.
 </Callout>
 
 ---
@@ -493,7 +493,7 @@ El paso de vinculación tiene exactamente un trabajo más allá de mezclar el se
 La vinculación al dispositivo no es gratis, y fingir lo contrario sería su propia forma de deshonestidad. Atar la clave al chip es precisamente lo que derrota al atacante offline, lo que significa que es también precisamente lo que pierdes si el chip muere.
 
 <CheckList title="Compromisos que estás aceptando">
-<li data-check="warning">**Un chip muerto o borrado es irrecuperable, por diseño.** La bóveda está vinculada a _este_ silicio. Si el chip falla o se dispara el borrado, la clave no puede reconstruirse en ningún otro sitio. La recuperación es la ruta de exportación/copia de seguridad que dejaste preparada de antemano, **no** custodia de claves.</li>
+<li data-check="warning">**Un chip muerto o borrado es irrecuperable, por diseño.** El llavero está vinculado a _este_ silicio. Si el chip falla o se dispara el borrado, la clave no puede reconstruirse en ningún otro sitio. La recuperación es la ruta de exportación/copia de seguridad que dejaste preparada de antemano, **no** custodia de claves.</li>
 <li data-check="warning">**El quemado del eFuse es de una sola vez e irreversible.** Aprovisionar el backend `EFuseHmac` quema un bloque de clave eFuse con propósito `HMAC_UP`, que consume ese bloque de forma permanente. Tiene que ser una decisión del propietario tomada a conciencia, no algo que un build flag haga a tus espaldas, y todavía no lo hace ningún paso (ver la nota de abajo).</li>
 <li data-check="cross">**Los builds abiertos no vinculan en absoluto.** Los builds de desarrollo resuelven al backend `None`, así que el paso de vinculación es un no-op byte a byte y el firmware sigue siendo reflasheable sin quemar eFuse. Cómodo para trastear con el dispositivo; también significa que un build abierto ofrece cero protección offline.</li>
 <li data-check="check">**La ruta del pepper es totalmente testeable hoy**: generar, persistir, recargar y la mezcla HKDF corren todos bajo el harness nativo del host contra el vector de la RFC.</li>
@@ -502,19 +502,19 @@ La vinculación al dispositivo no es gratis, y fingir lo contrario sería su pro
 ### Una nota a pie que te debo: la clave del ESP32-S3 aún no está aprovisionada
 
 <Callout type="important" title="Bloqueado antes de validar">
-La ruta **eFuse-HMAC** está bloqueada un paso antes de cualquier validación en hardware: nada aprovisiona todavía su clave. Ningún paso de la checklist, script ni rutina del firmware quema el bloque de clave `HMAC_UP` que lee el backend, así que en un ESP32-S3 endurecido PSA rechaza la importación de la clave, la derivación falla y crear una bóveda se bloquea ante el fallo (el onboarding lo presenta como un PIN que no coincide). Mientras no exista ese paso de aprovisionamiento, un build endurecido del S3 **no puede crear una bóveda**. La ruta del pepper del ESP32 clásico no necesita aprovisionamiento, así que allí la vinculación funciona desde la primera bóveda. Para ser claro sobre el resto: el periférico HMAC, el propósito de clave `HMAC_UP` y la ruta de clave opaca de PSA son todos **tecnología ESP-IDF estándar y documentada**, la misma maquinaria que ESP-IDF usa para la derivación de claves de cifrado de NVS basada en HMAC. Lo que falta es el paso de quemado, y la decisión de darlo, no la característica.
+La ruta **eFuse-HMAC** está bloqueada un paso antes de cualquier validación en hardware: nada aprovisiona todavía su clave. Ningún paso de la checklist, script ni rutina del firmware quema el bloque de clave `HMAC_UP` que lee el backend, así que en un ESP32-S3 endurecido PSA rechaza la importación de la clave, la derivación falla y crear un llavero se bloquea ante el fallo (el onboarding lo presenta como un PIN que no coincide). Mientras no exista ese paso de aprovisionamiento, un build endurecido del S3 **no puede crear un llavero**. La ruta del pepper del ESP32 clásico no necesita aprovisionamiento, así que allí la vinculación funciona desde el primer llavero. Para ser claro sobre el resto: el periférico HMAC, el propósito de clave `HMAC_UP` y la ruta de clave opaca de PSA son todos **tecnología ESP-IDF estándar y documentada**, la misma maquinaria que ESP-IDF usa para la derivación de claves de cifrado de NVS basada en HMAC. Lo que falta es el paso de quemado, y la decisión de darlo, no la característica.
 </Callout>
 
 ---
 
 ## Cierre: un PIN corto, dos defensas complementarias
 
-Da un paso atrás y el diseño es una división del trabajo limpia. Un PIN de 4 dígitos no tiene nada que hacer contra una GPU offline y es perfectamente válido contra alguien que teclea en un teclado, así que defiendo cada carril con el control que de verdad le encaja. El adivinado **online** se topa con la protección contra fuerza bruta: un puñado de intentos, lockouts que escalan y un borrado de la bóveda al décimo. El adivinado **offline** se topa con la vinculación al dispositivo: un secreto por-chip, sellado en el periférico HMAC en el S3 o guardado en NVS cifrado en el ESP32 clásico, mezclado en la clave con HKDF para que la clave maestra vinculada solo se reproduzca jamás en el silicio original. Los dos carriles tienen que estar presentes: eso es un build endurecido y, en el S3, una clave eFuse aprovisionada.
+Da un paso atrás y el diseño es una división del trabajo limpia. Un PIN de 4 dígitos no tiene nada que hacer contra una GPU offline y es perfectamente válido contra alguien que teclea en un teclado, así que defiendo cada carril con el control que de verdad le encaja. El adivinado **online** se topa con la protección contra fuerza bruta: un puñado de intentos, lockouts que escalan y un borrado del llavero al décimo. El adivinado **offline** se topa con la vinculación al dispositivo: un secreto por-chip, sellado en el periférico HMAC en el S3 o guardado en NVS cifrado en el ESP32 clásico, mezclado en la clave con HKDF para que la clave maestra vinculada solo se reproduzca jamás en el silicio original. Los dos carriles tienen que estar presentes: eso es un build endurecido y, en el S3, una clave eFuse aprovisionada.
 
 Ninguna defensa por sí sola basta. El lockout no significa nada si el atacante puede adivinar fuera del dispositivo; la vinculación no significa nada contra alguien que simplemente sigue tecleando PINs. Juntas, una flash volcada es solo texto cifrado y un salt para una clave que el atacante no puede recalcular, y un dispositivo robado está a diez intentos de quedar borrado. Así es como diez mil combinaciones se vuelven genuinamente suficientes.
 
 <SecurityRating
   rating="A"
   title="PIN de 4 dígitos, vinculado al dispositivo"
-  description="Una protección contra fuerza bruta online (lockout que escala, borrado-tras-10) acota el adivinado en el dispositivo, mientras que la vinculación al dispositivo por eFuse-HMAC o pepper en NVS vía HKDF hace inviable un barrido offline por GPU del espacio de 10.000 claves del PIN. Las salvedades honestas: solo se cumple en builds endurecidos (un build abierto solo tiene el bloqueo, y un ESP32-S3 endurecido aún necesita su clave eFuse aprovisionada), y la bóveda está atada al chip, así que un dispositivo muerto es irrecuperable por diseño; la recuperación es vía exportación/copia de seguridad, no custodia."
+  description="Una protección contra fuerza bruta online (lockout que escala, borrado-tras-10) acota el adivinado en el dispositivo, mientras que la vinculación al dispositivo por eFuse-HMAC o pepper en NVS vía HKDF hace inviable un barrido offline por GPU del espacio de 10.000 claves del PIN. Las salvedades honestas: solo se cumple en builds endurecidos (un build abierto solo tiene el bloqueo, y un ESP32-S3 endurecido aún necesita su clave eFuse aprovisionada), y el llavero está atado al chip, así que un dispositivo muerto es irrecuperable por diseño; la recuperación es vía exportación/copia de seguridad, no custodia."
 />

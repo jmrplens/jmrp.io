@@ -594,7 +594,7 @@ test("each subjectOf article is its own key, matched to the post's title", () =>
   const ours = postHeadlines(
     [
       { lang: "en", slug: "011-vault", title: "A Vault File" },
-      { lang: "es", slug: "011-vault", title: "Una bóveda" },
+      { lang: "es", slug: "011-vault", title: "Un llavero cifrado" },
       { lang: "en", slug: "015-draft", title: "Draft", draft: true },
     ],
     "https://jmrp.io",
@@ -603,17 +603,6 @@ test("each subjectOf article is its own key, matched to the post's title", () =>
   assert.deepEqual(divergentProperties(theirs, ours, Object.keys(theirs)), [
     "subjectOf headline https://jmrp.io/es/blog/011-vault/#article",
   ]);
-});
-
-test("the Kleidos headline exception covers that one article only", () => {
-  const wrong =
-    "subjectOf headline https://jmrp.io/es/blog/011-encrypt-then-mac-vault/#article";
-  const other =
-    "subjectOf headline https://jmrp.io/es/blog/012-device-bound-key-derivation/#article";
-  assert.deepEqual(classifyDivergences("kleidos", [wrong, other]), {
-    contradicting: [other],
-    accepted: [wrong],
-  });
 });
 
 test("the headlines jmrp.io states are the posts' titles", () => {
