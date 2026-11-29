@@ -20,7 +20,7 @@ BASE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 # Metadata map: relative path from public/pdf/ → {title, subject, keywords}
 # Author defaults to AUTHOR unless overridden
 PDF_METADATA = {
-    # === CV (already good — update to ensure consistency) ===
+    # === CV (already good; update to ensure consistency) ===
     "CV_RequenaPlensJoseManuel_ENG.pdf": {
         "title": "CV of José Manuel Requena Plens",
         "subject": "Curriculum Vitae — Software Engineer & Acoustics Researcher",
@@ -92,13 +92,17 @@ PDF_METADATA = {
         "subject": "Trabajo Fin de Grado sobre el análisis de campos acústicos directo y reverberante, Universidad de Alicante",
         "keywords": "TFG, Trabajo Fin de Grado, Acústica, Campo Directo, Campo Reverberante, CATT-Acoustic, EASE, Universidad de Alicante, BSc Thesis, Acoustics",
     },
+    # Defended in September 2019; the file is the public version produced in
+    # 2021, whose cover said 2021 until it was corrected to the defence year.
+    # `date` is the work's date (dc:date), not the file's creation date.
     "degree/TFM_Master.pdf": {
-        "title": "Trabajo Fin de Máster — Difusores acústicos basados en resonadores de membrana y placa",
-        "subject": "Trabajo Fin de Máster sobre difusores acústicos basados en metamateriales con resonadores de membrana y placa, UPV",
-        "keywords": "TFM, Trabajo Fin de Máster, Difusores Acústicos, Metamateriales, Metasuperficie, Resonador de Membrana, UPV, MSc Thesis, Acoustic Diffusers",
+        "title": "Trabajo Fin de Máster: Difusores acústicos basados en resonadores de membrana y placa",
+        "subject": "Trabajo Fin de Máster del Máster en Ingeniería Acústica (UPV, Escola Politècnica Superior de Gandia), defendido en septiembre de 2019, sobre difusores acústicos basados en metamateriales con resonadores de membrana y placa. Versión pública del documento, generada en 2021",
+        "keywords": "TFM, Trabajo Fin de Máster, Difusores Acústicos, Metamateriales, Metasuperficie, Resonador de Membrana, UPV, 2019, MSc Thesis, Acoustic Diffusers",
+        "date": "2019-09",
     },
 
-    # === Research papers — Euronoise 2021 ===
+    # === Research papers: Euronoise 2021 ===
     "paper-resources/Conferences/Euronoise/plensEuro2021.pdf": {
         "title": "Perfect broadband sound absorber metamaterial for noise reduction in a rocket launch — Euronoise 2021",
         "author": "José M. Requena-Plens, Noé Jiménez, Jean-Philippe Groby, Vicente Romero-García",
@@ -118,7 +122,7 @@ PDF_METADATA = {
         "keywords": "Metamaterial, Noise Control, Space Vehicle, Lift-off, Vibro-acoustic, Euronoise 2021",
     },
 
-    # === Research papers — Tecniacústica (papers written in Spanish) ===
+    # === Research papers: Tecniacústica (papers written in Spanish) ===
     "paper-resources/Conferences/Tecniacustica/plensTEC2020.pdf": {
         "title": "Predicción del campo acústico durante el lanzamiento de cohetes — Tecniacústica 2020",
         "author": "José M. Requena-Plens, Noé Jiménez, Vicente Romero-García, Luis M. García-Raffi",
@@ -156,7 +160,7 @@ PDF_METADATA = {
         "keywords": "Campo Directo, Campo Reverberante, CATT-Acoustic, Simulación 3D, Tecniacústica 2017, Acoustic Simulation",
     },
 
-    # === Research papers — Articles ===
+    # === Research papers: Articles ===
     "paper-resources/Articles/castells2019.pdf": {
         "title": "Loudspeakers for Vented Enclosures: a Backwards Approach for Speaker Selection — VoiceCoil Magazine 2019",
         "author": "José Castells-Sala, José M. Requena-Plens",
@@ -179,7 +183,7 @@ PDF_METADATA = {
         "keywords": "COST Action, DENORMS, Noise Reduction, Metamaterials, Training School, 2019",
     },
 
-    # === Certificados PRL — Prevención de Riesgos Laborales (documentos en español) ===
+    # === Certificados PRL: Prevención de Riesgos Laborales (documentos en español) ===
     "certificates/PRL/PRL_Generico.pdf": {
         "title": "Certificado — Prevención de Riesgos Laborales: Genérico (INVASSAT) — José Manuel Requena Plens",
         "subject": "Certificado de Prevención de Riesgos Laborales, sector Genérico, INVASSAT (50 horas)",
@@ -290,7 +294,7 @@ PDF_METADATA = {
         "keywords": "Protección de Datos, RGPD, GDPR, Privacidad, Certificado, Data Privacy",
     },
 
-    # === Certificates — IT (local backup copies) ===
+    # === Certificates: IT (local backup copies) ===
     "certificates/UsingPython.pdf": {
         "title": "Certificate — Using Python for Research (HarvardX) — José Manuel Requena Plens",
         "subject": "HarvardX certification for Using Python for Research (50 hours)",
@@ -322,7 +326,7 @@ PDF_METADATA = {
 
 
 def update_pdf_metadata(filepath: str, metadata: dict) -> bool:
-    """Update PDF DocInfo metadata using pikepdf."""
+    """Update PDF DocInfo and XMP metadata using pikepdf."""
     pdf = None
     try:
         pdf = pikepdf.open(filepath, allow_overwriting_input=True)
@@ -339,6 +343,10 @@ def update_pdf_metadata(filepath: str, metadata: dict) -> bool:
             meta["dc:subject"] = [k.strip() for k in keywords.split(",")]
             meta["pdf:Producer"] = "pikepdf — jmrp.io PDF metadata optimizer"
             meta["pdf:Keywords"] = keywords
+            # Optional work date (ISO 8601, e.g. "2019-09"): when the work was
+            # produced or defended. Never a guessed file creation date.
+            if metadata.get("date"):
+                meta["dc:date"] = [metadata["date"]]
 
         pdf.docinfo[pikepdf.Name.Title] = title
         pdf.docinfo[pikepdf.Name.Author] = author

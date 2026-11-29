@@ -8,7 +8,7 @@ lastVerified:
   versions:
     - ESP-IDF 6.0.3
 description: "A build-time generator packs firmware UI translations into one string pool indexed by uint16 offsets, halving the index table on a 32-bit MCU."
-lead: "Halving the index table saves 2,730 B that no linker and not even LTO can recover; the packed blob itself is only 282 B smaller than what GNU ld already produces on its own."
+lead: "Halving the index table saves 2,730 B that no linker and not even LTO can recover; the packed blob itself gains next to nothing over what GNU ld already produces on its own."
 author: "José Manuel Requena Plens"
 authorEmail: "mail@jmrp.io"
 draft: false
@@ -20,13 +20,13 @@ faq:
   - question: "Why use uint16_t offsets instead of a pointer table?"
     answer: "On a 32-bit MCU each const char* is 4 bytes, so a 5×273 grid costs 5,460 bytes of pure addressing. A uint16_t offset is 2 bytes, halving the index table to 2,730 bytes (−50%): a structural win no linker, and not even LTO, will do for you."
   - question: "Doesn't the linker already deduplicate and tail-merge strings?"
-    answer: "Yes. GNU ld tail-merges identical strings and suffixes by default, and ld.lld does so at -O2. So the packed blob is only about 282 B smaller than what the linker produces. The real, optimizer-proof win is structural: halving the index table and erasing the relocations, which the linker cannot do."
+    answer: "Yes. GNU ld tail-merges identical strings and suffixes by default, and ld.lld does so at -O2. So the packed blob gains next to nothing over the linked text: the generator's own tail-merge trims only 283 B (about 2%) off the deduplicated strings, and GNU ld runs the same merge on the naïve literals. The real, optimizer-proof win is structural: halving the index table (which also drops its relocations), something the linker cannot do."
   - question: "How much RAM does the string pool use?"
     answer: "Zero beyond a one-byte current-language index. Both the pool and the offset table are constexpr .rodata, so they live entirely in flash; on the ESP32 they are memory-mapped (execute-in-place) and read with ordinary loads."
   - question: "How much firmware did packing actually save?"
-    answer: "Net firmware shrank 2,224 B at the shipped -Os, with no API or call-site changes. The saving is smaller than the −2,730 B index halving because pooling forfeits about 500 B of cross-module linker dedup; the table halving plus the erased 1,365 relocations carry the net gain, not the blob."
+    answer: "Net firmware shrank 2,224 B at the shipped -Os, with no API or call-site changes. The saving is smaller than the −2,730 B index halving because pooling forfeits about 500 B of cross-module linker dedup; the table halving carries the net gain (−2,730 B plus about 500 B handed back), not the blob. The 1,365 erased relocations are resolved at link time, so they add no bytes to the image in either format."
   - question: "Does the technique scale and work on other MCUs?"
-    answer: "The relocation elimination scales without limit (one per cell), but the −50% table win holds only while the pool fits a 16-bit offset (about 1,300 IDs); past that a uint32 offset matches the pointer width. It is not ESP32-specific: any 32-bit Cortex-M gets the same −50%, and a 64-bit target saves −75% per cell."
+    answer: "The relocation elimination scales without limit (one per cell), but the −50% table win holds only while the pool fits a 16-bit offset (about 1,300 IDs at the measured string lengths, near 950 at today's longer ones); past that a uint32 offset matches the pointer width. It is not ESP32-specific: any 32-bit Cortex-M gets the same −50%, and a 64-bit target saves −75% per cell."
 topics:
   - name: "Internationalization and localization"
     wikidata: "Q41271"
@@ -61,7 +61,7 @@ import StructPacking from "@components/ui/StructPacking.astro";
 import LayerStack from "@components/ui/LayerStack.astro";
 import ForkJoin from "@components/ui/ForkJoin.astro";
 
-I ship UI text in five languages on a microcontroller with two buttons and a tiny screen. Five languages, 273 string IDs when I measured this (844 now), and a 32-bit chip where every byte of flash is accounted for. The textbook way to store that is a two-dimensional table of `const char*` pointers, and the first time I looked at the map file, it bothered me that a big chunk of those bytes were spent on **addressing**, not on a single character of actual text.
+I ship UI text in five languages on a microcontroller with two buttons and a tiny screen. Five languages, 273 string IDs when I measured this (920 today), and a 32-bit chip where every byte of flash is accounted for. The textbook way to store that is a two-dimensional table of `const char*` pointers, and the first time I looked at the map file, it bothered me that a big chunk of those bytes were spent on **addressing**, not on a single character of actual text.
 
 So I wrote a generator to out-pack the linker. Then I learned the linker was already doing most of what I'd reinvented, and discovered the one thing it genuinely _can't_ do, which turned out to be the win worth keeping. This is that story: a packed, tail-merged string pool with `uint16_t` offsets, what it actually saved, and an honest accounting of where the savings really come from.
 
@@ -69,8 +69,8 @@ So I wrote a generator to out-pack the linker. Then I learned the linker was alr
 - The naïve i18n store is a `const char* table[langs][ids]`; on a 32-bit MCU that's **5,460 bytes of pointer index** for 5×273 strings, independent of the text.
 - A build-time generator emits one **packed, deduplicated, tail-merged string pool** plus a **`uint16_t` offset table**; the index drops to **2,730 bytes (−50%)**, and the naïve table's **1,365 relocations** (one address to fix up per cell) become **zero**.
 - Net firmware shrank **2,224 B** at the shipped `-Os`, with no API or call-site changes, and packed stays smaller at **every** optimization level from `-O0` to `-O3`.
-- **Plot twist:** modern linkers _already_ tail-merge string literals (GNU `ld` by default, `ld.lld` at `-O2`), so the packed _blob_ is only **282 B** smaller than what the linker produces. The real, optimizer-proof win is **structural** (halving the table and erasing the relocations), which no linker, and not even LTO, can do.
-- Honest cost: pooling forfeits **500 B** of cross-module linker dedup; the table-plus-relocation win nets the gain, not the blob.
+- **Plot twist:** modern linkers _already_ tail-merge string literals (GNU `ld` by default, `ld.lld` at `-O2`), so the packed _blob_ gains next to nothing over what the linker produces (the generator's own tail-merge trims just **283 B**, about 2%). The real, optimizer-proof win is **structural** (halving the table, which also drops its relocations), and no linker, not even LTO, can do it.
+- Honest cost: pooling forfeits **500 B** of cross-module linker dedup; the table halving nets the gain (−2,730 B + 500 B ≈ the measured −2,224 B), not the blob.
 </TLDRSummary>
 
 ---
@@ -217,7 +217,7 @@ The generated output is two `constexpr std::array`s: the blob, and a nested arra
 
 <FileContent filename="strings_gen.cpp (packed)" language="cpp">
 ```cpp
-// All translations concatenated into one flash blob — deduplicated and
+// All translations concatenated into one flash blob, deduplicated and
 // tail-merged, emitted longest-first.
 constexpr std::array<char, 13531> kPool = {
     "A:avanti  B:modifica  tieni B:indietro\0"  // @0
@@ -225,18 +225,18 @@ constexpr std::array<char, 13531> kPool = {
     "A:weiter  B:bearb.  halten B:zurück\0"      // @77
     "j/k:nav  Espace:ouvrir  S:réglages\0"       // @114
     // ... ~1,000 more entries (longest-first) ...
-    // "OK" lands at @1164 (shared by all five languages); "Kleidos" at @9379.
+    // "OK" lands at @1192 (shared by all five languages); "Kleidos" at @9493.
 };
 
 // 2-byte offsets into kPool instead of 4-byte pointers. Identical strings
 // collapse to one offset; a suffix points partway into a longer entry.
 constexpr std::array<std::array<uint16_t, kStringCount>, kLangCount> kOffsets = {{
-    //          BRAND  CommonOk  CommonCancel       (… 266 more)
-    /* EN */ {{  9379,    1164,        12542, /* … */ }},  // Kleidos · OK · "Cancel"
-    /* ES */ {{  9379,    1164,        11279, /* … */ }},  // Kleidos · OK · "Cancelar"
-    /* FR */ {{  9379,    1164,        11901, /* … */ }},  // Kleidos · OK · "Annuler"
-    /* DE */ {{  9379,    1164,        10295, /* … */ }},  // Kleidos · OK · "Abbrechen"
-    /* IT */ {{  9379,    1164,        11909, /* … */ }},  // Kleidos · OK · "Annulla"
+    //          BRAND  CommonOk  CommonCancel       (… 270 more)
+    /* EN */ {{  9493,    1192,        12699, /* … */ }},  // Kleidos · OK · "Cancel"
+    /* ES */ {{  9493,    1192,        11436, /* … */ }},  // Kleidos · OK · "Cancelar"
+    /* FR */ {{  9493,    1192,        12058, /* … */ }},  // Kleidos · OK · "Annuler"
+    /* DE */ {{  9493,    1192,        10442, /* … */ }},  // Kleidos · OK · "Abbrechen"
+    /* IT */ {{  9493,    1192,        12066, /* … */ }},  // Kleidos · OK · "Annulla"
 }};
 
 static_assert(kPool.size() <= UINT16_MAX, "pool exceeds uint16_t offset range");
@@ -255,12 +255,12 @@ A few things make this safe and cheap to adopt:
 <MemoryMap
   title="Where it lives: naïve vs packed (flash)"
   scale="shared"
-  ariaLabel="Flash footprint, both designs on the same scale. The naïve store is a literal blob of about 13.8 KB plus a 5.5 KB pointer table, 19,273 bytes in total. The packed store is a 13.5 KB pool plus a 2.7 KB offset table, 16,261 bytes in total. The two blobs are almost the same length; the visible difference is the index table, which halves from the pointer version to the offset version."
+  ariaLabel="Flash footprint as the generator models it, both designs on the same scale. The naïve store is the deduplicated text, about 13.8 KB, plus a 5.5 KB pointer table, 19,273 bytes in total. The packed store is a 13.5 KB pool plus a 2.7 KB offset table, 16,261 bytes in total. The two blobs are almost the same length; the visible difference is the index table, which halves from the pointer version to the offset version."
   bars={[
     {
       label: "Naïve (pointer table)",
       segments: [
-        { label: "literal blob", bytes: 13813, sizeLabel: "≈ 13.8 KB", color: "var(--mm-6)" },
+        { label: "literal blob (dedup only)", bytes: 13813, sizeLabel: "≈ 13.8 KB", color: "var(--mm-6)" },
         { label: "pointer table (4 B)", bytes: 5460, sizeLabel: "≈ 5.5 KB", color: "var(--mm-5)" },
       ],
     },
@@ -272,7 +272,7 @@ A few things make this safe and cheap to adopt:
       ],
     },
   ]}
-  caption="Same text either way: the two blobs land within 282 B of each other. The visible gap is the index: a 5,460 B pointer table against a 2,730 B offset table. Both sit entirely in flash (.rodata) and spend 0 extra RAM beyond a 1-byte language index."
+  caption="Same text either way: the generator counts 13,813 B of deduplicated naïve text against a 13,531 B pool, and once GNU ld tail-merges the naïve literals too, the two blobs come out about even. The visible gap is the index: a 5,460 B pointer table against a 2,730 B offset table. Both sit entirely in flash (.rodata) and spend 0 extra RAM beyond a 1-byte language index."
 />
 
 ### Reading a string back
@@ -282,7 +282,7 @@ Two small functions sit behind every lookup. The low-level `gen::string()` does 
 <FileContent filename="strings_gen.cpp + i18n.cpp" language="cpp">
 ```cpp
 namespace i18n::gen {
-// Low-level accessor: one uint16 load + one add. No bounds check — caller-guaranteed.
+// Low-level accessor: one uint16 load + one add. No bounds check (caller-guaranteed).
 const char* string(uint8_t lang, uint16_t index) {
     return kPool.data() + kOffsets[lang][index];
 }
@@ -299,6 +299,8 @@ const char* tr(StringId id) {
 }  // namespace i18n
 ```
 </FileContent>
+
+(Today the generated files live in `src/i18n/generated/` and the namespace is `kleidos::i18n`; the logic of `tr()` is the same: range check, then the current language, then English if that cell is empty.)
 
 Every `tr()` call walks the same short path, from a UI call site down to a single memory-mapped flash read, with no heap and no RAM copy:
 
@@ -325,14 +327,14 @@ using enum i18n::StringId;   // PinEnter, PopBattLow, CommonCancel, …
 const char* prompt = tr(PinEnter);            // resolve once…
 display::drawString(prompt, cx, titleY);      // …then draw the label
 
-popup::toast(tr(PopBattLow), nullptr, CAUTION, 3000);   // or inline, for a toast
+popup::toast(tr(PopBattLow), body, CAUTION, 3000);   // or inline: title, then body text
 
-// What tr() does under the hood — Spanish "Cancel" (lang ES = 1, CommonCancel = 2):
-const char* cancel = i18n::gen::string(1, 2);  // kPool.data() + 11279 → "Cancelar"
+// What tr() does under the hood for Spanish "Cancel" (lang ES = 1, CommonCancel = 2):
+const char* cancel = i18n::gen::string(1, 2);  // kPool.data() + 11436 → "Cancelar"
 ```
 </FileContent>
 
-That `gen::string(1, 2)` is exactly what the disassembly does: the naïve table would `l32i` a 32-bit pointer; the packed accessor `l16ui`s a 16-bit offset and adds it to the pool base. **Both are a single table load** (there is no extra indirection), and the offset table being half the size touches fewer D-cache lines on a hot menu redraw. The contract (`tr()` hands back a borrowed, program-lifetime `const char*`) is what lets the format swap stay invisible to all **210 `tr()` call sites** across the UI, popups, onboarding and admin portal: not one of them changed.
+That `gen::string(1, 2)` is exactly what the disassembly does: the naïve table would `l32i` a 32-bit pointer; the packed accessor `l16ui`s a 16-bit offset and adds it to the pool base. **Both are a single table load** (there is no extra indirection), and the offset table being half the size touches fewer D-cache lines on a hot menu redraw. The contract (`tr()` hands back a borrowed, program-lifetime `const char*`) is what lets the format swap stay invisible to the **roughly 210 `tr()` call sites** of the time (about 1,170 across 86 files today) in the UI, popups, onboarding and the on-device admin screen: not one of them changed.
 
 ### Dedup and tail-merge: the generator's core
 
@@ -352,9 +354,9 @@ for s in uniq:
     needle = s.encode("utf-8") + b"\0"
     pos = bytes(blob).find(needle)   # already present (identical OR a tail)?
     if pos >= 0:
-        offsets[s] = pos             # reuse — dedup or tail-merge
+        offsets[s] = pos             # reuse: dedup or tail-merge
     else:
-        offsets[s] = len(blob)       # new string — append
+        offsets[s] = len(blob)       # new string: append
         blob += needle
 ```
 </FileContent>
@@ -380,7 +382,7 @@ On the table as I measured it, 273 string IDs, the effect is concrete:
     <tr>
       <td>After dedup</td>
       <td>1,071</td>
-      <td>13,813 B: `"Kleidos"` ×15, `"OK"` ×14 → stored once each</td>
+      <td>13,813 B: `"Kleidos"` ×15, `"OK"` ×14 (×19 today) → stored once each</td>
     </tr>
     <tr>
       <td>After tail-merge</td>
@@ -392,18 +394,18 @@ On the table as I measured it, 273 string IDs, the effect is concrete:
 
 <small>\*Tail-merge doesn't drop strings (they're all still distinct); it overlaps their _storage_, so the count stays 1,071 while the byte count falls.</small>
 
-Notice the proportions: dedup collapses 1,365 cells to **1,071** distinct strings (**−294**); tail-merge then overlaps suffixes for a further **−282 bytes** (13,813 → 13,531 B). On real UI text, fully identical strings (brand names, `"OK"`, shared labels) are far more common than shared suffixes, so **dedup does the heavy lifting and tail-merge is a small bonus on top**. That matches the honesty thesis: the headline win is the index halving, not the blob, which, as we'll measure, the linker gets to within 282 bytes of on its own.
+Notice the proportions: dedup collapses 1,365 cells to **1,071** distinct strings (**−294**); tail-merge then overlaps suffixes for a further **−283 bytes** of text (13,813 → 13,530 B; the array is declared one byte longer, 13,531, to hold the string literal's implicit terminator). On real UI text, fully identical strings (brand names, `"OK"`, shared labels) are far more common than shared suffixes, so **dedup does the heavy lifting and tail-merge is a small bonus on top**. That matches the honesty thesis: the headline win is the index halving, not the blob. Those 283 bytes are the generator's own bookkeeping, and GNU `ld` runs the same tail-merge on the naïve literals, so in the linked firmware even that small bonus washes out, as the measured delta below shows.
 
 That bonus does raise a fair question, though: if `"Tresor gelöscht"` is never stored on its own, how do you read it back? Its offset simply points **partway into** the longer entry it shares bytes with. Because the blob is NUL-terminated, reading from that offset yields exactly the shorter string (no special case, the same `kPool.data() + offset` as everything else):
 
-<Mermaid caption="A tail-merged string is just an offset pointing into a longer one" maxWidth="760px" ariaLabel="Two offset-table entries index into the same stored string. OnbPinWarn (German) has offset 1034, the start of the blob entry 'Verlust = Tresor gelöscht'. PopVaultWiped (German) has offset 1044, which points ten bytes further into the very same entry, landing at 'Tresor gelöscht'. The shorter translation is never stored separately; it reuses the tail bytes of the longer one, and because the blob is NUL-terminated, reading from offset 1044 returns exactly 'Tresor gelöscht'.">
+<Mermaid caption="A tail-merged string is just an offset pointing into a longer one" maxWidth="760px" ariaLabel="Two offset-table entries index into the same stored string. OnbPinWarn (German) has offset 1062, the start of the blob entry 'Verlust = Tresor gelöscht'. PopVaultWiped (German) has offset 1072, which points ten bytes further into the very same entry, landing at 'Tresor gelöscht'. The shorter translation is never stored separately; it reuses the tail bytes of the longer one, and because the blob is NUL-terminated, reading from offset 1072 returns exactly 'Tresor gelöscht'.">
 ```mermaid-render
 flowchart LR
-    O1["kOffsets[DE][OnbPinWarn]<br/>= 1034"]:::secondary
-    O2["kOffsets[DE][PopVaultWiped]<br/>= 1044"]:::highlight
-    POOL["kPool: one NUL-terminated blob<br/>@1034: 'Verlust = Tresor gelöscht'"]
-    O1 -->|"kPool.data() + 1034"| POOL
-    O2 -->|"kPool.data() + 1044 → 'Tresor gelöscht'"| POOL
+    O1["kOffsets[DE][OnbPinWarn]<br/>= 1062"]:::secondary
+    O2["kOffsets[DE][PopVaultWiped]<br/>= 1072"]:::highlight
+    POOL["kPool: one NUL-terminated blob<br/>@1062: 'Verlust = Tresor gelöscht'"]
+    O1 -->|"kPool.data() + 1062"| POOL
+    O2 -->|"kPool.data() + 1072 → 'Tresor gelöscht'"| POOL
 ```
 </Mermaid>
 
@@ -418,19 +420,19 @@ Packing shrank the net firmware by **2,224 B** at the shipped `-Os`, with no API
 <DeltaCompare
   title="Packed vs the naïve pointer table (-Os)"
   unit=" B"
-  ariaLabel="Before/after byte comparison, naïve pointer table versus packed pool. Index table 5,460 to 2,730 bytes, down 50 percent. i18n data total 19,273 to 16,261 bytes. Firmware image 1,564,784 to 1,562,560 bytes, down 2,224 bytes."
+  ariaLabel="Before/after byte comparison, naïve pointer table versus packed pool. Index table 5,460 to 2,730 bytes, down 50 percent. i18n data total as the generator models it, 19,273 to 16,261 bytes. Firmware image 1,564,784 to 1,562,560 bytes, down 2,224 bytes."
   rows={[
     { label: "Index table", before: 5460, after: 2730 },
-    { label: "i18n data (pool + table)", before: 19273, after: 16261 },
+    { label: "i18n data, modeled (pool + table)", before: 19273, after: 16261 },
     { label: "Firmware image", before: 1564784, after: 1562560 },
   ]}
-  caption="Naïve (before) vs packed (after) at -Os. The index halves by a flat −2,730 B (−50%); the i18n data drops −3,012 B; the whole firmware shrinks −2,224 B: every metric in the packed design's favor."
+  caption="Naïve (before) vs packed (after) at -Os. The index halves by a flat −2,730 B (−50%); the i18n data drops −3,012 B in the generator's model; the whole firmware shrinks −2,224 B: every metric in the packed design's favor."
 />
 
-The index halving is the clean, structural win: a flat **−2,730 B (−50%)** that, as we'll see, doesn't move with the optimization level. But notice the firmware delta (−2,224 B) is _smaller_ than the data delta (−3,012 B), and there's an honest reason:
+The index halving is the clean, structural win: a flat **−2,730 B (−50%)** that, as we'll see, doesn't move with the optimization level. But notice the firmware delta (−2,224 B) is _smaller_ than the modeled data delta (−3,012 B), and there are two honest reasons:
 
 <Callout type="warning" title="The blob isn't where the win comes from">
-Putting every string into one private pool **forfeits the linker's cross-module deduplication**: 70 of the pool's strings (`"OK"`, `"FAIL"`, `"Done"`…) also live standalone elsewhere in the firmware (UI labels and log tokens; when I measured this the labels were LVGL's, a library the whole fleet has since retired in favor of its own UI code) and no longer merge with the pool's copy. That costs **500 B** back. And at `-Os` the linker's own literal dedup squeezes the _naïve_ blob to within **282 B** of our pool, so the blob is **not** where the win is. The net firmware saving rides on the **table halving plus the erased relocations**, not on the packed text being dramatically smaller than what `-fmerge-constants` plus the linker produce on their own.
+Putting every string into one private pool **forfeits the linker's cross-module deduplication**: 70 of the pool's strings (`"OK"`, `"FAIL"`, `"Done"`…) also live standalone elsewhere in the firmware (UI labels and log tokens; when I measured this the labels were LVGL's, a library the whole fleet has since retired in favor of its own UI code) and no longer merge with the pool's copy. That costs **500 B** back. And the −3,012 B is the generator's model, which counts the _naïve_ text after dedup only (13,813 B); at `-Os` the linker also tail-merges the naïve literals, which takes back the 283 B the pool's own tail-merge had saved, so the blob is **not** where the win is. What is left is the table: −2,730 B of halved index plus 500 B handed back comes to −2,230 B, within a few bytes of the measured −2,224 B. The net firmware saving rides on the **table halving**, not on the packed text being smaller than what `-fmerge-constants` plus the linker produce on their own (the erased relocations, as the next section explains, cost no bytes in the final image either way).
 </Callout>
 
 Because the ESP32's flash `.rodata` is memory-mapped (execute-in-place), the firmware reads the pool with ordinary loads: `kPool.data() + offset` is a plain pointer dereference, with none of the `pgm_read_*` dance that classic AVR `PROGMEM` needs.
@@ -449,7 +451,7 @@ There's a second, structural difference the byte counts don't show. A pointer ta
 In this firmware it's a clean structural signal, not a runtime cost. The image is **statically linked and execute-in-place**, so the linker resolves all 1,365 naïve records into absolute addresses _at link time_; neither format carries surviving relocations into the final `.bin`, and what survives is exactly the **+2,730 B** of pointer table. But the count is the honest proxy for "how many addresses must be materialized": packed is **O(1)** (two base loads in the accessor), naïve is **O(cells)** (one per string, growing with every ID and every language you add). It also makes the table _position-independent_, which is the one place it earns its keep on a field-updated device: under **delta OTA** (shipping a binary diff) an absolute-pointer table churns whenever anything upstream in flash shifts its addresses, bloating the patch, while the integer offsets stay put (a structural advantage, though I haven't benchmarked the patch sizes).
 
 <Callout type="info" title="Is 2 KB even worth it?">
-In absolute terms, no: a typical ESP32-S3 module ships with 8 or 16 MB of flash ([Espressif's part numbers](https://developer.espressif.com/blog/2025/03/espressif-part-numbers-explained/)), and the app partition the firmware lives in is measured in megabytes ([ESP-IDF partition tables](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-guides/partition-tables.html)). Saving 2 KB doesn't rescue a starved device. The point is what those 2 KB _are_: pure index overhead that buys no text, and that **compounds** as the table grows. The rule of thumb: packing saves **2 × (ids × languages)** bytes of table plus one relocation per cell (today 2,730 B; a sixth language adds +546 B). Halving it once keeps that line from drifting upward forever.
+In absolute terms, no: a typical ESP32-S3 module ships with 8 or 16 MB of flash ([Espressif's part numbers](https://developer.espressif.com/blog/2025/03/espressif-part-numbers-explained/)), and the app partition the firmware lives in is measured in megabytes ([ESP-IDF partition tables](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/api-guides/partition-tables.html)). Saving 2 KB doesn't rescue a starved device. The point is what those 2 KB _are_: pure index overhead that buys no text, and that **compounds** as the table grows. The rule of thumb: packing saves **2 × (ids × languages)** bytes of table plus one relocation per cell (2,730 B at the measured 273 IDs, 9,200 B at today's 920; a sixth language would add +1,840 B today). Halving it once keeps that line from drifting upward forever.
 </Callout>
 
 ### Does it scale?
@@ -481,17 +483,17 @@ The table-saved and relocation numbers are therefore **computed, not assumed**: 
   <tbody>
     <tr><td>273 (measured)</td><td>1,365</td><td>5,460 B</td><td>2,730 B (`uint16`)</td><td data-status="success">2,730 B</td><td>1,365</td></tr>
     <tr><td>500</td><td>2,500</td><td>10,000 B</td><td>5,000 B (`uint16`)</td><td data-status="success">5,000 B</td><td>2,500</td></tr>
-    <tr><td>1,000</td><td>5,000</td><td>20,000 B</td><td>10,000 B (`uint16`)</td><td data-status="success">10,000 B</td><td>5,000</td></tr>
+    <tr><td>1,000‡</td><td>5,000</td><td>20,000 B</td><td>10,000 B (`uint16`)</td><td data-status="success">10,000 B</td><td>5,000</td></tr>
     <tr><td>2,000</td><td>10,000</td><td>40,000 B</td><td>40,000 B (`uint32`)†</td><td>0 B</td><td>10,000</td></tr>
     <tr><td>10,000</td><td>50,000</td><td>200,000 B</td><td>200,000 B (`uint32`)†</td><td>0 B</td><td>50,000</td></tr>
   </tbody>
 </Table>
 
-<small>† Past roughly **1,300 IDs** the pool outgrows 64 KiB, so a `uint16` offset can no longer reach the far end and the `static_assert(kPool.size() <= UINT16_MAX)` fires. The generator's minimal fix is a `uint32` offset, which **ties the 32-bit pointer on width, so the table edge vanishes** and only the eliminated relocations and the tail-merged blob keep paying. (Packing 3-byte `uint24` offsets, which address 16 MB, would recover a 1-byte-per-cell edge, but the generator doesn't emit them today.)</small>
+<small>† At the measured ≈ 50 B per ID, past roughly **1,300 IDs** the pool outgrows 64 KiB (at today's ≈ 69 B per ID, past roughly **950**), so a `uint16` offset can no longer reach the far end and the `static_assert(kPool.size() <= UINT16_MAX)` fires. The generator's minimal fix is a `uint32` offset, which **ties the 32-bit pointer on width, so the table edge vanishes** and only the eliminated relocations and the tail-merged blob keep paying. (Packing 3-byte `uint24` offsets, which address 16 MB, would recover a 1-byte-per-cell edge, but the generator doesn't emit them today.)<br/>‡ At the measured density. At today's ≈ 69 B per ID, 1,000 IDs would mean a pool of about 69 KB, past the `uint16` range, so that row would already need `uint32` offsets and save 0 B of table.</small>
 
-The real table has since tested that projection. At 844 IDs the pool is 53,603 B, about 63.5 B per ID, because the strings grew longer on average than the linear guess assumed. It still fits `uint16` offsets, but at that density the 64 KiB edge arrives near 1,030 IDs rather than 1,300.
+The real table has since tested that projection. Today, at 920 IDs, the pool is 63,455 B, about 69 B per ID, because the strings grew longer on average than the linear guess assumed. It still fits `uint16` offsets, with 2,079 B to spare, but at that density the 64 KiB edge arrives near 950 IDs rather than 1,300. (Tail-merge is not what keeps it in range: it trims about 1.9 KB, 2.9% of the text, and the deduplicated strings alone would still fit.)
 
-So the honest scaling answer has two halves. **The relocation elimination scales without limit** (one per cell, always): 50,000 of them gone at 10,000 IDs. The **table −50% has a ceiling**: it holds only while the pool fits a 16-bit offset (≲ 1,300 IDs at this text profile), and past that a plain `uint32` offset matches the pointer width, so the index saving flattens to zero and the value shifts entirely to position-independence (relocations, delta-OTA friendliness) and the tail-merged blob. That 64 KiB pool is exactly the boundary the `static_assert` exists to force you to reconsider: not a place the technique stops helping, but the place its _shape_ has to change.
+So the honest scaling answer has two halves. **The relocation elimination scales without limit** (one per cell, always): 50,000 of them gone at 10,000 IDs. The **table −50% has a ceiling**: it holds only while the pool fits a 16-bit offset (≲ 1,300 IDs at the measured text profile, ≈ 950 at today's), and past that a plain `uint32` offset matches the pointer width, so the index saving flattens to zero and the value shifts entirely to position-independence (relocations, delta-OTA friendliness) and the tail-merged blob. That 64 KiB pool is exactly the boundary the `static_assert` exists to force you to reconsider: not a place the technique stops helping, but the place its _shape_ has to change.
 
 ### Other MCUs: often a bigger win than here
 
@@ -584,26 +586,26 @@ LTO shaves a negligible **64 B** off the naïve image, **0 B** off packed, and (
 
 ## Why generate it at build time
 
-None of this would be worth hand-maintaining, and hand-maintaining it would be the bug. The translations live in a plain `strings.csv` (one row per ID, one column per language: diff-friendly, editable by a non-programmer, and adding a language is adding a column). A generator turns that into C++, wired as a [PlatformIO pre-build hook](https://docs.platformio.org/en/latest/scripting/launch_types.html):
+None of this would be worth hand-maintaining, and hand-maintaining it would be the bug. The translations live in a plain `strings.csv` (one row per ID, one column per language: diff-friendly, editable by a non-programmer, and adding a string is adding a row). A generator turns that into C++, wired as a [PlatformIO pre-build hook](https://docs.platformio.org/en/latest/scripting/launch_types.html):
 
 <FileContent filename="platformio.ini" language="ini">
 ```ini
-[env]
+[esp32_base]
 extra_scripts = pre:scripts/gen_i18n.py
 ```
 </FileContent>
 
-The `pre:` prefix ([PlatformIO's extra_scripts option](https://docs.platformio.org/en/latest/projectconf/sections/env/options/advanced/extra_scripts.html)) runs the script before the platform build, so the generated `.cpp`/`.h` are always in sync with the CSV before compilation. The script writes its output only when the content actually changes, so it doesn't trigger needless recompiles, and it's a documented part of [PlatformIO's advanced scripting](https://docs.platformio.org/en/latest/scripting/index.html), not a bolt-on. The CSV is the single source of truth; the generated files are never hand-edited.
+The line sits in `[esp32_base]`, the shared section the ESP32 environments extend (today the native test environments carry it too). The `pre:` prefix ([PlatformIO's extra_scripts option](https://docs.platformio.org/en/latest/projectconf/sections/env/options/advanced/extra_scripts.html)) runs the script before the platform build, so the generated `.cpp`/`.h` are always in sync with the CSV before compilation. The script writes its output only when the content actually changes, so it doesn't trigger needless recompiles, and it's a documented part of [PlatformIO's advanced scripting](https://docs.platformio.org/en/latest/scripting/index.html), not a bolt-on. The CSV is the single source of truth; the generated files are never hand-edited.
 
 This is also where the "before compile, regardless of `-O2`" property pays off: the packing is deterministic and lives in the source you commit. (The sort key is `(-byte_length, string)`: that second term breaks ties lexicographically, giving a _total_ order, so the same CSV always produces byte-identical output regardless of hash-set iteration order.) The savings don't depend on which optimization level the final link happens to run.
 
 ### Adding a language or a string
 
-The whole workflow stays a CSV edit (no C++ touched by hand):
+Adding a string is a CSV edit and nothing else. Adding a language is not: the language set isn't generated, so besides its CSV column it takes four small hand edits, to the generator's `LANGS` list, the `kLangCount` constant the generator writes out verbatim (it's the literal `5` in the listing below), the hand-written `Lang` enum, and the table that maps a language code to that enum.
 
 <StepByStep title="Add a translation">
-  <li>Add a **column** for a new language (or a **row** for a new string ID) to `strings.csv`.</li>
-  <li>Build. The `pre:` hook regenerates `strings_gen.{h,cpp}`, so the new `StringId` enum value and its per-language offsets appear automatically.</li>
+  <li>Add a **row** for the new string ID to `strings.csv`, with a cell per language. (A new language also needs its column plus the four hand edits above.)</li>
+  <li>Build. The `pre:` hook regenerates `strings_gen.{h,cpp}` (today under `src/i18n/generated/`), so the new `StringId` enum value and its per-language offsets appear automatically.</li>
   <li>Use it: `tr(StringId::MyNewLabel)`. A missing translation isn't a crash or a blank: `tr()` falls back to the English column, so a half-translated language still renders.</li>
 </StepByStep>
 
@@ -611,7 +613,7 @@ The whole workflow stays a CSV edit (no C++ touched by hand):
 
 ## The complete generator
 
-The packing loop above is the heart of it, but the full generator is worth reading end to end: CSV parsing with English fallback, the `StringId` enum and header emission, the `clang-format`-stable output, and the `write_if_changed` guard that avoids needless recompiles. Grab it, or unfold it below.
+The packing loop above is the heart of it, but the full generator is worth reading end to end: CSV parsing with English fallback, the `StringId` enum and header emission, the `clang-format`-stable output, and the `write_if_changed` guard that avoids needless recompiles. It is the script as it stood in the measured tree, with the generated-file paths spelled in lowercase, the files' real names. Grab it, or unfold it below.
 
 <FileDownload
   href="/downloads/gen_i18n.py"
@@ -624,7 +626,7 @@ The packing loop above is the heart of it, but the full generator is worth readi
 <FileContent filename="scripts/gen_i18n.py" language="python">
 ```python
 #!/usr/bin/env python3
-# Kleidos — i18n codegen.
+# Kleidos: i18n codegen.
 #
 # Reads i18n/strings.csv and emits:
 #   src/i18n/strings_gen.h   (StringId enum + gen::string accessor decl)
@@ -674,13 +676,10 @@ def parse_csv(path: Path):
     rows = []
     with path.open("r", encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
-        header = next(reader, None)
-        if not header or header[0].lower() != "id":
-            raise SystemExit(f"i18n: missing or unexpected header {header}")
+        header = next(reader)
+        if header[0].lower() != "id":
+            raise SystemExit(f"i18n: unexpected header {header}")
         col = {h.lower(): i for i, h in enumerate(header)}
-        # English is the fallback column, so it must exist before parsing rows.
-        if "en" not in col:
-            raise SystemExit("i18n: CSV must contain an 'en' column")
         for r in reader:
             if not r or not r[0].strip() or r[0].strip().startswith("#"):
                 continue
@@ -697,7 +696,7 @@ def parse_csv(path: Path):
 
 def render_header(rows):
     lines = []
-    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py — DO NOT EDIT MANUALLY.")
+    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py: DO NOT EDIT MANUALLY.")
     lines.append("// Regenerated from i18n/strings.csv on every build.")
     lines.append("#pragma once")
     lines.append("#include <cstdint>")
@@ -719,7 +718,7 @@ def render_header(rows):
     lines.append(" * @brief Return translation (@p lang, @p index) as a NUL-terminated string.")
     lines.append(" *")
     lines.append(" * Points into the packed flash pool; the returned pointer stays valid for")
-    lines.append(" * the program lifetime. No bounds checking — callers must ensure")
+    lines.append(" * the program lifetime. No bounds checking: callers must ensure")
     lines.append(" * @p lang < @c kLangCount and @p index < @c kStringCount.")
     lines.append(" */")
     lines.append("const char* string( uint8_t lang, uint16_t index );")
@@ -768,7 +767,7 @@ def render_cpp(rows):
     pool_size = blob_len + 1
 
     lines = []
-    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py — DO NOT EDIT MANUALLY.")
+    lines.append("// AUTO-GENERATED by scripts/gen_i18n.py: DO NOT EDIT MANUALLY.")
     lines.append('#include "strings_gen.h"')
     lines.append("")
     lines.append("#include <array>")
@@ -875,11 +874,11 @@ A few alternatives looked tempting and were rejected for concrete reasons:
   <tbody>
     <tr>
       <td>**Keep the pointer table**</td>
-      <td>Simplest, but spends the 2.7 KB of index overhead the offset table reclaims, and keeps 1,365 relocations the offsets erase.</td>
+      <td>Simplest, but spends the 2.7 KB of index overhead the offset table reclaims, and keeps 1,365 relocations the offsets erase (9.2 KB and 4,600 at today's 920 IDs).</td>
     </tr>
     <tr>
       <td>**`std::string_view` table**</td>
-      <td>"More modern", but each view is `{ptr, size}` = 8 bytes on a 32-bit target; it would _double_ the pointer table to ~10.9 KB (4× the offset table) for a length `tr()` never needs.</td>
+      <td>"More modern", but each view is `{ptr, size}` = 8 bytes on a 32-bit target; it would _double_ the pointer table to ~10.9 KB at the measured 273 IDs (36,800 B at today's 920), 4× the offset table, for a length `tr()` never needs.</td>
     </tr>
     <tr>
       <td>**X-macros**</td>
@@ -887,7 +886,7 @@ A few alternatives looked tempting and were rejected for concrete reasons:
     </tr>
     <tr>
       <td>**Runtime compression**</td>
-      <td>Per-string Huffman saves more flash but needs a RAM decode buffer and breaks the "`tr()` returns a stable pointer" contract the call sites rely on. Not worth it for ~13 KB of text.</td>
+      <td>Per-string Huffman saves more flash but needs a RAM decode buffer and breaks the "`tr()` returns a stable pointer" contract the call sites rely on. Not worth it for ~13 KB of text (about 63 KB today).</td>
     </tr>
   </tbody>
 </Table>
@@ -963,7 +962,7 @@ The [string-pool packer](/tools/string-pool-packer/) runs entirely in your brows
   <li data-check="check">**The shape of your index is yours.** Pointers versus offsets is a structural choice no toolchain, not even LTO, will make for you, and it carries the relocations along with it (1,365 → 0).</li>
   <li data-check="check">**Own the optimization up front** when you don't want it riding on a linker flag: codegen makes it deterministic, and the packed data is byte-identical from `-O0` to `-O3`.</li>
   <li data-check="check">**Keep the source human-friendly.** A CSV plus a generator beats a hand-written table you'll eventually desync.</li>
-  <li data-check="warning">**Account honestly.** The headline (−50% index) is real; the firmware delta (−2,224 B at `-Os`) is smaller because you hand back 500 B of cross-module dedup, and at `-Os` the linker already gets the blob within 282 B, so the table-plus-relocations is the load-bearing win, not the text.</li>
+  <li data-check="warning">**Account honestly.** The headline (−50% index) is real; the firmware delta (−2,224 B at `-Os`) is smaller because you hand back 500 B of cross-module dedup, and at `-Os` the linker already tail-merges the naïve text about as well as the pool does, so the table halving is the load-bearing win, not the text.</li>
 </CheckList>
 
 This came out of Kleidos, a [hardware password manager](/blog/011-encrypt-then-mac-vault/) I'm building, [not yet released](https://kleidos.dev/roadmap/). The [i18n layer](https://kleidos.dev/architecture/) is a small corner of it, but it's a good reminder that on a constrained target the interesting savings often aren't in the data you store, but in how you _index_ it.

@@ -10,6 +10,11 @@ orcid_id: 0000-0003-1250-6212 # ORCID iD
 matrix_id: "@jmrplens:jmrp.eu"
 
 custom_social:
+  # Distinct icon on purpose: the gitlab.com profile above already shows the
+  # GitLab logo, and two identical logos side by side read as a duplicate.
+  - icon_name: tabler:award
+    title: GitLab Contributor Platform
+    url: https://contributors.gitlab.com/users/jmrp
   - icon_name: mdi:key
     title: Keyoxide
     url: https://keyoxide.org/0A993B268654DBBA52B7E8D3FCF653391E2C91FC

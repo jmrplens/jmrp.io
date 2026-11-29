@@ -52,6 +52,7 @@ import {
 import {
   getPublications,
   type PublicationGroup,
+  publicationNote,
   stripTrailingPunctuation,
 } from "@utils/publications";
 import { SERIES } from "@utils/series";
@@ -208,6 +209,7 @@ const PROFILE_NAMES: Record<string, string> = {
   "mathworks.com": "MATLAB Central",
   "codeberg.org": "Codeberg",
   "gitlab.com": "GitLab",
+  "contributors.gitlab.com": "GitLab Contributor Platform",
   "pypi.org": "PyPI",
   "hub.docker.com": "Docker Hub",
   "keyoxide.org": "Keyoxide",
@@ -1571,8 +1573,11 @@ function publicationsLines(
       const abstract =
         typeof pub.abstract === "string" ? pub.abstract.trim() : "";
       const doi = typeof pub.DOI === "string" ? pub.DOI.trim() : "";
+      // The same dating remark the page prints under the authors.
+      const note = publicationNote(pub, locale);
       return [
         `- ${pub.title}${parenthetical(year ? String(year) : undefined)}${dashed(authors)}${suffixed(venue)}`,
+        ...(note ? [`  ${collapseWhitespace(note)}`] : []),
         ...(doi ? [`  DOI: https://doi.org/${doi}`] : []),
         ...(abstract
           ? [`  ${abstractLabel}: ${collapseWhitespace(abstract)}`]

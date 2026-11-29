@@ -1414,15 +1414,15 @@ export const tools = {
   },
   etmEnvelope: {
     secretLabel: "Secreto a guardar",
-    passphraseLabel: "Frase de paso (desbloquea la bóveda)",
+    passphraseLabel: "Frase de paso (desbloquea el llavero)",
     passphraseNote:
-      "Editarla crea una bóveda nueva (clave de bóveda y salts nuevos). Para ver un cambio de PIN, usa la sección de más abajo.",
+      "Editarla crea un llavero nuevo (clave del llavero y salts nuevos). Para ver un cambio de PIN, usa la sección de más abajo.",
     secretExample: "mi contraseña super secreta",
     passphraseExample: "caballo correcto batería grapa",
     keyDerivationNote:
-      "PBKDF2-SHA256 (175.000 iteraciones, el recuento del ESP32-S3) convierte la frase en una clave de cifrado de clave (KEK). La KEK prueba la frase y desenvuelve una clave de bóveda (VK) aleatoria de 32 bytes guardada en meta.bin. Las claves de los registros salen de la VK, cada una con su propia etiqueta HMAC, así que la clave de cifrado y la de MAC nunca son la misma.",
+      "PBKDF2-SHA256 (175.000 iteraciones, el recuento del ESP32-S3) convierte la frase en una clave de cifrado de clave (KEK). La KEK prueba la frase y desenvuelve una clave del llavero (VK) aleatoria de 32 bytes guardada en meta.bin. Las claves de los registros salen de la VK, cada una con su propia etiqueta HMAC, así que la clave de cifrado y la de MAC nunca son la misma.",
     keyGroupKek: "Las abre la frase (meta.bin, mitad KEK)",
-    keyGroupVk: "Salen de la clave de bóveda (VK)",
+    keyGroupVk: "Salen de la clave del llavero (VK)",
     keyDeriving: "derivando…",
     encKeyLabel: "encKey",
     macKeyLabel: "macKey",
@@ -1464,7 +1464,7 @@ export const tools = {
     modeDecryptFirstNote:
       "El descifrado corre sobre los bytes del atacante antes de consultar el MAC: ahí vive un oráculo de padding.",
     emptyState: "Escribe un secreto arriba para sellarlo en un sobre.",
-    emptyPass: "Escribe una frase de paso para crear la bóveda.",
+    emptyPass: "Escribe una frase de paso para crear el llavero.",
     okVerdict: "Tag verificado: seguro descifrar.",
     failTitle: "La lectura se bloquea ante el fallo.",
     pristine:
@@ -1499,22 +1499,22 @@ export const tools = {
       "Esta demo en vivo necesita un contexto seguro: ábrela por HTTPS o en localhost para ejecutar la criptografía en el navegador.",
     rekeyHeading: "Cambio de PIN frente a recifrado",
     rekeyNote:
-      "Cambiar la frase reenvuelve la clave de bóveda bajo una KEK nueva: cambia una mitad de meta.bin y los registros se quedan como están. Eso abarata el cambio de PIN, y también es la razón de que cambiar el PIN no revoque una clave que alguien ya haya capturado.",
+      "Cambiar la frase reenvuelve la clave del llavero bajo una KEK nueva: cambia una mitad de meta.bin y los registros se quedan como están. Eso abarata el cambio de PIN, y también es la razón de que cambiar el PIN no revoque una clave que alguien ya haya capturado.",
     newPassLabel: "Frase nueva",
     newPassExample: "tr0ub4dor&3",
     btnChangePass: "Cambiar la frase (reenvolver)",
-    btnRotate: "Recifrar la bóveda (clave de bóveda nueva)",
+    btnRotate: "Recifrar el llavero (nueva clave del llavero)",
     btnTryRetired: "Abrir con la frase retirada + el meta.bin viejo",
     rekeyIdle:
-      "Cambia la frase, guardando una copia del meta.bin viejo, y luego intenta abrir la bóveda con la frase retirada.",
+      "Cambia la frase, guardando una copia del meta.bin viejo, y luego intenta abrir el llavero con la frase retirada.",
     rekeyChanged:
-      "Frase cambiada: kdfSalt nuevo, KEK nueva, envoltorio nuevo. La clave de bóveda, encKey, macKey y el sobre de arriba no se han tocado, y sigue verificando.",
+      "Frase cambiada: kdfSalt nuevo, KEK nueva, envoltorio nuevo. La clave del llavero, encKey, macKey y el sobre de arriba no se han tocado, y sigue verificando.",
     rekeyRotated:
-      "Bóveda recifrada bajo una clave de bóveda nueva: el sobre se ha vuelto a sellar con IV, cifrado y tag nuevos.",
+      "Llavero recifrado bajo una nueva clave del llavero: el sobre se ha vuelto a sellar con IV, cifrado y tag nuevos.",
     retiredOpened:
-      "Abierta. La frase retirada vuelve a derivar la KEK vieja, el tag y el verificador de la mitad vieja cuadran, el envoltorio se abre y vkCheck nombra la clave de bóveda actual. El sobre se descifra como “{plain}”. Cambiar el PIN no revoca una clave capturada.",
+      "Abierto. La frase retirada vuelve a derivar la KEK vieja, el tag y el verificador de la mitad vieja cuadran, el envoltorio se abre y vkCheck nombra la clave del llavero actual. El sobre se descifra como “{plain}”. Cambiar el PIN no revoca una clave capturada.",
     retiredRevoked:
-      "La frase retirada todavía abre el meta.bin viejo, pero este envuelve la clave de bóveda anterior, y el tag del sobre actual no verifica con ella. Lo que revoca es el recifrado.",
+      "La frase retirada todavía abre el meta.bin viejo, pero este envuelve la clave del llavero anterior, y el tag del sobre actual no verifica con ella. Lo que revoca es el recifrado.",
     needNewPass: "Escribe una frase nueva distinta de la actual.",
     oracleHeading: "Atacante de oráculo de padding",
     oracleIntro:
@@ -1575,7 +1575,7 @@ export const tools = {
     verdictLong:
       "El espacio de claves por sí solo basta para resistir un barrido offline, pero pocos usuarios eligen secretos tan fuertes.",
     onlineNote:
-      "Esto modela el ataque offline (una flash volcada). En el propio dispositivo, los intentos online están limitados por un bloqueo que borra la bóveda tras unos pocos intentos.",
+      "Esto modela el ataque offline (una flash volcada). En el propio dispositivo, los intentos online están limitados por un bloqueo que borra el llavero tras unos pocos intentos.",
     unitMs: "ms",
     unitSec: "s",
     unitMin: "min",
