@@ -3,7 +3,7 @@ import { markdownFor } from "@utils/llms/mdx/types";
 
 /**
  * A numbered walk through an exploit. It is already an ordered list on the
- * page, so the steps survive as one — the part that does not survive is
+ * page, so the steps survive as one: the part that does not survive is
  * `kind`, which is rendered as an accent colour plus an icon. That is the
  * component's whole editorial claim: which steps are the attacker moving,
  * which one leaks information, and which one is where the design stops them.
@@ -53,7 +53,7 @@ export default markdownFor({
       const key = (step?.kind ?? "attacker") as keyof typeof kinds;
       const kind = kinds[key] ?? kinds.attacker;
       const note = step?.note ? `\n   ${line(step.note)}` : "";
-      return `${index + 1}. **${kind}** — ${line(step?.text)}${note}`;
+      return `${index + 1}. **${kind}**: ${line(step?.text)}${note}`;
     });
 
     const title = ctx.attr(node, "title");

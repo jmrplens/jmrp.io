@@ -3,7 +3,7 @@
  * ByteFrame Component
  *
  * A zero-JS byte-layout diagram for a binary frame or struct: a single bar of
- * proportional, color-coded fields with byte offsets and sizes — the classic
+ * proportional, color-coded fields with byte offsets and sizes: the classic
  * "packet diagram". Supports a trailing variable-length field. Theme-aware,
  * responsive (inline labels collapse to the legend on small screens), and
  * accessible (role="img" + sr-only table).
@@ -128,7 +128,7 @@ const summary =
         />
         <span class="byte-frame__legend-text">
           <b>{seg.label}</b> · {seg.sizeLabel} · {seg.offsetLabel}
-          {seg.note && <span class="byte-frame__note"> — {seg.note}</span>}
+          {seg.note && <span class="byte-frame__note"> · {seg.note}</span>}
         </span>
       </li>
     ))}

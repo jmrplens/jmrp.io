@@ -1,12 +1,12 @@
 ---
 /**
- * Feeds page ("// FEEDS") — human landing for the RSS feeds.
+ * Feeds page ("// FEEDS"): human landing for the RSS feeds.
  *
  * Browsers navigating to /rss.xml (Sec-Fetch-Dest: document) are redirected
  * here by the edge worker (and by nginx as fallback), so a person clicking
  * the RSS button gets an explanation and copyable feed URLs instead of raw
  * XML on the screen. Feed readers keep fetching the unchanged XML at the
- * same URLs — they never send Sec-Fetch-Dest: document.
+ * same URLs: they never send Sec-Fetch-Dest: document.
  *
  * The feed URLs are deliberately NOT rendered as links: clicking them would
  * bounce straight back to this page. They are shown as text with a copy
@@ -28,7 +28,7 @@ const t = useTranslations(locale);
 const translatePath = useTranslatedPath(locale);
 
 const siteUrl = getSiteUrl();
-// The author's Bluesky feed generators — checked-in snapshot of the AT
+// The author's Bluesky feed generators: checked-in snapshot of the AT
 // Protocol records (see the file's $comment for how to regenerate). The page
 // existed to publish "the feeds" and only knew about the two RSS ones; these
 // eight are feeds in the same sense, just on another protocol.
@@ -151,7 +151,7 @@ const faqNode =
             <code class="feed-card__url">{feed.url}</code>
             <CopyButton
               content={feed.url}
-              ariaLabel={`${t("pages.feeds.copyUrl")} — ${feed.label}`}
+              ariaLabel={`${t("pages.feeds.copyUrl")}: ${feed.label}`}
               text={t("pages.feeds.copyUrl")}
             />
           </span>
@@ -177,7 +177,7 @@ const faqNode =
             <li class="feed-card">
               <span class="feed-card__label">{feed.name}</span>
               {/* The description is the record's own text, in the feed's
-                  language — lang tells assistive tech which voice to use. */}
+                  language: lang tells assistive tech which voice to use. */}
               <span
                 class="feed-card__desc"
                 lang={feed.lang}
@@ -191,7 +191,7 @@ const faqNode =
                   {...externalLinkProps(
                     feedUrl,
                     t("aria.opensNewTab", {
-                      text: `${t("pages.feeds.blueskyOpen")} — ${feed.name}`,
+                      text: `${t("pages.feeds.blueskyOpen")}: ${feed.name}`,
                     }),
                   )}
                 >

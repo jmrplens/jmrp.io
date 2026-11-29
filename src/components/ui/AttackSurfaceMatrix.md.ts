@@ -4,8 +4,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
 /**
  * Side-by-side threat lanes: for each attacker model, what they can do, what
  * they cannot, the rate they get, and the one control that stops them. A
- * table is the wrong shape here — `can` and `cannot` are lists of different
- * lengths per lane — so each lane becomes a labelled block with the four
+ * table is the wrong shape here (`can` and `cannot` are lists of different
+ * lengths per lane) so each lane becomes a labelled block with the four
  * fields as bullets, which keeps the can/cannot split explicit instead of
  * merging it into one undifferentiated list.
  *
@@ -63,13 +63,11 @@ export default markdownFor({
       const title = line(lane?.title);
       const redundant =
         kind === "" || title.toLowerCase().includes(kind.toLowerCase());
-      const heading = [
-        `**${title}**`,
-        redundant ? "" : `(${kind})`,
-        lane?.subtitle ? `— ${line(lane.subtitle)}` : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
+      const subtitle = lane?.subtitle ? `: ${line(lane.subtitle)}` : "";
+      const heading =
+        [`**${title}**`, redundant ? "" : `(${kind})`]
+          .filter(Boolean)
+          .join(" ") + subtitle;
 
       const rows: string[] = [];
       if (lane?.rate) rows.push(`- ${label.rate}: ${line(lane.rate)}`);

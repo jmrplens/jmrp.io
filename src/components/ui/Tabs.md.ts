@@ -14,7 +14,7 @@ import { markdownFor, type MdxNode } from "@utils/llms/mdx/types";
  * `Collapsible`, both of which also lead with a bold line.
  *
  * "Option" overstates the case for the 2 groups (of 10 in the corpus) whose
- * tabs are facets rather than choices — the five CSP directives, the three
+ * tabs are facets rather than choices: the five CSP directives, the three
  * stages of one policy. The alternative, a purely structural `[2/4]`, states
  * membership but never exclusivity, and the exclusive groups are the majority
  * and the dangerous ones: concatenating three ways to install Nginx breaks a
@@ -45,7 +45,7 @@ export default markdownFor({
       index += 1;
       const label = ctx.attr(child, "label");
       const position = `${OPTION[ctx.locale]} ${index}/${total}`;
-      const heading = label ? `${position} — ${label}` : position;
+      const heading = label ? `${position}: ${label}` : position;
       parts.push(`**${heading}**\n\n${ctx.body(child)}`);
     }
     return parts.join("\n\n");

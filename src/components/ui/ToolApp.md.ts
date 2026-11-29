@@ -12,8 +12,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * so restating any of them 34 times would be duplication, not signal. The one
  * fact that lives nowhere else is the framing: this page IS the working tool,
  * not an article about one. Without it the converted body opens on
- * "About This Tool" and every instruction under it — "enable the directives you
- * need", "copy and add to your server configuration" — refers to an app the
+ * "About This Tool" and every instruction under it ("enable the directives you
+ * need", "copy and add to your server configuration") refers to an app the
  * reader was never told exists.
  *
  * Note what the sentence does NOT claim: that the tool runs client-side. It is
@@ -24,8 +24,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * the claim where it is actually true.
  */
 const NOTE = {
-  en: "**Interactive tool** — this page hosts the working application itself, not a description of one.",
-  es: "**Herramienta interactiva** — esta página contiene la aplicación en funcionamiento, no una descripción de ella.",
+  en: "**Interactive tool:** this page hosts the working application itself, not a description of one.",
+  es: "**Herramienta interactiva:** esta página contiene la aplicación en funcionamiento, no una descripción de ella.",
 } as const;
 
 export default markdownFor({

@@ -7,8 +7,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * add nothing.
  *
  * What is NOT anywhere in the page text is the reference data the widget is
- * built on — the per-GPU raw SHA-256 figures, the iteration presets and
- * the alphabet sizes — and those are exactly the numbers a model would be
+ * built on (the per-GPU raw SHA-256 figures, the iteration presets and
+ * the alphabet sizes) and those are exactly the numbers a model would be
  * asked for ("how fast does an RTX 5090 run SHA-256?"). So the dropdowns are
  * published as tables and the rest of the widget is dropped: sliders, the
  * device-binding toggle and the live verdict are behavior, not content.
@@ -18,14 +18,14 @@ import { markdownFor } from "@utils/llms/mdx/types";
  *
  * Mirrors the `hardware` / `charsets` arrays and the iteration `<option>`s in
  * `BruteForceCost.astro`, plus `tools.bruteForceCost.*`. There is nothing to
- * derive them from — the component holds them as literals — so they have to
+ * derive them from (the component holds them as literals) so they have to
  * be kept in step by hand.
  */
 const LABEL = {
   en: {
-    heading: "Offline brute-force calculator — built-in presets",
+    heading: "Offline brute-force calculator: built-in presets",
     rateNote:
-      "Attacker rate is derived from the raw SHA-256 figure as raw / (2 x PBKDF2 iterations) — two SHA-256 compressions per round.",
+      "Attacker rate is derived from the raw SHA-256 figure as raw / (2 x PBKDF2 iterations): two SHA-256 compressions per round.",
     hardware: "Attacker hardware",
     rawSha: "Raw SHA-256",
     alphabets:
@@ -37,9 +37,9 @@ const LABEL = {
     cluster: "100x RTX 5090 cluster",
   },
   es: {
-    heading: "Calculadora de fuerza bruta offline — valores predefinidos",
+    heading: "Calculadora de fuerza bruta offline: valores predefinidos",
     rateNote:
-      "El ritmo del atacante se deriva del SHA-256 bruto como bruto / (2 x iteraciones PBKDF2) — dos compresiones SHA-256 por ronda.",
+      "El ritmo del atacante se deriva del SHA-256 bruto como bruto / (2 x iteraciones PBKDF2): dos compresiones SHA-256 por ronda.",
     hardware: "Hardware del atacante",
     rawSha: "SHA-256 bruto",
     alphabets:

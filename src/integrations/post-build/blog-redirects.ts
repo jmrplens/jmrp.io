@@ -8,7 +8,7 @@ import { assertNginxSafe, buildStampLine, writeNginxSnippet } from "./utils.js";
 /**
  * Blog post directories are named with a numeric ordering prefix
  * (`001-secure-nginx-client-certificates`) and that prefix leaks into the
- * public URL. External systems — AI engines especially — cite the *natural*
+ * public URL. External systems (AI engines especially) cite the *natural*
  * slug without it, so `/blog/secure-nginx-client-certificates/` is requested
  * regularly and 404s. See the GEO audit (2026-08-22) for the measured traffic.
  *
@@ -128,7 +128,7 @@ export async function generateBlogRedirects(
     ...collectLocaleRedirects(distDir, "/es", logger),
   ];
 
-  // Slugs come from directory names on disk, so they are already constrained —
+  // Slugs come from directory names on disk, so they are already constrained,
   // but they are interpolated into quoted Nginx map entries all the same, and
   // this file is `include`d by the live vhost. Same guard as docs-redirects.
   assertNginxSafe(
@@ -145,13 +145,13 @@ export async function generateBlogRedirects(
     ])
     .join("\n");
 
-  const content = `# GENERATED FILE — DO NOT EDIT.
+  const content = `# GENERATED FILE: DO NOT EDIT.
 ${buildStampLine(stamp)}
 # Written by src/integrations/post-build/blog-redirects.ts on every build.
 #
 # Blog posts are published under a numeric ordering prefix
-# (/blog/001-secure-nginx-client-certificates/), but external systems — AI
-# engines in particular — cite the natural slug without it. This map turns the
+# (/blog/001-secure-nginx-client-certificates/), but external systems (AI
+# engines in particular) cite the natural slug without it. This map turns the
 # prefix-less form into the canonical one so the vhost can answer 301 instead
 # of 404. Regenerated from the build output, so new posts are covered
 # automatically.

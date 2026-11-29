@@ -68,12 +68,44 @@ const {
 
 const slotContent = await Astro.slots.render("default");
 
+/**
+ * Longest code span, in characters, kept on one line inside a cell.
+ *
+ * A cell breaks inline code after any hyphen, so a phone showed `-O2` as a
+ * lone "-" over "O2". Keeping every code span whole made more tables scroll
+ * (measured at 390 px on 44 tables in 11 posts: 4 more scrolled, with about
+ * 730 px more overflow), while capping it at one short token changed no
+ * table's width:
+ * flags and names up to this length stay whole, and a long dotted path or a
+ * multi-word snippet still wraps where it can.
+ */
+const MAX_TOKEN_LENGTH = 18;
+
+/**
+ * Whether a code span's HTML is one short token, with no space to wrap at.
+ *
+ * @param inner - The code element's inner HTML.
+ * @returns `true` when its text has no whitespace and fits the cap.
+ */
+function isShortToken(inner: string): boolean {
+  const text = inner.replaceAll(/<[^>]*>/g, "").replaceAll(/&[^;\s]+;/g, "x");
+  return text.length > 0 && text.length <= MAX_TOKEN_LENGTH && !/\s/.test(text);
+}
+
 // Wrap status cell content in pill spans (mockup pattern: pill inside td, no td background)
-const processedContent = slotContent.replaceAll(
-  /(<td\b[^>]*\bdata-status="[^"]*"[^>]*>)([\s\S]*?)(<\/td>)/gi,
-  (_match, open, inner, close) =>
-    `${open}<span data-pill>${inner}</span>${close}`,
-);
+const processedContent = slotContent
+  .replaceAll(
+    /(<td\b[^>]*\bdata-status="[^"]*"[^>]*>)([\s\S]*?)(<\/td>)/gi,
+    (_match, open, inner, close) =>
+      `${open}<span data-pill>${inner}</span>${close}`,
+  )
+  .replaceAll(
+    /<code\b([^>]*)>([\s\S]*?)<\/code>/gi,
+    (match, attributes: string, inner: string) =>
+      isShortToken(inner)
+        ? `<code data-token${attributes}>${inner}</code>`
+        : match,
+  );
 
 // Use id prop if provided, otherwise generate from content hash
 const uuid =
@@ -91,6 +123,10 @@ const t = useTranslations(locale);
 const finalAriaLabel = title
   ? undefined
   : propAriaLabel || t("components.table.defaultAria");
+
+// The scroll container is focusable, so it needs a name of its own: with a
+// title that is the caption, referenced instead of repeated.
+const captionId = title ? `table-${uuid}-title` : undefined;
 
 const wrapperClasses = [
   "table-wrapper",
@@ -114,10 +150,18 @@ const wrapperClasses = [
     role="group"
     tabindex="0"
     aria-label={finalAriaLabel}
+    aria-labelledby={captionId}
   >
     {/* eslint-enable astro/jsx-a11y/no-noninteractive-tabindex */}
     <table aria-label={finalAriaLabel}>
-      {title && <caption class="table-title">{title}</caption>}
+      {title && (
+        <caption
+          class="table-title"
+          id={captionId}
+        >
+          {title}
+        </caption>
+      )}
       <Fragment set:html={processedContent} />
     </table>
   </div>
@@ -139,7 +183,15 @@ const wrapperClasses = [
     --table-hair: var(--color-hair);
     --table-text: var(--color-text);
 
+    /* Scroll hint: a haze at an edge that has more columns behind it. */
+    --table-shade: color-mix(
+      in srgb,
+      var(--color-text-heading) 16%,
+      transparent
+    );
+
     /* Base styles */
+    position: relative;
     margin: 1.5rem 0;
     overflow: hidden;
     background-color: var(--table-bg);
@@ -163,6 +215,78 @@ const wrapperClasses = [
 
   .table-container {
     overflow-x: auto;
+  }
+
+  /* ===========================================
+     SCROLL HINT
+     A table wider than a phone scrolls inside its container, and nothing
+     said so. Each edge that has hidden columns behind it gets a haze, driven
+     by the container's own scroll position, so it shows only while there is
+     something to scroll to and disappears at that end.
+
+     Overlays on the wrapper, not the classic background-attachment: local
+     shadows on the container: those paint under the cells, and the striped
+     rows and the header are opaque, so they hid the shadow on most rows.
+     Where scroll-driven animations are missing the table just scrolls, as
+     before. A table that fits has an inactive timeline, which leaves the
+     overlays at their base opacity of 0.
+     =========================================== */
+  @supports (animation-timeline: scroll()) and (timeline-scope: --a) {
+    .table-wrapper {
+      timeline-scope: --table-scroll;
+    }
+
+    .table-container {
+      scroll-timeline: --table-scroll x;
+    }
+
+    .table-wrapper::before,
+    .table-wrapper::after {
+      position: absolute;
+      inset-block: 0;
+      z-index: 1;
+      width: 1.5rem;
+      pointer-events: none;
+      content: "";
+      opacity: 0%;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --table-scroll;
+    }
+
+    .table-wrapper::before {
+      left: 0;
+      background: linear-gradient(to right, var(--table-shade), transparent);
+      animation-name: table-shade-start;
+    }
+
+    .table-wrapper::after {
+      right: 0;
+      background: linear-gradient(to left, var(--table-shade), transparent);
+      animation-name: table-shade-end;
+    }
+  }
+
+  @keyframes table-shade-start {
+    0% {
+      opacity: 0%;
+    }
+
+    10%,
+    100% {
+      opacity: 100%;
+    }
+  }
+
+  @keyframes table-shade-end {
+    0%,
+    90% {
+      opacity: 100%;
+    }
+
+    100% {
+      opacity: 0%;
+    }
   }
 
   /* ===========================================
@@ -325,6 +449,11 @@ const wrapperClasses = [
     color: var(--color-text);
     background-color: var(--color-surface-2);
     border-radius: var(--radius-sm);
+  }
+
+  /* A short token never breaks at its own hyphen (see MAX_TOKEN_LENGTH). */
+  :global(.table-wrapper td code[data-token]) {
+    white-space: nowrap;
   }
 
   /* Strong text in tables */

@@ -223,7 +223,7 @@ export default function InfrastructureInsights({
                   `aria-label` cannot carry it: an <li> has an implicit
                   listitem role, which takes no accessible name (html-validate
                   aria-label-misuse). A hidden span reads it out instead. */}
-              <span className="sr-only">{` \u{2014} ${c.count} ${t.hits}`}</span>
+              <span className="sr-only">{`, ${c.count} ${t.hits}`}</span>
             </li>
           ))}
         </ul>
@@ -245,7 +245,7 @@ export default function InfrastructureInsights({
           href={BOUNCER_REPO}
           // `external-link` is what draws the ↗, from global.css. The glyph is
           // generated content rather than a <span> so copying the paragraph
-          // yields the sentence as written — the same reason the announcement
+          // yields the sentence as written: the same reason the announcement
           // lives in an attribute. See scripts/rehype-external-links-announced.
           className="insight-link external-link"
           rel="external noopener noreferrer"
@@ -316,7 +316,7 @@ export default function InfrastructureInsights({
         <p className="edge-flow">{t.flowBand}</p>
 
         <div className="edge-cols">
-          {/* Network layer — MikroTik + honeypot */}
+          {/* Network layer: MikroTik + honeypot */}
           <article
             className="edge-col"
             aria-labelledby="edge-mikrotik-title"
@@ -356,7 +356,7 @@ export default function InfrastructureInsights({
             {regions(routerCountries)}
           </article>
 
-          {/* Application layer — CrowdSec WAF + NGINX */}
+          {/* Application layer: CrowdSec WAF + NGINX */}
           <article
             className="edge-col"
             aria-labelledby="edge-crowdsec-title"
@@ -382,7 +382,7 @@ export default function InfrastructureInsights({
                   <a
                     href={t.tarpitBlogUrl}
                     className="insight-link"
-                    aria-label={`${t.tarpitHits} — ${t.tarpitBlogAria}`}
+                    aria-label={`${t.tarpitHits}: ${t.tarpitBlogAria}`}
                   >
                     {t.tarpitHits}
                   </a>
@@ -407,14 +407,14 @@ export default function InfrastructureInsights({
         <a
           href={t.tarpitBlogUrl}
           className="edge-link"
-          aria-label={`${t.linkTarpit} — ${t.tarpitBlogAria}`}
+          aria-label={`${t.linkTarpit}: ${t.tarpitBlogAria}`}
         >
           {t.linkTarpit}
         </a>
         <a
           href={t.portScannerBlogUrl}
           className="edge-link"
-          aria-label={`${t.linkHoneypot} — ${t.portScannerBlogAria}`}
+          aria-label={`${t.linkHoneypot}: ${t.portScannerBlogAria}`}
         >
           {t.linkHoneypot}
         </a>

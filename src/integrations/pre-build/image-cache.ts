@@ -2,7 +2,7 @@
  * Optimized-image cache integrity guard (pre-build).
  *
  * `vite-plugin-image-optimizer` keys its on-disk cache by PATH and by nothing
- * else — `node_modules/vite-plugin-image-optimizer/dist/index.js:241`:
+ * else: `node_modules/vite-plugin-image-optimizer/dist/index.js:241`:
  *
  * ```js
  * const cachedFilePath = join(options.cacheLocation ?? "", filePath);
@@ -13,7 +13,7 @@
  * writes a content hash into the emitted name, so new bytes are a new key.
  * For `public/` even that does not hold. The name there is the author's, it
  * never changes, and a replaced file keeps being served from the blob derived
- * from the bytes it replaced — with no warning, for as long as the cache
+ * from the bytes it replaced: with no warning, for as long as the cache
  * survives.
  *
  * That is exactly what happened to `public/favicon.png`. Commit `37c0176`
@@ -35,13 +35,13 @@
  *    file on disk is deleted, so the optimizer either hits a blob certified
  *    against the current bytes or misses and re-encodes.
  * 2. The cache as a whole is only ever consumed under the settings that
- *    produced it. A signature mismatch — and a missing manifest, which is the
- *    same claim with no evidence behind it — drops the entire directory
+ *    produced it. A signature mismatch (and a missing manifest, which is the
+ *    same claim with no evidence behind it) drops the entire directory
  *    rather than asserting a provenance nothing has established.
  *
  * The second promise costs one cold pass, once, on the first build after this
  * lands: 41 s measured over all 167 cached blobs. It is that cheap because
- * the cache holds only png and webp — the 84 lossless AVIF, which dominate
+ * the cache holds only png and webp: the 84 lossless AVIF, which dominate
  * encode time, are never cached and are re-encoded on every build already.
  */
 import crypto from "node:crypto";
@@ -60,7 +60,7 @@ import sharp from "sharp";
  * It lives INSIDE the cache directory on purpose: CI caches
  * `.cache/optimized-images` as a unit (`.github/workflows/ci.yml`), so a
  * manifest kept outside would be absent on every runner and the guard would
- * discard the whole cache on every CI run. The plugin never looks at it —
+ * discard the whole cache on every CI run. The plugin never looks at it:
  * its file matcher only accepts image extensions.
  */
 const MANIFEST_NAME = ".image-sources.json";
@@ -140,7 +140,7 @@ function computeConfigSignature(options: Record<string, unknown>): string {
  * Testing `"sources" in parsed` is not enough. `null`, an array and a string
  * all satisfy it: the first then crashes this hook on `recorded[rel]`, and the
  * other two read back as an empty record, which silently keeps every bundled
- * blob under a provenance nothing established — the precise assumption this
+ * blob under a provenance nothing established: the precise assumption this
  * module exists to refuse. Anything that is not a plain object is corruption.
  *
  * Individual entries are not checked. A non-string value never equals a hex
@@ -168,8 +168,8 @@ function isImageSourceManifest(value: unknown): value is ImageSourceManifest {
  *
  * - The manifest parses and its `configSignature` matches: the recorded
  *   hashes are usable and the bundled blobs stay.
- * - The signature differs: the optimizer's settings changed, so every blob —
- *   bundled ones included — was produced under rules that no longer apply.
+ * - The signature differs: the optimizer's settings changed, so every blob
+ *   (bundled ones included) was produced under rules that no longer apply.
  * - There is no manifest, or it is corrupt, or its shape is unusable (a
  *   `sources` that is not an object, say): nothing on disk has a stated
  *   provenance. Keeping the bundled half would assert it was produced under
@@ -190,7 +190,7 @@ async function loadManifest(
   cacheDir: string,
   logger: AstroIntegrationLogger,
 ): Promise<ManifestState> {
-  let reason = "no manifest — the cache has no stated provenance";
+  let reason = "no manifest: the cache has no stated provenance";
   try {
     const parsed: unknown = JSON.parse(
       await fs.promises.readFile(manifestPath, "utf8"),
@@ -201,14 +201,14 @@ async function loadManifest(
       }
       reason = "image optimizer settings changed since the last build";
     } else {
-      reason = "malformed manifest — the cache has no usable provenance";
+      reason = "malformed manifest: the cache has no usable provenance";
     }
   } catch {
     // Falls through to the wipe with the default reason.
   }
 
   logger.info(
-    `  Optimized-image cache: ${reason} — dropping every blob and re-encoding.`,
+    `  Optimized-image cache: ${reason}; dropping every blob and re-encoding.`,
   );
   await fs.promises.rm(cacheDir, { recursive: true, force: true });
   return { recorded: {}, wiped: true };
@@ -263,7 +263,7 @@ export async function pruneStaleOptimizedImageCache(
   );
 
   // A deleted or renamed public file leaves its blob behind forever, and the
-  // key is its path — so the day a DIFFERENT image takes that name it is
+  // key is its path, so the day a DIFFERENT image takes that name it is
   // served the dead one. Same failure, one step removed.
   await Promise.all(
     Object.keys(recorded)

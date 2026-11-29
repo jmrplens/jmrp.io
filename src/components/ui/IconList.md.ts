@@ -1,13 +1,13 @@
 import { markdownFor } from "@utils/llms/mdx/types";
 
 /**
- * A pros/cons list whose `kind` is drawn as a colored `i-mdi:*` glyph — the
+ * A pros/cons list whose `kind` is drawn as a colored `i-mdi:*` glyph: the
  * only place the polarity of an item exists. "Nonce reuse is catastrophic" is
  * a `warn` and "EtM is provably the safe composition" a `pro`; strip the icons
  * and both are just sentences in the same list, which is precisely the reading
  * the component exists to prevent.
  *
- * Kept: the polarity of every item, its text, and `ariaLabel` — which names
+ * Kept: the polarity of every item, its text, and `ariaLabel`, which names
  * what the list is weighing ("AES-GCM trade-offs") and is the only such anchor
  * once the surrounding two-column layout is gone. Dropped: nothing.
  */
@@ -31,7 +31,7 @@ export default markdownFor({
       const text = item?.text?.trim();
       if (!text) return [];
       const label = item.kind ? LABEL[ctx.locale][item.kind] : undefined;
-      return [label ? `- **${label}** — ${text}` : `- ${text}`];
+      return [label ? `- **${label}**: ${text}` : `- ${text}`];
     });
     if (bullets.length === 0) return ctx.body(node);
 

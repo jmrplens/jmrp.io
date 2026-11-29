@@ -262,7 +262,7 @@ function staticPageKey(route: string): string {
  * Fails the build when `STATIC_PAGES` and the `.astro` pages on disk disagree.
  *
  * `BaseHead.astro` points `og:image` AND `twitter:image` at `/og/<pathname>.png`
- * unconditionally whenever no `image` prop is passed — it never checks that the
+ * unconditionally whenever no `image` prop is passed: it never checks that the
  * card exists, despite the comment there claiming it falls through to the
  * default image. So a page missing from `STATIC_PAGES` ships two meta tags that
  * 404, silently, in both locales: that is how `/license/` and `/es/license/`
@@ -299,7 +299,7 @@ function assertStaticPagesCoverage(): void {
     if (COLLECTION_ROUTES.has(bare)) continue;
     if (bare.includes("["))
       throw new Error(
-        `og: unknown dynamic route src/pages/${route} — enumerate its cards in ` +
+        `og: unknown dynamic route src/pages/${route}: enumerate its cards in ` +
           "getStaticPaths() and list the file in COLLECTION_ROUTES.",
       );
     onDisk.get(locale)?.add(staticPageKey(bare));
@@ -315,22 +315,22 @@ function assertStaticPagesCoverage(): void {
       .filter((key) => !declared.has(key))
       .map(
         (key) =>
-          `page "${key}" has no STATIC_PAGES entry — its og:image 404s. ` +
+          `page "${key}" has no STATIC_PAGES entry, so its og:image 404s. ` +
           "Add bespoke EN+ES copy there. (A page that passes its own `image` " +
-          "to BaseLayout needs no card, but give it an entry anyway — one " +
+          "to BaseLayout needs no card, but give it an entry anyway: one " +
           "unused PNG is cheaper than an exemption list.)",
       ),
     ...[...declared]
       .filter((key) => !defaultPages.has(key))
       .map(
         (key) =>
-          `STATIC_PAGES["${key}"] has no page — the card is generated for nothing`,
+          `STATIC_PAGES["${key}"] has no page, so the card is generated for nothing`,
       ),
     ...[...everyKey]
       .filter((key) => LOCALES.some((locale) => !onDisk.get(locale)?.has(key)))
       .map(
         (key) =>
-          `page "${key}" is missing in at least one locale — every locale is always generated`,
+          `page "${key}" is missing in at least one locale, and every locale is always generated`,
       ),
   ];
   if (problems.length > 0)
@@ -359,7 +359,7 @@ const TOOLS_KICKER: Record<Locale, string> = {
 
 /**
  * Maps a locale + EN-canonical slug to the OG image path segment. ES mirrors
- * the page URL (`/es/…`) so BaseHead — which no longer strips the locale — finds
+ * the page URL (`/es/…`) so BaseHead (which no longer strips the locale) finds
  * the matching translated card. The ES home lives at `es` (page URL `/es/`).
  * @param locale - Target locale.
  * @param base - EN canonical slug (e.g. "home", "blog/010-x", "tools/csp-builder").
@@ -378,7 +378,7 @@ function toolSubtitle(description: string): string {
 }
 
 /**
- * Enumerates every route — in BOTH locales — that needs a per-route OG image.
+ * Enumerates every route (in BOTH locales) that needs a per-route OG image.
  * Post/tool titles come from each locale's collection entry (fully translated);
  * static-page copy comes from STATIC_PAGES. Returns static-path entries with
  * { title, subtitle, cover? } props consumed by GET.
@@ -390,7 +390,7 @@ export async function getStaticPaths() {
   // EN entry whenever a translation is missing or draft-filtered, so
   // `/es/blog/<slug>/` exists even with no ES twin. A strict
   // `data.lang === locale` filter here would skip that page's card and ship a
-  // 404 og:image — M1 all over again, in the ES locale.
+  // 404 og:image: M1 all over again, in the ES locale.
   const [postsByLocale, toolsByLocale] = await Promise.all([
     Promise.all(
       LOCALES.map(async (locale) =>

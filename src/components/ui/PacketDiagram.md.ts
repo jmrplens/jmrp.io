@@ -13,8 +13,8 @@ const LABEL = {
 
 /**
  * An RFC header diagram states where each field sits in the bit stream. The
- * props only give widths, so the running bit offsets — the half a reader
- * actually needs to parse bytes off a wire — are computed here.
+ * props only give widths, so the running bit offsets (the half a reader
+ * actually needs to parse bytes off a wire) are computed here.
  *
  * Dropped: the row wrapping and the field splitting that goes with it. A field
  * straddling a row boundary is an artifact of drawing 32 bits per line; its bit
@@ -32,7 +32,7 @@ export default markdownFor({
     let bit = 0;
     const rows = fields.map((field) => {
       const width = Math.max(1, Number(field?.bits) || 1);
-      const span = width === 1 ? String(bit) : `${bit}–${bit + width - 1}`;
+      const span = width === 1 ? String(bit) : `${bit}-${bit + width - 1}`;
       bit += width;
       return `| ${span} | ${field?.name ?? ""} |`;
     });

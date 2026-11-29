@@ -2,7 +2,7 @@ import { markdownFor } from "@utils/llms/mdx/types";
 
 /**
  * An Observatory-style grade card. The grade itself is one letter in a prop,
- * and the analysis behind it is a 400-character `description` prop — several
+ * and the analysis behind it is a 400-character `description` prop: several
  * paragraphs' worth of the post's own conclusion, sitting inside an attribute
  * where dropping the tag would take all of it with it. Post 011's card is the
  * only place that says which residual gaps the design leaves open.
@@ -51,12 +51,12 @@ export default markdownFor({
     // equal to it would otherwise be printed twice.
     const title = ctx.attr(node, "title");
     const head = [
-      `${words.rating}: ${rating || "—"}`,
+      `${words.rating}: ${rating || "-"}`,
       grade && grade !== title ? `(${grade})` : "",
     ]
       .filter(Boolean)
       .join(" ");
-    const blocks = [title ? `**${head} — ${title}**` : `**${head}**`];
+    const blocks = [title ? `**${head} · ${title}**` : `**${head}**`];
 
     const description = ctx.attr(node, "description")?.trim();
     if (description) blocks.push(description);

@@ -24,7 +24,7 @@ import { writeProjectsSummary } from "../../../scripts/ghc/write-summary.mjs";
 
 /**
  * Guarantees `src/data/ghc/projects-contributions.json` exists by copying
- * the committed `fixture.json` when it does not — same reasoning as
+ * the committed `fixture.json` when it does not: same reasoning as
  * `ensureDownloadsData`: `ContributionsPage.astro` and `ProjectsPage.astro`
  * import the file statically, so `astro check`/`astro dev` need it to exist
  * even though only a production `build` refreshes it from InfluxDB.
@@ -35,7 +35,7 @@ export function ensureGhcProjectsData(logger: AstroIntegrationLogger): void {
   const copied = ensureDataset(process.cwd());
   if (copied) {
     logger.info(
-      "  ✓ No projects-contributions.json yet — copied the committed fixture.",
+      "  ✓ No projects-contributions.json yet; copied the committed fixture.",
     );
   }
 }
@@ -43,7 +43,7 @@ export function ensureGhcProjectsData(logger: AstroIntegrationLogger): void {
 /**
  * Refreshes the build-time contributions dataset
  * (`src/data/ghc/projects-contributions.json`) from InfluxDB, falling back
- * to the committed fixture on failure (`buildDataset` never throws — see its
+ * to the committed fixture on failure (`buildDataset` never throws: see its
  * doc comment). Run only for `command === "build"`, exactly like
  * `setupDownloads`.
  *
@@ -76,7 +76,7 @@ export async function setupGhcProjectsData(
  * plugin (`vite-plugin-dev-prj-tokens.ts`) has real numbers to show instead
  * of every token falling back to an em dash. Unlike {@link setupGhcProjectsData}
  * this is NOT part of the production build (nginx / a systemd timer owns
- * this file in production — see `write-summary.mjs`'s doc comment); it exists
+ * this file in production: see `write-summary.mjs`'s doc comment); it exists
  * purely so the owner sees live figures while iterating locally. Never
  * throws: `writeProjectsSummary` already keeps the last-good file or writes a
  * fully-null one on failure, and a dev server must never crash over a LAN

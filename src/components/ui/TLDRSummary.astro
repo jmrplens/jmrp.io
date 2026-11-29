@@ -54,7 +54,7 @@ const points = (body.match(/<li\b/gi) ?? []).length;
       color-mix(in srgb, var(--color-accent) 20%, transparent);
   }
 
-  /* Mono "kicker" treatment — the Lab answer-target eyebrow. */
+  /* Mono "kicker" treatment: the Lab answer-target eyebrow. */
   .tldr-title {
     flex: 1;
     margin: 0;
@@ -72,7 +72,7 @@ const points = (body.match(/<li\b/gi) ?? []).length;
     font-size: var(--text-2xs);
 
     /* --color-text (not -muted): 11px on the amber-tinted header is 4.4:1 with
-       muted in dark mode — just under AA. Body colour clears it in both themes. */
+       muted in dark mode, just under AA. Body colour clears it in both themes. */
     color: var(--color-text);
     white-space: nowrap;
   }
@@ -84,7 +84,7 @@ const points = (body.match(/<li\b/gi) ?? []).length;
     color: var(--color-text);
   }
 
-  /* Mockup uses an amber em-dash marker instead of default bullets. */
+  /* Mockup uses an amber dash marker instead of default bullets. */
   .tldr-content :global(ul) {
     display: flex;
     flex-direction: column;
@@ -99,7 +99,7 @@ const points = (body.match(/<li\b/gi) ?? []).length;
     margin: 0;
   }
 
-  /* Hanging em-dash marker. NOT flex: a flex <li> turns every inline text node
+  /* Hanging dash marker. NOT flex: a flex <li> turns every inline text node
      and <strong> into its own flex item (narrow columns), breaking the text. */
   .tldr-content :global(ul > li) {
     position: relative;
@@ -107,11 +107,17 @@ const points = (body.match(/<li\b/gi) ?? []).length;
     margin: 0;
   }
 
+  /* The dash is drawn, not typed: a U+2014 glyph is banned from the page
+     text, and a drawn rule is also silent to screen readers. A border, not a
+     background, so forced-colors mode keeps it. Top is the middle of the
+     first line box (line-height 1.55), nudged to the dash's optical height. */
   .tldr-content :global(ul > li)::before {
     position: absolute;
+    top: 0.72em;
     left: 0;
-    color: var(--color-accent);
-    content: "—";
+    width: 0.9em;
+    content: "";
+    border-top: max(1px, 0.075em) solid var(--color-accent);
   }
 
   .tldr-content :global(ol > li) {

@@ -52,9 +52,9 @@ export function getSiteFacts(): Promise<SiteFacts> {
     ]);
     return {
       publicRepos:
-        profile.public_repos > 0 ? String(profile.public_repos) : "—",
-      ownRepos: own.ownRepos > 0 ? String(own.ownRepos) : "—",
-      stars: own.stars > 0 ? String(own.stars) : "—",
+        profile.public_repos > 0 ? String(profile.public_repos) : "-",
+      ownRepos: own.ownRepos > 0 ? String(own.ownRepos) : "-",
+      stars: own.stars > 0 ? String(own.stars) : "-",
     };
   })();
   return cached;

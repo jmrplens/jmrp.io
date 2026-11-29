@@ -3,7 +3,7 @@ import { markdownFor } from "@utils/llms/mdx/types";
 
 /**
  * Before/after metric bars. The props carry only `before` and `after`; the
- * delta, the percentage and — crucially — *whether the change is an
+ * delta, the percentage and (crucially) *whether the change is an
  * improvement* are computed by the component and shown as a colored arrow.
  * Color and arrows are exactly the part a reader without a screen loses, so
  * this module recomputes all three and spells the verdict out as a word.
@@ -11,7 +11,7 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * The arithmetic is the component's own: `diff = after − before`,
  * `pct = diff / before` (zero when `before` is 0), and
  * `lowerIsBetter` (default `true`) decides which sign counts as better.
- * Kept in step with `DeltaCompare.astro` — if the formula there changes, this
+ * Kept in step with `DeltaCompare.astro`: if the formula there changes, this
  * changes with it.
  *
  * Column headers reuse the component's own screen-reader table wording
@@ -80,7 +80,7 @@ export default markdownFor({
         row?.label,
         `${before}${unit}`,
         `${after}${unit}`,
-        `${signed(diff)}${unit} (${signed(rounded)}%) — ${verdict}`,
+        `${signed(diff)}${unit} (${signed(rounded)}%), ${verdict}`,
       ];
     });
 
