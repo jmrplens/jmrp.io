@@ -1010,7 +1010,7 @@ The three Cloudflare Workers of the zone live in `workers/`: `edge-nonce` (jmrp.
 
 - **Never `wrangler deploy`**: it turns the routes' `request_limit_fail_open` off. Use `wrangler versions upload`, deploy at 0%, test with the `Cloudflare-Workers-Version-Overrides` header, then promote.
 - **The free plan allows 100,000 Worker requests a day for the whole account**: check `python3 workers/tools/check_quota.py` before bulk tests on Worker routes.
-- `RANGE_SAFE_EXTENSIONS`, `prefersMarkdown` and `twinUrl` are copied across the three Workers and the zone rules; `workers/docs-edge/worker.test.mjs` fails if they diverge.
+- `RANGE_SAFE_EXTENSIONS`, `prefersMarkdown` and `twinUrl` are copied across the three Workers and the zone rules, and the type list also lives at the origin as the location regex of `nginx/jmrp_binary_ranges.conf` (six copies); `workers/docs-edge/worker.test.mjs` fails if they diverge.
 - **What a Worker records is described by `/privacy`** (jmrp.io and docs.jmrp.io) and mcp.jmrp.io's `/policies`: change them in the same pull request.
 - `/homelab/` must never route through a Worker: nginx substitutes its metrics per request.
 

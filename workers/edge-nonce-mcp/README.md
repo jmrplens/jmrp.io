@@ -86,12 +86,14 @@ An invalid range gets the whole file too, on any type: the edge answered
 keeps Cloudflare's own 502 for that range.
 
 The list is one-sided on purpose: an unlisted type costs a whole download, a wrongly
-listed one a corrupt file. It exists five times and must stay equal: here, in
+listed one a corrupt file. It exists six times and must stay equal: here, in
 `../edge-nonce/worker.js`, in docs-edge (`../docs-edge/worker.js`), in the Cache Rule
 `83d49da1d9854c778f0067fc5a7cee0a`, which guards the routes without a Worker (a Cache
-Rule cannot reach a Worker's subrequests, so this needs both), and in the response
+Rule cannot reach a Worker's subrequests, so this needs both), in the response
 header Transform Rule `078c69fd4e4246a7ad4ce4fe4f1ef9ad`, which removes `Accept-Ranges`
-outside the list (F17). Guard G1 compares all five, plus `prefersMarkdown` and
+outside the list (F17), and in jmrp.io's origin, as the location regex of
+`../../nginx/jmrp_binary_ranges.conf` (the server block sets `max_ranges 0`; that
+nested location restores ranges for the binaries). Guard G1 compares all six, plus `prefersMarkdown` and
 `twinUrl` against jmrp.io's copies: it is the last `describe` of
 `../docs-edge/worker.test.mjs`, and reads the rules from `../tools/rules-dump.json`
 (refresh it with `python3 workers/tools/dump_rules.py`; without it those two tests are
@@ -160,7 +162,7 @@ python3 workers/tools/check_quota.py
 
 # Deploy. NEVER `wrangler deploy`: it turns the route's fail_open off.
 (cd workers/edge-nonce-mcp && node --test)
-# Guard G1 (the five copies of the type list, the copied functions, fail-open):
+# Guard G1 (the six copies of the type list, the copied functions, fail-open):
 python3 workers/tools/dump_rules.py
 (cd workers/docs-edge && node --test)
 cd workers/edge-nonce-mcp

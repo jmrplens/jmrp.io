@@ -2775,8 +2775,11 @@ describe("the visitor location headers stay at the edge (2026-11-04)", () => {
 // back: the Range fix rests on the same list of binary types in edge-nonce,
 // edge-nonce-mcp, this Worker, the Cache Rule that sends a Range on any other
 // type to the origin (83d49da1, F01, jmrp.io and mcp.jmrp.io) and the Transform
-// Rule that removes Accept-Ranges outside that list (078c69fd, F17). The rules
-// are read from a dump: refresh it with
+// Rule that removes Accept-Ranges outside that list (078c69fd, F17). Since
+// 2026-11-29 the origin holds a sixth copy: the location regex of
+// nginx/jmrp_binary_ranges.conf, which gives binaries back the byte ranges the
+// jmrp.io server block's `max_ranges 0` takes away. The rules are read from a
+// dump: refresh it with
 //   python3 workers/tools/dump_rules.py
 // (GET only). Each path can be overridden by an environment variable, which is
 // how the guard was checked against hand-made regressions.
@@ -2788,6 +2791,11 @@ describe("G1: one type list and one negotiation across the edge", () => {
       path.join(here, "..", "edge-nonce-mcp", "worker.js"),
     "docs-edge": process.env.EDGE_GUARD_DOCS ?? path.join(here, "worker.js"),
   };
+  // The origin's copy (2026-11-29): the nested location that gives binaries
+  // back the byte ranges the jmrp.io server block's `max_ranges 0` takes away.
+  const ORIGIN_RANGES =
+    process.env.EDGE_GUARD_ORIGIN_RANGES ??
+    path.join(here, "..", "..", "nginx", "jmrp_binary_ranges.conf");
   const DUMP =
     process.env.EDGE_GUARD_RULES_DUMP ??
     path.join(here, "..", "tools", "rules-dump.json");
@@ -2820,6 +2828,62 @@ describe("G1: one type list and one negotiation across the edge", () => {
     return body === undefined
       ? null
       : [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  };
+  /**
+   * The extensions an nginx location regex of the form
+   * `location ~* \.(?:a|b?c|d[ef])$ {` matches, expanded in order: each
+   * alternative is literal characters, each optionally followed by `?`, or a
+   * character class `[...]` of literal characters. Anything else throws, so a
+   * regex this cannot read fails the guard instead of comparing a wrong list.
+   */
+  const expandAlternative = (alt) => {
+    let words = [""];
+    let i = 0;
+    while (i < alt.length) {
+      let choices;
+      if (alt[i] === "[") {
+        const end = alt.indexOf("]", i);
+        const body = alt.slice(i + 1, end);
+        if (end === -1 || !/^[a-z0-9]+$/.test(body))
+          throw new Error(`unsupported class in "${alt}"`);
+        choices = [...body];
+        i = end + 1;
+      } else if (/[a-z0-9]/.test(alt[i])) {
+        choices = [alt[i]];
+        i += 1;
+      } else {
+        throw new Error(`unsupported "${alt[i]}" in "${alt}"`);
+      }
+      if (alt[i] === "?") {
+        choices = ["", ...choices];
+        i += 1;
+      }
+      words = words.flatMap((w) => choices.map((c) => w + c));
+    }
+    return words;
+  };
+  /** The extensions of the single `location ~* \.(...)$` in an nginx file. */
+  const originList = (file) => {
+    const text = readFileSync(file, "utf8").replaceAll(/#.*$/gm, "");
+    const locations = [
+      ...text.matchAll(/^\s*location\s+(~\*?)\s+(\S+)\s*\{/gm),
+    ];
+    assert.equal(locations.length, 1, `${file}: expected one location`);
+    const [, modifier, regex] = locations[0];
+    // The edge compares lowercased extensions; the origin must not be stricter.
+    assert.equal(
+      modifier,
+      "~*",
+      `${file}: the location must be case-insensitive`,
+    );
+    const body = regex.match(/^\\\.\((?:\?:)?([^()]*)\)\$$/)?.[1];
+    assert.ok(body, `${file}: unsupported location regex ${regex}`);
+    assert.match(
+      text,
+      /^\s*max_ranges\s+2147483647\s*;/m,
+      `${file}: the location no longer restores max_ranges`,
+    );
+    return body.split("|").flatMap(expandAlternative);
   };
   const hostList = (expression) => {
     const body = expression.match(/^\(?http\.host in \{([^}]*)\}/)?.[1];
@@ -2873,6 +2937,21 @@ describe("G1: one type list and one negotiation across the edge", () => {
         `${text} is in RANGE_SAFE_EXTENSIONS`,
       );
     }
+  });
+
+  test("the origin's binary-ranges location names the Workers' list", () => {
+    const reference = workerList(SOURCES["edge-nonce"]);
+    const origin = originList(ORIGIN_RANGES);
+    assert.equal(
+      new Set(origin).size,
+      origin.length,
+      `${ORIGIN_RANGES} repeats an extension`,
+    );
+    assert.deepEqual(
+      [...origin].sort((x, y) => x.localeCompare(y)),
+      [...reference].sort((x, y) => x.localeCompare(y)),
+      `${ORIGIN_RANGES} extension set`,
+    );
   });
 
   test("edge-nonce-mcp and docs-edge keep prefersMarkdown and twinUrl as literal copies of edge-nonce", () => {
