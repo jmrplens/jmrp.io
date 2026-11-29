@@ -1,4 +1,4 @@
-// cspell:ignore dvmpdy Publicado actualización Última
+// cspell:ignore dvmpdy Publicado actualización Última FEFF
 // Unit tests for docs-edge's content validators (2026-11-17). Run beside the
 // worker: `node --test` in workers/docs-edge. Nothing here touches the
 // network; the handler-level tests are in worker.test.mjs.
