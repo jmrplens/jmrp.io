@@ -20,11 +20,11 @@ faq:
   - question: "Where do I place the generated Nginx config file?"
     answer: "Copy the output into your Nginx sites directory (commonly /etc/nginx/sites-available/ with a symlink in sites-enabled/, or /etc/nginx/conf.d/). Then run \"nginx -t\" to validate and \"nginx -s reload\" to apply it without dropping connections."
   - question: "How do I enable QUIC/HTTP3 in the generated config?"
-    answer: "Toggle the QUIC/HTTP3 option in the SSL/TLS section. Note your Nginx build must include the http_v3 module — check with \"nginx -V\" and look for --with-http_v3_module."
+    answer: "Toggle the QUIC/HTTP3 option in the SSL/TLS section. Note your Nginx build must include the http_v3 module: check with \"nginx -V\" and look for --with-http_v3_module."
   - question: "What does the tarpit feature do?"
     answer: "The tarpit deliberately sends slow responses to attackers and scanners hitting blocked or exploit paths (like wp-admin or phpMyAdmin), wasting their time and resources instead of returning a quick error."
   - question: "Which preset should I start with?"
-    answer: "Pick the preset closest to your use case — Static, Reverse Proxy, SPA, PHP-FPM, API Server, or Hardened — then customize the domain, root path, and SSL certificate paths from there."
+    answer: "Pick the preset closest to your use case (Static, Reverse Proxy, SPA, PHP-FPM, API Server, or Hardened), then customize the domain, root path, and SSL certificate paths from there."
 ---
 
 import NginxConfigGenerator from "@components/apps/NginxConfigGenerator.astro";
@@ -52,35 +52,35 @@ import {
 <h3>Features</h3>
 <ul>
   <li>
-    <strong>6 presets</strong> — Static, Reverse Proxy, SPA, PHP-FPM, API
+    <strong>6 presets</strong>: Static, Reverse Proxy, SPA, PHP-FPM, API
     Server, Hardened
   </li>
   <li>
-    <strong>Upstream blocks</strong> — Named upstream with load balancing
+    <strong>Upstream blocks</strong>: Named upstream with load balancing
     (round-robin, least connections, IP hash), keepalive connections, and
     multiple backend servers
   </li>
   <li>
-    <strong>Modern SSL/TLS</strong> — QUIC/HTTP3, 0-RTT early data, strong
+    <strong>Modern SSL/TLS</strong>: QUIC/HTTP3, 0-RTT early data, strong
     cipher suites, session tickets off, HSTS preload, and optional OCSP
     stapling, off by default because Let's Encrypt shut its OCSP service down in
     2025
   </li>
   <li>
-    <strong>Access control</strong> — Rate limiting with burst, block hidden
+    <strong>Access control</strong>: Rate limiting with burst, block hidden
     files, block exploit paths (wp-admin, phpMyAdmin), tarpit slow responses
   </li>
   <li>
-    <strong>Security headers</strong> — X-Frame-Options, XCTO, Referrer-Policy,
+    <strong>Security headers</strong>: X-Frame-Options, XCTO, Referrer-Policy,
     Permissions-Policy, COOP/CORP/COEP, basic CSP with link to
     <a href="/tools/csp-builder/">CSP Policy Builder</a>
   </li>
   <li>
-    <strong>Performance</strong> — Gzip, Brotli, static asset caching, open file
+    <strong>Performance</strong>: Gzip, Brotli, static asset caching, open file
     cache, proxy buffering
   </li>
   <li>
-    <strong>Reverse proxy</strong> — WebSocket support, proxy headers,
+    <strong>Reverse proxy</strong>: WebSocket support, proxy headers,
     keepalive, buffering options
   </li>
 </ul>
@@ -151,26 +151,26 @@ import {
   <li>
     <a href="/blog/004-enabling-quic-http3-nginx/">
       Enabling QUIC/HTTP3 in Nginx
-    </a>{" "}
-    — Configure HTTP/3 and QUIC transport protocol
+    </a>{": "}
+    Configure HTTP/3 and QUIC transport protocol
   </li>
   <li>
     <a href="/blog/005-implementing-tarpit-nginx/">
       Implementing a Tarpit in Nginx
-    </a>{" "}
-    — Slow down attackers and scanners
+    </a>{": "}
+    Slow down attackers and scanners
   </li>
   <li>
     <a href="/blog/003-implementing-content-security-policy-nginx/">
       Implementing CSP in Nginx
-    </a>{" "}
-    — Content Security Policy configuration
+    </a>{": "}
+    Content Security Policy configuration
   </li>
   <li>
     <a href="/blog/001-secure-nginx-client-certificates/">
       Secure Nginx with Client Certificates
-    </a>{" "}
-    — Mutual TLS authentication
+    </a>{": "}
+    Mutual TLS authentication
   </li>
 </ul>
 

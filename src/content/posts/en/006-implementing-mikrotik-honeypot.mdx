@@ -80,7 +80,7 @@ import Code from "@components/ui/Code.astro";
 import BarChart from "@components/ui/BarChart.astro";
 import TLDRSummary from "@components/ui/TLDRSummary.astro";
 
-Every router connected to the internet faces a relentless barrage of automated scans. Bots systematically probe the entire IPv4 address space—and increasingly IPv6—searching for vulnerable services: SSH servers with weak passwords, exposed databases, outdated RDP endpoints, or misconfigured IoT devices.
+Every router connected to the internet faces a relentless barrage of automated scans. Bots systematically probe the entire IPv4 address space (and increasingly IPv6), searching for vulnerable services: SSH servers with weak passwords, exposed databases, outdated RDP endpoints, or misconfigured IoT devices.
 
 Most administrators respond by [silently dropping these packets](/blog/005-implementing-tarpit-nginx/). But what if you could turn these attacks into actionable intelligence? By configuring your **MikroTik** router as a lightweight **honeypot**, you can:
 
@@ -90,7 +90,7 @@ Most administrators respond by [silently dropping these packets](/blog/005-imple
 
 This guide walks you through implementing a production-ready honeypot on RouterOS, complete with both IPv4 and IPv6 support.
 
-<TLDRSummary title="TL;DR — MikroTik honeypot in a nutshell">
+<TLDRSummary title="TL;DR: MikroTik honeypot in a nutshell">
 - **Trap & auto-block**: detection rules in the Filter table match `connection-state=new` on bait ports and run `add-src-to-address-list` to blacklist scanners automatically.
 - **High-performance blocking**: a RAW prerouting drop rule discards blacklisted traffic before connection tracking, saving CPU and memory on routers facing thousands of attacks.
 - **Don't lock yourself out**: build a `WhiteList` first; rules use `src-address-list=!WhiteList`, and bans use `address-list-timeout=4h` to avoid permanent blocks on dynamic IPs.
@@ -129,7 +129,7 @@ There are two main types of honeypots:
 </Table>
 
 <Callout type="info" title="What We're Building">
-In this guide, we implement a **low-interaction honeypot** directly in the MikroTik firewall. We don't run fake services—instead, we monitor connection attempts to ports that *should never receive legitimate traffic* from the internet. Any connection to these "trap ports" immediately identifies the source as a scanner.
+In this guide, we implement a **low-interaction honeypot** directly in the MikroTik firewall. We don't run fake services. Instead, we monitor connection attempts to ports that *should never receive legitimate traffic* from the internet. Any connection to these "trap ports" immediately identifies the source as a scanner.
 </Callout>
 
 This approach is lightweight, requires no additional hardware, and provides immediate protection while generating valuable logs.
@@ -190,11 +190,11 @@ sequenceDiagram
 ```
 </Mermaid>
 
-1. **Reconnaissance happens on `new`**: Attackers send SYN packets to probe which ports are open. This is the first packet—the `new` state.
+1. **Reconnaissance happens on `new`**: Attackers send SYN packets to probe which ports are open. This is the first packet: the `new` state.
 
 2. **Established traffic is legitimate**: Once a connection completes the handshake and becomes `established`, it was already approved by your firewall rules. Trapping established packets would create false positives.
 
-3. **Efficiency**: By only examining the first packet of each connection, we minimize CPU overhead. The router doesn't need to inspect every packet—just the initial probe.
+3. **Efficiency**: By only examining the first packet of each connection, we minimize CPU overhead. The router doesn't need to inspect every packet, just the initial probe.
 
 <Callout type="warning" title="Never Trap Established Traffic">
 If your honeypot rules matched `established` connections, you would block legitimate return traffic from services you actually use. Always use `connection-state=new`.
@@ -293,7 +293,7 @@ Before implementing, review which services you actually expose. If you run a pub
 
 ### UDP trap ports
 
-UDP ports are particularly valuable for honeypots because many are exploited in **[amplification attacks](https://www.cloudflare.com/learning/ddos/drdos-ddos-attack/)**—where attackers use your server to multiply attack traffic against third parties.
+UDP ports are particularly valuable for honeypots because many are exploited in **[amplification attacks](https://www.cloudflare.com/learning/ddos/drdos-ddos-attack/)**, where attackers use your server to multiply attack traffic against third parties.
 
 <Table title="UDP Ports for Honeypot Detection">
   <thead>
@@ -329,11 +329,11 @@ Before deploying any blocking rules, you **must** create a whitelist. This preve
 
 Consider adding IPs to your whitelist for:
 
-- **Your own public IPs** — Home, office, or mobile hotspots you use for management
-- **VPN endpoints** — If you connect via a VPN with a static IP
-- **Monitoring services** — Uptime monitors, vulnerability scanners you control
-- **Trusted partners** — Security auditors, managed service providers
-- **Known scanners you've approved** — Security researchers you've whitelisted
+- **Your own public IPs**: Home, office, or mobile hotspots you use for management
+- **VPN endpoints**: If you connect via a VPN with a static IP
+- **Monitoring services**: Uptime monitors, vulnerability scanners you control
+- **Trusted partners**: Security auditors, managed service providers
+- **Known scanners you've approved**: Security researchers you've whitelisted
 
 <Callout type="warning" title="Test Before Blocking">
 Add your current IP to the whitelist *before* enabling any honeypot rules. If you lock yourself out, you'll need physical access to the router to recover.
@@ -705,9 +705,9 @@ Let's examine the key parameters that make this honeypot effective:
 
 The `log=yes` parameter generates entries that can be forwarded to external security systems. By configuring MikroTik to send logs to a remote syslog server, you can:
 
-1. **Feed [CrowdSec](https://www.crowdsec.net/)** — Contribute detected attackers to the community blocklist and receive protection from attacks seen globally.
-2. **Report to [AbuseIPDB](https://www.abuseipdb.com/)** — Share threat intelligence and help others block known malicious IPs.
-3. **Build dashboards** — Visualize attack patterns, source countries, and targeted ports.
+1. **Feed [CrowdSec](https://www.crowdsec.net/)**: Contribute detected attackers to the community blocklist and receive protection from attacks seen globally.
+2. **Report to [AbuseIPDB](https://www.abuseipdb.com/)**: Share threat intelligence and help others block known malicious IPs.
+3. **Build dashboards**: Visualize attack patterns, source countries, and targeted ports.
 
 <Callout type="warning" title="Customize IP Addresses">
 Replace `192.168.0.100` with the IP address of your syslog server (the machine running CrowdSec), and `192.168.0.1` with your router's LAN IP address.
@@ -859,7 +859,7 @@ You should see `/var/log/mikrotik.log` in the acquisition sources with parsed li
 
 #### Real-world results
 
-To give you an idea of what to expect, here are actual statistics from my home network over a **24-hour period**—a MikroTik RB5009 behind a standard FTTH connection in Spain:
+To give you an idea of what to expect, here are actual statistics from my home network over a **24-hour period**: a MikroTik RB5009 behind a standard FTTH connection in Spain:
 
 <BarChart
   title="Attack Distribution by Port"
@@ -921,7 +921,7 @@ To give you an idea of what to expect, here are actual statistics from my home n
 />
 
 <Callout type="success" title="Every Scanner Blocked on First Attempt">
-Over **1,000 unique IPs** were detected and blocked in the last 24 hours. Each was immediately added to the MikroTik blacklist and registered in CrowdSec. The RAW table rule ensures these scanners cannot probe any other services—their very first reconnaissance packet is their last.
+Over **1,000 unique IPs** were detected and blocked in the last 24 hours. Each was immediately added to the MikroTik blacklist and registered in CrowdSec. The RAW table rule ensures these scanners cannot probe any other services: their very first reconnaissance packet is their last.
 </Callout>
 
 ---
@@ -973,14 +973,14 @@ Your test IP should appear with the timeout countdown.
 This guide describes the honeypot running on my own edge router, and its counter
 is public: the [homelab page](/homelab/) publishes the hit count alongside the
 CrowdSec ban list, injected by the edge server as it responds rather than by
-JavaScript — the crawler and the reader see the same number. It read **3,341
+JavaScript: the crawler and the reader see the same number. It read **3,341
 honeypot hits** when this note was written (2026-08-22), and it will read
 something else by the time you get here, which is rather the point of leaving
 the counter live instead of freezing a figure into this paragraph.
 
 Worth knowing before you read too much into any single number: a honeypot on a
 residential IP counts *indiscriminate* scanning, not attacks aimed at you. The
-value is in the pattern — which ports, from where, how the volume moves — not in
+value is in the pattern (which ports, from where, how the volume moves), not in
 the total.
 
 ## What's next?
@@ -994,6 +994,6 @@ You now have a self-defending router that:
 
 Consider extending this setup by:
 
-1. **Reporting to [AbuseIPDB](https://www.abuseipdb.com/)** — Share threat intelligence with the broader security community
-2. **Building Grafana dashboards** — Visualize attack patterns, source countries, and targeted ports
-3. **Setting up alerts** — Get notified when specific ports are targeted or attack volume increases
+1. **Reporting to [AbuseIPDB](https://www.abuseipdb.com/)**: Share threat intelligence with the broader security community
+2. **Building Grafana dashboards**: Visualize attack patterns, source countries, and targeted ports
+3. **Setting up alerts**: Get notified when specific ports are targeted or attack volume increases

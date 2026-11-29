@@ -29,8 +29,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * prose for a reader who cannot see it: a reader who now has the grid.
  */
 const LABEL = {
-  en: { subject: "Subject", yes: "Yes", no: "No", na: "-" },
-  es: { subject: "Sujeto", yes: "Sí", no: "No", na: "-" },
+  en: { subject: "Subject", yes: "Yes", no: "No", na: "N/A" },
+  es: { subject: "Sujeto", yes: "Sí", no: "No", na: "N/A" },
 } as const;
 
 interface Row {

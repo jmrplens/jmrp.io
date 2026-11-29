@@ -55,32 +55,32 @@ import {
 <h3>Características</h3>
 <ul>
   <li>
-    <strong>Resaltado en tiempo real</strong> — las coincidencias se resaltan con
+    <strong>Resaltado en tiempo real</strong>: las coincidencias se resaltan con
     colores alternos mientras escribes
   </li>
   <li>
-    <strong>Capture groups</strong> — tanto con nombre (
+    <strong>Capture groups</strong>: tanto con nombre (
     <code>{"(?<name>...)"}</code>) como numerados, se muestran con etiquetas
   </li>
   <li>
-    <strong>Modo de reemplazo</strong> — prueba sustituciones con
+    <strong>Modo de reemplazo</strong>: prueba sustituciones con
     backreferences (<code>$1</code>, <code>$&</code>,{" "}
     <code>{"$<name>"}</code>)
   </li>
   <li>
-    <strong>Flags de regex</strong> — alterna global, insensible a mayúsculas,
+    <strong>Flags de regex</strong>: alterna global, insensible a mayúsculas,
     multilínea, dot-all y Unicode
   </li>
   <li>
-    <strong>10 presets de patrones</strong> — email, URL, IPv4, UUID, teléfono,
+    <strong>10 presets de patrones</strong>: email, URL, IPv4, UUID, teléfono,
     JWT, dirección MAC, color HEX, fecha ISO y location de Nginx
   </li>
   <li>
-    <strong>Estadísticas de coincidencias</strong> — recuento, tiempo de
+    <strong>Estadísticas de coincidencias</strong>: recuento, tiempo de
     ejecución y posición línea:columna para cada coincidencia
   </li>
   <li>
-    <strong>Referencia rápida</strong> — hoja de referencia de regex desplegable
+    <strong>Referencia rápida</strong>: hoja de referencia de regex desplegable
     con caracteres, anclas, quantifiers, grupos y lookaround
   </li>
 </ul>
@@ -95,7 +95,7 @@ import {
     debajo
   </li>
   <li>
-    Activa el <strong>modo de reemplazo</strong> para probar sustituciones —
+    Activa el <strong>modo de reemplazo</strong> para probar sustituciones:
     introduce una cadena de reemplazo con backreferences <code>$1</code>,{" "}
     <code>$&</code> o <code>{"$<name>"}</code>
   </li>
@@ -158,7 +158,7 @@ import {
         Cambia el comportamiento de las anclas <code>^</code> y <code>$</code>.
         Normalmente coinciden con el inicio/fin de toda la cadena. Con{" "}
         <code>m</code>, coinciden con el inicio/fin de cada <em>línea</em>
-        (separada por <code>\n</code>). No afecta a <code>.</code> — usa{" "}
+        (separada por <code>\n</code>). No afecta a <code>.</code>: usa{" "}
         <code>s</code> para eso.
       </p>
       <div class="flag-example">
@@ -208,35 +208,35 @@ import {
   <div class="flag-combo-item">
     <code>gi</code>
     <div>
-      — Encuentra todas las coincidencias, insensible a mayúsculas. La
+      Encuentra todas las coincidencias, insensible a mayúsculas. La
       combinación más habitual para búsqueda de texto.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gm</code>
     <div>
-      — Encuentra todas las coincidencias en múltiples líneas. Útil para
+      Encuentra todas las coincidencias en múltiples líneas. Útil para
       archivos de log y de configuración.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gis</code>
     <div>
-      — Global, insensible a mayúsculas, dot-all. Para coincidencias en bloques
+      Global, insensible a mayúsculas, dot-all. Para coincidencias en bloques
       HTML/XML multilínea.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gu</code>
     <div>
-      — Global con Unicode. Necesario cuando se trabaja con texto
+      Global con Unicode. Necesario cuando se trabaja con texto
       internacionalizado o emojis.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gms</code>
     <div>
-      — Global, multilínea, dot-all. Máxima potencia para analizar contenido
+      Global, multilínea, dot-all. Máxima potencia para analizar contenido
       estructurado multilínea.
     </div>
   </div>
@@ -253,29 +253,29 @@ import {
 <h3>¿Cómo puedo mejorar el rendimiento de regex?</h3>
 <ul>
   <li>
-    <strong>Evita el backtracking catastrófico</strong> — patrones como{" "}
+    <strong>Evita el backtracking catastrófico</strong>: patrones como{" "}
     <code>(a+)+b</code> pueden hacer que el motor se bloquee con cadenas largas
     que no coinciden. Usa construcciones tipo atomic o reescribe como{" "}
     <code>a+b</code>.
   </li>
   <li>
-    <strong>Sé específico con los quantifiers</strong> — prefiere{" "}
+    <strong>Sé específico con los quantifiers</strong>: prefiere{" "}
     <code>{'[^"]*'}</code> sobre <code>{".*?"}</code> cuando busques
     coincidencias entre delimitadores. La character class negada es más rápida
     porque no necesita backtracking.
   </li>
   <li>
-    <strong>Ancla cuando sea posible</strong> — si sabes que la coincidencia
+    <strong>Ancla cuando sea posible</strong>: si sabes que la coincidencia
     empieza al principio de una línea, usa <code>^</code> para que el motor
     descarte posiciones rápidamente.
   </li>
   <li>
-    <strong>Usa non-capturing groups</strong> — escribe <code>(?:...)</code>
+    <strong>Usa non-capturing groups</strong>: escribe <code>(?:...)</code>
     en lugar de <code>(...)</code> cuando no necesites el valor capturado. Evita
     reservar memoria para el grupo.
   </li>
   <li>
-    <strong>Monitoriza el tiempo de ejecución</strong> — esta herramienta
+    <strong>Monitoriza el tiempo de ejecución</strong>: esta herramienta
     muestra el tiempo de coincidencia para cada prueba. Si un patrón tarda más
     de unos milisegundos, considera simplificarlo.
   </li>
@@ -285,7 +285,7 @@ import {
 <p>
   Todo el análisis de patrones y procesamiento de texto se realiza íntegramente
   en tu navegador utilizando el motor <code>RegExp</code> nativo de JavaScript.
-  Ningún dato se transmite a ningún servidor — tus patrones y cadenas de prueba
+  Ningún dato se transmite a ningún servidor: tus patrones y cadenas de prueba
   nunca salen de tu dispositivo.
 </p>
 
@@ -296,7 +296,7 @@ import {
   capacidades de regex.
 </p>
 
-<h4>grep — Buscar líneas con un patrón</h4>
+<h4>grep: buscar líneas con un patrón</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     grep -Pn '\b[A-Z][a-z]+\b' /var/log/nginx/access.log | head -5
@@ -310,7 +310,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>grep -oP — Extraer solo coincidencias</h4>
+<h4>grep -oP: extraer solo coincidencias</h4>
 <TerminalSession>
   <TerminalSessionCommand>
   ```
@@ -325,7 +325,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>sed — Buscar y reemplazar</h4>
+<h4>sed: buscar y reemplazar</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     ```
@@ -337,7 +337,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>awk — Procesamiento basado en patrones</h4>
+<h4>awk: procesamiento basado en patrones</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     ```
@@ -352,7 +352,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>find — Buscar archivos por nombre con regex</h4>
+<h4>find: buscar archivos por nombre con regex</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     ```
@@ -382,7 +382,7 @@ import {
 </p>
 
 <style>{`
-/* Flags grid — page-specific styles */
+/* Flags grid: page-specific styles */
 .flags-grid {
   display: grid;
   gap: var(--space-md);

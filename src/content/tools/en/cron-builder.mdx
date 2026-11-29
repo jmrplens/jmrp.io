@@ -53,45 +53,45 @@ import {
 <h3>Features</h3>
 <ul>
   <li>
-    <strong>Interactive field selectors</strong> — click individual values for
-    minute (0–59), hour (0–23), day of month (1–31), month (1–12), and day of
-    week (0–6) with visual toggle buttons
+    <strong>Interactive field selectors</strong>: click individual values for
+    minute (0-59), hour (0-23), day of month (1-31), month (1-12), and day of
+    week (0-6) with visual toggle buttons
   </li>
   <li>
-    <strong>Quick-pick helpers</strong> — "Every (*)" and "Clear" buttons per
+    <strong>Quick-pick helpers</strong>: "Every (*)" and "Clear" buttons per
     field for fast selection
   </li>
   <li>
-    <strong>Bidirectional sync</strong> — edit the expression text and selectors
+    <strong>Bidirectional sync</strong>: edit the expression text and selectors
     update, or click selectors and the expression updates
   </li>
   <li>
-    <strong>Smart expression generation</strong> — automatically detects step
+    <strong>Smart expression generation</strong>: automatically detects step
     patterns (<code>{"*/5"}</code>), ranges (<code>1-5</code>), and lists (
     <code>1,15</code>) from selected values
   </li>
   <li>
-    <strong>14 common presets</strong> — every minute, 5/15/30 min, hourly, 6h,
+    <strong>14 common presets</strong>: every minute, 5/15/30 min, hourly, 6h,
     12h, daily, twice daily, weekdays, weekly, monthly, quarterly
   </li>
   <li>
-    <strong>Human-readable description</strong> — natural language translation
+    <strong>Human-readable description</strong>: natural language translation
     of the expression with day and month names
   </li>
   <li>
-    <strong>Next 10 executions</strong> — preview upcoming runs with relative
+    <strong>Next 10 executions</strong>: preview upcoming runs with relative
     times (in Xd Xh, in Xh Xm)
   </li>
   <li>
-    <strong>Crontab line output</strong> — editable command field that combines
+    <strong>Crontab line output</strong>: editable command field that combines
     with the expression for a ready-to-paste crontab line
   </li>
   <li>
-    <strong>Copy &amp; share</strong> — copy the expression, the full crontab
+    <strong>Copy &amp; share</strong>: copy the expression, the full crontab
     line, or a shareable URL with the expression encoded
   </li>
   <li>
-    <strong>Inline syntax reference</strong> — expandable quick reference for
+    <strong>Inline syntax reference</strong>: expandable quick reference for
     <code>{"*"}</code>, <code>,</code>, <code>-</code>, <code>/</code> symbols
     and the field diagram
   </li>
@@ -104,7 +104,7 @@ import {
     "Every (*)" to select all values or "Clear" to deselect all.
   </li>
   <li>
-    Or type a cron expression directly in the input field — selectors sync
+    Or type a cron expression directly in the input field. Selectors sync
     automatically.
   </li>
   <li>
@@ -141,7 +141,7 @@ import {
     <tr>
       <td>Minute</td>
       <td>
-        <code>0–59</code>
+        <code>0-59</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -150,7 +150,7 @@ import {
     <tr>
       <td>Hour</td>
       <td>
-        <code>0–23</code>
+        <code>0-23</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -159,7 +159,7 @@ import {
     <tr>
       <td>Day of Month</td>
       <td>
-        <code>1–31</code>
+        <code>1-31</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -168,7 +168,7 @@ import {
     <tr>
       <td>Month</td>
       <td>
-        <code>1–12</code>
+        <code>1-12</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -177,7 +177,7 @@ import {
     <tr>
       <td>Day of Week</td>
       <td>
-        <code>0–7</code> (0 and 7 = Sunday)
+        <code>0-7</code> (0 and 7 = Sunday)
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -189,20 +189,20 @@ import {
 <h3>Special Characters</h3>
 <ul>
   <li>
-    <code>{"*"}</code> — matches <strong>any value</strong>.{" "}
+    <code>{"*"}</code>: matches <strong>any value</strong>.{" "}
     <code>{"* * * * *"}</code>
     runs every minute.
   </li>
   <li>
-    <code>,</code> — <strong>list</strong> of values.
+    <code>,</code>: <strong>list</strong> of values.
     <code>{"1,15 * * * *"}</code> runs at minute 1 and minute 15.
   </li>
   <li>
-    <code>-</code> — <strong>range</strong> of values.
+    <code>-</code>: <strong>range</strong> of values.
     <code>{"0 9-17 * * *"}</code> runs every hour from 9 to 17.
   </li>
   <li>
-    <code>/</code> — <strong>step</strong> interval.
+    <code>/</code>: <strong>step</strong> interval.
     <code>{"*/10 * * * *"}</code> runs every 10 minutes.
     <code>{"0 */6 * * *"}</code> runs every 6 hours.
   </li>
@@ -210,7 +210,7 @@ import {
 
 <h3>Shortcut Strings</h3>
 <p>
-  Some cron implementations support these shortcut strings (not all systems —
+  Some cron implementations support these shortcut strings (not all systems:
   check your documentation):
 </p>
 <table>
@@ -271,7 +271,7 @@ import {
       <td>
         <code>@reboot</code>
       </td>
-      <td>—</td>
+      <td>-</td>
       <td>Run once at system startup</td>
     </tr>
   </tbody>
@@ -432,27 +432,27 @@ import {
 <h3>Important Notes</h3>
 <ul>
   <li>
-    <strong>Timezone</strong> — cron uses the system timezone by default. Check
+    <strong>Timezone</strong>: cron uses the system timezone by default. Check
     with <code>timedatectl</code> or set the <code>TZ</code>
     environment variable at the top of your crontab.
   </li>
   <li>
-    <strong>PATH</strong> — cron runs with a minimal <code>PATH</code>. Always
+    <strong>PATH</strong>: cron runs with a minimal <code>PATH</code>. Always
     use absolute paths for commands (<code>/usr/bin/python3</code>, not{" "}
     <code>python3</code>).
   </li>
   <li>
-    <strong>Output</strong> — by default, cron emails output to the user.
+    <strong>Output</strong>: by default, cron emails output to the user.
     Redirect stdout and stderr to a file:
     <code>&gt;&gt; /var/log/myjob.log 2&gt;&amp;1</code>.
   </li>
   <li>
-    <strong>Day-of-month + Day-of-week</strong> — when both fields are set (not
+    <strong>Day-of-month + Day-of-week</strong>: when both fields are set (not
     <code>{"*"}</code>), cron uses <strong>OR</strong> logic: the job runs if{" "}
     <em>either</em> condition matches.
   </li>
   <li>
-    <strong>Debugging</strong> — check <code>/var/log/syslog</code>
+    <strong>Debugging</strong>: check <code>/var/log/syslog</code>
     (Debian/Ubuntu) or <code>/var/log/cron</code> (RHEL/CentOS) for execution
     logs.
   </li>

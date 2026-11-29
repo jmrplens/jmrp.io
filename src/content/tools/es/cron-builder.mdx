@@ -55,48 +55,48 @@ import {
 <h3>Características</h3>
 <ul>
   <li>
-    <strong>Selectores de campo interactivos</strong> — haz clic en los valores
-    individuales para minuto (0–59), hora (0–23), día del mes (1–31), mes (1–12)
-    y día de la semana (0–6) con botones de alternancia visuales
+    <strong>Selectores de campo interactivos</strong>: haz clic en los valores
+    individuales para minuto (0-59), hora (0-23), día del mes (1-31), mes (1-12)
+    y día de la semana (0-6) con botones de alternancia visuales
   </li>
   <li>
-    <strong>Ayudas de selección rápida</strong> — botones "Todos (*)" y
+    <strong>Ayudas de selección rápida</strong>: botones "Todos (*)" y
     "Limpiar" por campo para una selección rápida
   </li>
   <li>
-    <strong>Sincronización bidireccional</strong> — edita el texto de la
+    <strong>Sincronización bidireccional</strong>: edita el texto de la
     expresión y los selectores se actualizan, o haz clic en los selectores y la
     expresión se actualiza
   </li>
   <li>
-    <strong>Generación inteligente de expresiones</strong> — detecta
+    <strong>Generación inteligente de expresiones</strong>: detecta
     automáticamente patrones de paso (<code>{"*/5"}</code>), rangos (
     <code>1-5</code>) y listas (<code>1,15</code>) a partir de los valores
     seleccionados
   </li>
   <li>
-    <strong>14 presets comunes</strong> — cada minuto, 5/15/30 min, cada hora,
+    <strong>14 presets comunes</strong>: cada minuto, 5/15/30 min, cada hora,
     6h, 12h, diario, dos veces al día, días laborables, semanal, mensual,
     trimestral
   </li>
   <li>
-    <strong>Descripción legible</strong> — traducción en lenguaje natural de la
+    <strong>Descripción legible</strong>: traducción en lenguaje natural de la
     expresión con nombres de días y meses
   </li>
   <li>
-    <strong>Próximas 10 ejecuciones</strong> — previsualización de las próximas
+    <strong>Próximas 10 ejecuciones</strong>: previsualización de las próximas
     ejecuciones con tiempos relativos (en Xd Xh, en Xh Xm)
   </li>
   <li>
-    <strong>Línea de crontab</strong> — campo de comando editable que se combina
+    <strong>Línea de crontab</strong>: campo de comando editable que se combina
     con la expresión para una línea de crontab lista para pegar
   </li>
   <li>
-    <strong>Copiar y compartir</strong> — copia la expresión, la línea completa
+    <strong>Copiar y compartir</strong>: copia la expresión, la línea completa
     de crontab o una URL compartible con la expresión codificada
   </li>
   <li>
-    <strong>Referencia de sintaxis integrada</strong> — referencia rápida
+    <strong>Referencia de sintaxis integrada</strong>: referencia rápida
     desplegable para los símbolos <code>{"*"}</code>, <code>,</code>,{" "}
     <code>-</code>, <code>/</code> y el diagrama de campos
   </li>
@@ -110,7 +110,7 @@ import {
     "Limpiar" para deseleccionar todos.
   </li>
   <li>
-    O escribe una expresión cron directamente en el campo de entrada — los
+    O escribe una expresión cron directamente en el campo de entrada. Los
     selectores se sincronizan automáticamente.
   </li>
   <li>
@@ -148,7 +148,7 @@ import {
     <tr>
       <td>Minuto</td>
       <td>
-        <code>0–59</code>
+        <code>0-59</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -157,7 +157,7 @@ import {
     <tr>
       <td>Hora</td>
       <td>
-        <code>0–23</code>
+        <code>0-23</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -166,7 +166,7 @@ import {
     <tr>
       <td>Día del mes</td>
       <td>
-        <code>1–31</code>
+        <code>1-31</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -175,7 +175,7 @@ import {
     <tr>
       <td>Mes</td>
       <td>
-        <code>1–12</code>
+        <code>1-12</code>
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -184,7 +184,7 @@ import {
     <tr>
       <td>Día de la semana</td>
       <td>
-        <code>0–7</code> (0 y 7 = domingo)
+        <code>0-7</code> (0 y 7 = domingo)
       </td>
       <td>
         <code>{"* , - /"}</code>
@@ -196,20 +196,20 @@ import {
 <h3>Caracteres especiales</h3>
 <ul>
   <li>
-    <code>{"*"}</code> — coincide con <strong>cualquier valor</strong>.{" "}
+    <code>{"*"}</code>: coincide con <strong>cualquier valor</strong>.{" "}
     <code>{"* * * * *"}</code>
     se ejecuta cada minuto.
   </li>
   <li>
-    <code>,</code> — <strong>lista</strong> de valores.
+    <code>,</code>: <strong>lista</strong> de valores.
     <code>{"1,15 * * * *"}</code> se ejecuta en el minuto 1 y en el minuto 15.
   </li>
   <li>
-    <code>-</code> — <strong>rango</strong> de valores.
+    <code>-</code>: <strong>rango</strong> de valores.
     <code>{"0 9-17 * * *"}</code> se ejecuta cada hora de 9 a 17.
   </li>
   <li>
-    <code>/</code> — intervalo de <strong>paso</strong>.
+    <code>/</code>: intervalo de <strong>paso</strong>.
     <code>{"*/10 * * * *"}</code> se ejecuta cada 10 minutos.
     <code>{"0 */6 * * *"}</code> se ejecuta cada 6 horas.
   </li>
@@ -218,7 +218,7 @@ import {
 <h3>Cadenas de atajo</h3>
 <p>
   Algunas implementaciones de cron soportan estas cadenas de atajo (no todos los
-  sistemas — consulta tu documentación):
+  sistemas: consulta tu documentación):
 </p>
 <table>
   <thead>
@@ -278,7 +278,7 @@ import {
       <td>
         <code>@reboot</code>
       </td>
-      <td>—</td>
+      <td>-</td>
       <td>Ejecutar una vez al iniciar el sistema</td>
     </tr>
   </tbody>
@@ -440,27 +440,27 @@ import {
 <h3>Notas importantes</h3>
 <ul>
   <li>
-    <strong>Zona horaria</strong> — cron usa la zona horaria del sistema por
+    <strong>Zona horaria</strong>: cron usa la zona horaria del sistema por
     defecto. Compruébala con <code>timedatectl</code> o establece la variable de
     entorno <code>TZ</code> al principio de tu crontab.
   </li>
   <li>
-    <strong>PATH</strong> — cron se ejecuta con un <code>PATH</code> mínimo. Usa
+    <strong>PATH</strong>: cron se ejecuta con un <code>PATH</code> mínimo. Usa
     siempre rutas absolutas para los comandos (<code>/usr/bin/python3</code>, no{" "}
     <code>python3</code>).
   </li>
   <li>
-    <strong>Salida</strong> — por defecto, cron envía la salida por correo al
+    <strong>Salida</strong>: por defecto, cron envía la salida por correo al
     usuario. Redirige stdout y stderr a un archivo:
     <code>&gt;&gt; /var/log/myjob.log 2&gt;&amp;1</code>.
   </li>
   <li>
-    <strong>Día del mes + Día de la semana</strong> — cuando ambos campos están
+    <strong>Día del mes + Día de la semana</strong>: cuando ambos campos están
     definidos (no <code>{"*"}</code>), cron usa lógica <strong>OR</strong>: la
     tarea se ejecuta si se cumple <em>cualquiera</em> de las condiciones.
   </li>
   <li>
-    <strong>Depuración</strong> — consulta <code>/var/log/syslog</code>
+    <strong>Depuración</strong>: consulta <code>/var/log/syslog</code>
     (Debian/Ubuntu) o <code>/var/log/cron</code> (RHEL/CentOS) para los
     registros de ejecución.
   </li>

@@ -54,31 +54,31 @@ import {
 <h3>Features</h3>
 <ul>
   <li>
-    <strong>Real-time highlighting</strong> — matches highlighted with
+    <strong>Real-time highlighting</strong>: matches highlighted with
     alternating colors as you type
   </li>
   <li>
-    <strong>Capture groups</strong> — both named (<code>{"(?<name>...)"}</code>)
+    <strong>Capture groups</strong>: both named (<code>{"(?<name>...)"}</code>)
     and numbered groups displayed with labels
   </li>
   <li>
-    <strong>Replace mode</strong> — test substitutions with backreferences (
+    <strong>Replace mode</strong>: test substitutions with backreferences (
     <code>$1</code>, <code>$&</code>,<code>{"$<name>"}</code>)
   </li>
   <li>
-    <strong>Regex flags</strong> — toggle global, case-insensitive, multiline,
+    <strong>Regex flags</strong>: toggle global, case-insensitive, multiline,
     dot-all, and unicode
   </li>
   <li>
-    <strong>10 pattern presets</strong> — email, URL, IPv4, UUID, phone, JWT,
+    <strong>10 pattern presets</strong>: email, URL, IPv4, UUID, phone, JWT,
     MAC address, HEX color, ISO date, and Nginx location
   </li>
   <li>
-    <strong>Match statistics</strong> — count, execution time, and line:column
+    <strong>Match statistics</strong>: count, execution time, and line:column
     position for every match
   </li>
   <li>
-    <strong>Quick reference</strong> — collapsible regex cheat sheet with
+    <strong>Quick reference</strong>: collapsible regex cheat sheet with
     characters, anchors, quantifiers, groups, and lookaround
   </li>
 </ul>
@@ -90,7 +90,7 @@ import {
   <li>Type or paste your test string in the textarea</li>
   <li>Matches are highlighted in real time with detailed info below</li>
   <li>
-    Toggle <strong>Replace Mode</strong> to test substitutions — enter a
+    Toggle <strong>Replace Mode</strong> to test substitutions: enter a
     replacement string with <code>$1</code>, <code>$&</code>, or
     <code>{"$<name>"}</code> backreferences
   </li>
@@ -153,7 +153,7 @@ import {
         anchors. Normally they match the start/end of the entire string. With
         <code>m</code>, they match the start/end of each
         <em>line</em> (separated by <code>\n</code>). Does not affect
-        <code>.</code> — use <code>s</code> for that.
+        <code>.</code>: use <code>s</code> for that.
       </p>
       <div class="flag-example">
         <code>/^server/m</code> matches <code>"server"</code> at the start of
@@ -201,35 +201,35 @@ import {
   <div class="flag-combo-item">
     <code>gi</code>
     <div>
-      — Find all matches, case-insensitive. The most common combination for text
+      Find all matches, case-insensitive. The most common combination for text
       search.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gm</code>
     <div>
-      — Find all matches across multiple lines. Useful for log files and config
+      Find all matches across multiple lines. Useful for log files and config
       files.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gis</code>
     <div>
-      — Global, case-insensitive, dot-all. For matching multiline HTML/XML
+      Global, case-insensitive, dot-all. For matching multiline HTML/XML
       blocks.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gu</code>
     <div>
-      — Global with Unicode. Required when working with internationalized text
+      Global with Unicode. Required when working with internationalized text
       or emoji.
     </div>
   </div>
   <div class="flag-combo-item">
     <code>gms</code>
     <div>
-      — Global, multiline, dot-all. Full power for parsing structured multiline
+      Global, multiline, dot-all. Full power for parsing structured multiline
       content.
     </div>
   </div>
@@ -246,29 +246,29 @@ import {
 <h3>How Can I Improve Regex Performance?</h3>
 <ul>
   <li>
-    <strong>Avoid catastrophic backtracking</strong> — patterns like
+    <strong>Avoid catastrophic backtracking</strong>: patterns like
     <code>(a+)+b</code> can cause the engine to hang on long non-matching
     strings. Use atomic-like constructs or rewrite as
     <code>a+b</code>.
   </li>
   <li>
-    <strong>Be specific with quantifiers</strong> — prefer
+    <strong>Be specific with quantifiers</strong>: prefer
     <code>{'[^"]*'}</code> over <code>{".*?"}</code> when matching content
     between delimiters. The negated character class is faster because it does
     not need backtracking.
   </li>
   <li>
-    <strong>Anchor when possible</strong> — if you know the match starts at the
+    <strong>Anchor when possible</strong>: if you know the match starts at the
     beginning of a line, use <code>^</code> to let the engine skip positions
     early.
   </li>
   <li>
-    <strong>Use non-capturing groups</strong> — write <code>(?:...)</code>
+    <strong>Use non-capturing groups</strong>: write <code>(?:...)</code>
     instead of <code>(...)</code> when you do not need the captured value. It
     avoids allocating memory for the group.
   </li>
   <li>
-    <strong>Monitor execution time</strong> — this tool displays the match time
+    <strong>Monitor execution time</strong>: this tool displays the match time
     for each test. If a pattern takes more than a few milliseconds, consider
     simplifying it.
   </li>
@@ -278,7 +278,7 @@ import {
 <p>
   All pattern matching and text processing happens entirely in your browser
   using JavaScript's built-in <code>RegExp</code> engine. No data is transmitted
-  to any server — your patterns and test strings never leave your device.
+  to any server: your patterns and test strings never leave your device.
 </p>
 
 <h3>Linux Command Reference</h3>
@@ -287,7 +287,7 @@ import {
   are common tools with their regex capabilities.
 </p>
 
-<h4>grep — Match Lines with a Pattern</h4>
+<h4>grep: Match Lines with a Pattern</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     grep -Pn '\b[A-Z][a-z]+\b' /var/log/nginx/access.log | head -5
@@ -301,7 +301,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>grep -oP — Extract Matches Only</h4>
+<h4>grep -oP: Extract Matches Only</h4>
 <TerminalSession>
   <TerminalSessionCommand>
   ```
@@ -316,7 +316,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>sed — Find and Replace</h4>
+<h4>sed: Find and Replace</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     ```
@@ -328,7 +328,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>awk — Pattern-Based Processing</h4>
+<h4>awk: Pattern-Based Processing</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     ```
@@ -343,7 +343,7 @@ import {
   </TerminalSessionOutput>
 </TerminalSession>
 
-<h4>find — Search Files by Regex Name</h4>
+<h4>find: Search Files by Regex Name</h4>
 <TerminalSession>
   <TerminalSessionCommand>
     ```
@@ -373,7 +373,7 @@ import {
 </p>
 
 <style>{`
-/* Flags grid — page-specific styles */
+/* Flags grid: page-specific styles */
 .flags-grid {
   display: grid;
   gap: var(--space-md);

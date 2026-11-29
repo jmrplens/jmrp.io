@@ -81,7 +81,7 @@ import Code from "@components/ui/Code.astro";
 import BarChart from "@components/ui/BarChart.astro";
 import TLDRSummary from "@components/ui/TLDRSummary.astro";
 
-Cualquier router conectado a internet sufre un bombardeo constante de escaneos automatizados. Los bots sondean sistemáticamente todo el espacio de direcciones IPv4 —y cada vez más IPv6— en busca de servicios vulnerables: servidores SSH con contraseñas débiles, bases de datos expuestas, endpoints RDP desactualizados o dispositivos IoT mal configurados.
+Cualquier router conectado a internet sufre un bombardeo constante de escaneos automatizados. Los bots sondean sistemáticamente todo el espacio de direcciones IPv4 (y cada vez más IPv6) en busca de servicios vulnerables: servidores SSH con contraseñas débiles, bases de datos expuestas, endpoints RDP desactualizados o dispositivos IoT mal configurados.
 
 La mayoría de administradores responden [descartando silenciosamente estos paquetes](/es/blog/005-implementing-tarpit-nginx/). Pero, ¿y si pudieras convertir estos ataques en inteligencia accionable? Configurando tu router **MikroTik** como un **honeypot** ligero, puedes:
 
@@ -91,7 +91,7 @@ La mayoría de administradores responden [descartando silenciosamente estos paqu
 
 Esta guía te lleva paso a paso por la implementación de un honeypot listo para producción en RouterOS, con soporte completo para IPv4 e IPv6.
 
-<TLDRSummary title="TL;DR — el honeypot de MikroTik en pocas palabras">
+<TLDRSummary title="TL;DR: el honeypot de MikroTik en pocas palabras">
 - **Atrapa y bloquea automáticamente**: las reglas de detección en la tabla Filter coinciden con `connection-state=new` en puertos trampa y ejecutan `add-src-to-address-list` para incluir a los escáneres en la lista negra de forma automática.
 - **Bloqueo de alto rendimiento**: una regla drop en prerouting de la tabla RAW descarta el tráfico de la lista negra antes del connection tracking, ahorrando CPU y memoria en routers que reciben miles de ataques.
 - **No te bloquees a ti mismo**: crea primero una `WhiteList`; las reglas usan `src-address-list=!WhiteList` y los baneos usan `address-list-timeout=4h` para evitar bloqueos permanentes de IPs dinámicas.
@@ -330,11 +330,11 @@ Antes de desplegar cualquier regla de bloqueo, **debes** crear una allowlist. Es
 
 Considera añadir IPs a tu allowlist para:
 
-- **Tus propias IPs públicas** — Casa, oficina o hotspots móviles que usas para gestión
-- **Endpoints VPN** — Si te conectas mediante una VPN con IP estática
-- **Servicios de monitorización** — Monitores de uptime, escáneres de vulnerabilidades que controlas
-- **Socios de confianza** — Auditores de seguridad, proveedores de servicios gestionados
-- **Escáneres conocidos que hayas aprobado** — Investigadores de seguridad que hayas incluido en la allowlist
+- **Tus propias IPs públicas**: Casa, oficina o hotspots móviles que usas para gestión
+- **Endpoints VPN**: Si te conectas mediante una VPN con IP estática
+- **Servicios de monitorización**: Monitores de uptime, escáneres de vulnerabilidades que controlas
+- **Socios de confianza**: Auditores de seguridad, proveedores de servicios gestionados
+- **Escáneres conocidos que hayas aprobado**: Investigadores de seguridad que hayas incluido en la allowlist
 
 <Callout type="warning" title="Prueba antes de bloquear">
 Añade tu IP actual a la allowlist *antes* de activar cualquier regla de honeypot. Si te bloqueas a ti mismo, necesitarás acceso físico al router para recuperarte.
@@ -706,9 +706,9 @@ Examinemos los parámetros clave que hacen efectivo este honeypot:
 
 El parámetro `log=yes` genera entradas que pueden reenviarse a sistemas de seguridad externos. Configurando MikroTik para enviar logs a un servidor syslog remoto, puedes:
 
-1. **Alimentar [CrowdSec](https://www.crowdsec.net/)** — Contribuir con atacantes detectados a la blocklist comunitaria y recibir protección contra ataques vistos globalmente.
-2. **Reportar a [AbuseIPDB](https://www.abuseipdb.com/)** — Compartir threat intelligence y ayudar a otros a bloquear IPs maliciosas conocidas.
-3. **Crear dashboards** — Visualizar patrones de ataque, países de origen y puertos objetivo.
+1. **Alimentar [CrowdSec](https://www.crowdsec.net/)**: Contribuir con atacantes detectados a la blocklist comunitaria y recibir protección contra ataques vistos globalmente.
+2. **Reportar a [AbuseIPDB](https://www.abuseipdb.com/)**: Compartir threat intelligence y ayudar a otros a bloquear IPs maliciosas conocidas.
+3. **Crear dashboards**: Visualizar patrones de ataque, países de origen y puertos objetivo.
 
 <Callout type="warning" title="Personaliza las direcciones IP">
 Reemplaza `192.168.0.100` con la dirección IP de tu servidor syslog (la máquina que ejecuta CrowdSec) y `192.168.0.1` con la IP LAN de tu router.
@@ -860,7 +860,7 @@ Deberías ver `/var/log/mikrotik.log` en las fuentes de adquisición con líneas
 
 #### Resultados reales
 
-Para darte una idea de qué esperar, aquí tienes estadísticas reales de mi red doméstica en un **período de 24 horas** — un MikroTik RB5009 detrás de una conexión FTTH estándar en España:
+Para darte una idea de qué esperar, aquí tienes estadísticas reales de mi red doméstica en un **período de 24 horas**: un MikroTik RB5009 detrás de una conexión FTTH estándar en España:
 
 <BarChart
   title="Distribución de ataques por puerto"
@@ -922,7 +922,7 @@ Para darte una idea de qué esperar, aquí tienes estadísticas reales de mi red
 />
 
 <Callout type="success" title="Cada escáner bloqueado en el primer intento">
-Más de **1.000 IPs únicas** fueron detectadas y bloqueadas en las últimas 24 horas. Cada una fue inmediatamente añadida a la blocklist de MikroTik y registrada en CrowdSec. La regla de la tabla RAW garantiza que estos escáneres no puedan sondear ningún otro servicio — su primer paquete de reconocimiento es el último.
+Más de **1.000 IPs únicas** fueron detectadas y bloqueadas en las últimas 24 horas. Cada una fue inmediatamente añadida a la blocklist de MikroTik y registrada en CrowdSec. La regla de la tabla RAW garantiza que estos escáneres no puedan sondear ningún otro servicio: su primer paquete de reconocimiento es el último.
 </Callout>
 
 ---
@@ -974,14 +974,14 @@ Tu IP de prueba debería aparecer con la cuenta atrás del timeout.
 Esta guía describe el honeypot que corre en mi propio router de borde, y su
 contador es público: la [página del homelab](/es/homelab/) publica los hits
 junto a la lista de baneos de CrowdSec, inyectados por el servidor de borde al
-responder y no por JavaScript — el rastreador y tú veis el mismo número.
+responder y no por JavaScript: el rastreador y tú veis el mismo número.
 Marcaba **3.341 hits** cuando se escribió esta nota (22-08-2026), y marcará otra
 cosa cuando llegues aquí, que es justamente el motivo de dejar el contador vivo
 en lugar de congelar una cifra en este párrafo.
 
 Conviene saberlo antes de leer demasiado en un número suelto: un honeypot en una
 IP residencial cuenta escaneo *indiscriminado*, no ataques dirigidos a ti. El
-valor está en el patrón —qué puertos, desde dónde, cómo evoluciona el volumen—,
+valor está en el patrón (qué puertos, desde dónde, cómo evoluciona el volumen),
 no en el total.
 
 ## Siguientes pasos
@@ -995,6 +995,6 @@ Ahora tienes un router que se defiende a sí mismo y que:
 
 Considera ampliar esta configuración con:
 
-1. **Reportar a [AbuseIPDB](https://www.abuseipdb.com/)** — Comparte threat intelligence con la comunidad de seguridad más amplia
-2. **Crear dashboards en Grafana** — Visualiza patrones de ataque, países de origen y puertos objetivo
-3. **Configurar alertas** — Recibe notificaciones cuando se ataquen puertos específicos o aumente el volumen de ataques
+1. **Reportar a [AbuseIPDB](https://www.abuseipdb.com/)**: Comparte threat intelligence con la comunidad de seguridad más amplia
+2. **Crear dashboards en Grafana**: Visualiza patrones de ataque, países de origen y puertos objetivo
+3. **Configurar alertas**: Recibe notificaciones cuando se ataquen puertos específicos o aumente el volumen de ataques
