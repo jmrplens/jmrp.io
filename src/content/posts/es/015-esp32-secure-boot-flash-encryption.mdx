@@ -1,0 +1,947 @@
+---
+title: "Arranque seguro en el ESP32-S3: ¿qué eFuses se queman y en qué orden?"
+slug: "015-esp32-secure-boot-flash-encryption"
+lang: "es"
+publishedDate: 2026-11-27
+lastVerified:
+  date: 2026-11-14
+  versions:
+    - ESP-IDF 6.0.3
+    - PlatformIO espressif32 7.0.1
+    - Mbed TLS 4.1.1
+    - TF-PSA-Crypto 1.1.1
+description: "Secure Boot v2 y cifrado de flash en ESP32-S3: qué quema cada paso del primer arranque, DEVELOPMENT o RELEASE y por qué un agente no flashea uno seguro."
+coverImage: "../../../assets/images/blog/secure-boot-efuse.webp"
+lead: "Un ESP32-S3 endurecido quema sus eFuses de seguridad en un único primer arranque, el lote de Secure Boot antes que el del cifrado de flash y los bits del modo de descarga antes de cifrar un solo byte, y nada de ello se puede deshacer, así que la subida que lo pone en marcha espera a que una persona teclee el nombre del build."
+author: "José Manuel Requena Plens"
+draft: false
+tags: ["Security", "Firmware", "ESP32", "Cryptography"]
+topics:
+  - name: "eFuse"
+    wikidata: "Q5323010"
+  - name: "ESP32"
+    wikidata: "Q27921668"
+  - name: "Code signing"
+    wikidata: "Q3338870"
+  - name: "Disk encryption"
+    wikidata: "Q117010"
+  - name: "Joint Test Action Group"
+    wikidata: "Q545306"
+  - name: "Downgrade attack"
+    wikidata: "Q20707942"
+articleType: "TechArticle"
+proficiencyLevel: "Expert"
+faq:
+  - question: "¿En qué orden quema un ESP32-S3 sus eFuses de seguridad en el primer arranque endurecido?"
+    answer: "En ESP-IDF 6.0.3 el bootloader activa primero Secure Boot v2 y confirma ese lote de eFuses (el digest de la clave pública, las ranuras de digest sobrantes revocadas, SECURE_BOOT_EN, el arranque directo desactivado y JTAG desactivado). Después genera la clave de cifrado de flash en el propio chip y confirma un segundo lote con la clave y las protecciones propias del cifrado de flash, entre ellas los bits de caché del modo de descarga. Solo entonces cifra la flash in situ, escribe SPI_BOOT_CRYPT_CNT y reinicia."
+  - question: "¿Deja abierto JTAG el cifrado de flash en modo DEVELOPMENT en el ESP32-S3?"
+    answer: "No. Secure Boot v2 y el cifrado de flash queman cada uno los eFuses que desactivan JTAG en el primer arranque salvo que esté activada CONFIG_SECURE_BOOT_ALLOW_JTAG, y esa opción está desactivada por defecto. Una placa en DEVELOPMENT tiene por tanto JTAG cerrado para siempre, igual que una en RELEASE. Lo que DEVELOPMENT deja abierto es el modo de descarga de la ROM: leer eFuses, leer el texto cifrado y escribir imágenes cifradas firmadas con la clave quemada."
+  - question: "¿Qué diferencia hay entre el cifrado de flash DEVELOPMENT y RELEASE en el ESP32-S3?"
+    answer: "DEVELOPMENT deja funcionando el modo de descarga serie, así que una placa puede seguir recibiendo imágenes cifradas firmadas con su clave, y deja un ciclo de reflasheo en claro en el contador de 3 bits. RELEASE quema además DIS_DOWNLOAD_MANUAL_ENCRYPT y la protección contra escritura del grupo de desactivación de caché, lleva el contador directamente a su máximo y, en el build seguro de Kleidos, cierra por completo el modo de descarga, así que las imágenes nuevas solo llegan mediante actualizaciones OTA firmadas."
+  - question: "¿Por qué hay que quemar la clave HMAC en eFuse antes del primer arranque endurecido?"
+    answer: "El primer arranque endurecido quema WR_DIS.RD_DIS, y a partir de ese momento ya no se puede hacer ilegible ningún otro bloque de clave en eFuse. Una clave de vinculación al dispositivo quemada después quedaría en un bloque legible, lo que anula el motivo de ponerla en un eFuse. Por eso el host aprovisiona la clave HMAC_UP en KEY0, protegida contra lectura, antes de que la placa arranque jamás una imagen segura, y el guardián de subida se niega a empezar sin ella."
+  - question: "¿Se puede reflashear un ESP32-S3 después de activar Secure Boot v2 y el cifrado de flash?"
+    answer: "En DEVELOPMENT, sí: las imágenes cifradas firmadas con la clave quemada se pueden escribir por serie sin límite en el código, y la misma placa de pruebas recibió 25 escrituras así el 2026-11-14 con su llavero conservado. En RELEASE el modo de descarga está cerrado, así que la única vía de entrada es una actualización OTA firmada. Ningún modo puede arrancar una imagen firmada con otra clave."
+  - question: "¿Por qué un agente de IA nunca inicia una subida _secure?"
+    answer: "Porque cada puerta que abre esa subida es permanente y el build ya sabe cuáles son. Cada entorno _secure carga un guardián que primero lee los eFuses y después exige que se teclee el nombre del entorno en un terminal interactivo. Un agente no tiene ningún terminal desde el que responder, así que su subida aborta, y la regla de las instrucciones para agentes del firmware dice que un agente nunca la inicia."
+---
+
+import Callout from "@components/ui/Callout.astro";
+import TLDRSummary from "@components/ui/TLDRSummary.astro";
+import Table from "@components/ui/Table.astro";
+import Code from "@components/ui/Code.astro";
+import Pipeline from "@components/ui/Pipeline.astro";
+import MemoryMap from "@components/ui/MemoryMap.astro";
+import CheckList from "@components/ui/CheckList.astro";
+import CapabilityMatrix from "@components/ui/CapabilityMatrix.astro";
+import Gauntlet from "@components/ui/Gauntlet.astro";
+import SecurityRating from "@components/ui/SecurityRating.astro";
+import Collapsible from "@components/ui/Collapsible.astro";
+
+{/* cspell:ignore procted NOERROR ICACHE flashea flasheas flashear flasheó flasheado flasheador reflashea reflashear reflasheos deshacerlo cronometrarlo */}
+
+El [artículo anterior](/es/blog/012-device-bound-key-derivation/) de esta serie terminaba con una nota a pie que te debía: la clave vinculada al dispositivo en el ESP32-S3 dependía de una clave eFuse que todavía no quemaba nada, así que un build endurecido del S3 no podía crear ningún llavero. Esa nota está saldada. Desde el 2026-10-25 existe un script de aprovisionamiento en el host, se usó en silicio real el 2026-11-02 y al día siguiente una placa arrancó endurecida por primera vez. Este artículo trata de lo que hace ese primer arranque en **[un gestor de contraseñas hardware que estoy construyendo](https://kleidos.dev/es/) (aún sin publicar)**, porque en un ESP32 el primer arranque endurecido es la parte que no tiene vuelta atrás.
+
+Endurecer un ESP32 no es un ajuste que se activa sin más. Es una secuencia de puertas sin retorno. Cada eFuse que quema el bootloader cierra algo para siempre, unos pocos se cierran en un orden que decide si el siguiente todavía puede cerrarse, y dos perfiles de build abren dos conjuntos distintos de puertas. El build sabe exactamente cuáles abrirá antes de que nada llegue al chip. Así que la última pieza del diseño no es criptografía: es asegurarse de que lo único que puede poner en marcha esa secuencia sea una persona que lo hace a propósito.
+
+He conservado las etiquetas de evidencia del banco de pruebas. Algunas cosas de aquí se **observaron** en una placa, con fecha. Otras las **leí en el código** de ESP-IDF 6.0.3 o del firmware, pero no las he ejecutado. Una cifra es una **estimación**. Y una lista larga **no la ha observado** nadie todavía: exactamente una placa, un M5StickS3 en modo DEVELOPMENT, ha arrancado endurecida alguna vez, y ninguna imagen RELEASE ha arrancado en ningún sitio.
+
+<TLDRSummary title="TL;DR: las puertas sin retorno de un ESP32-S3 endurecido">
+- Con ESP-IDF 6.0.3, un primer arranque endurecido en el ESP32-S3 sigue un orden fijo: **Secure Boot v2 confirma su lote de eFuses** (digest de la clave pública, ranuras sobrantes revocadas, `SECURE_BOOT_EN`, JTAG desactivado), después **el cifrado de flash genera su clave en el chip y confirma un segundo lote**, después la flash **se cifra in situ**, y por último se escribe `SPI_BOOT_CRYPT_CNT` y el chip se reinicia.
+- Los bits de modo de descarga y de JTAG del cifrado de flash se queman **antes de cifrar un solo byte**. El bit que impide proteger contra lectura más claves, `WR_DIS.RD_DIS`, se **aplaza** hasta que la clave de cifrado de flash está protegida, y ese mismo bit es la razón de que la clave HMAC de vinculación al dispositivo tenga que **quemarla el host antes del primer arranque endurecido**.
+- **JTAG se cierra en cualquier arranque endurecido, DEVELOPMENT incluido.** Lo que DEVELOPMENT deja abierto es el modo de descarga de la ROM: `espefuse`, lecturas del texto cifrado y reflasheos cifrados ilimitados de imágenes firmadas con la clave quemada. **RELEASE** añade `DIS_DOWNLOAD_MANUAL_ENCRYPT`, la protección contra escritura del grupo de desactivación de caché y un contador saturado; el build RELEASE de Kleidos cierra además el modo de descarga, activa el anti-rollback y silencia la consola.
+- Los builds `_secure` de Kleidos son RELEASE; `_secure_dev` y la imagen de pruebas son DEVELOPMENT. **Solo una placa, en DEVELOPMENT, ha arrancado endurecida alguna vez**; todo lo específico de RELEASE que viene a continuación está leído en el código.
+- Como cada paso es irreversible y empieza con una subida, **un agente nunca inicia una subida `_secure`**: un guardián en cada entorno `_secure` lee los eFuses y después espera a que una persona teclee el nombre del entorno en `/dev/tty`.
+</TLDRSummary>
+
+<Collapsible title="Glosario rápido (si la seguridad del ESP32 no es lo tuyo)">
+- **eFuse**: un bit que se quema en el chip una sola vez. Un 0 puede pasar a 1; un 1 nunca vuelve atrás. Los bloques de clave, los contadores y los interruptores de encendido y apagado son todos eFuses, y también lo son los bits que protegen otros eFuses.
+- **Desactivación de escritura (`WR_DIS`) · desactivación de lectura (`RD_DIS`)**: eFuses que congelan un grupo de otros eFuses u ocultan un bloque de clave al software.
+- **Secure Boot v2 (SBv2)**: la ROM y el bootloader comprueban una firma RSA-3072 en cada imagen antes de ejecutarla. El chip solo guarda un **digest** SHA-256 de la clave pública.
+- **Cifrado de flash (FE)**: el chip cifra y descifra de forma transparente la flash externa con una clave que el software no puede leer. En el S3 el cifrador es **XTS-AES-128**.
+- **Modo de descarga de la ROM**: el bootloader serie de la ROM de máscara del chip, con el que habla `esptool` cuando flasheas una placa.
+- **JTAG**: el puerto de depuración hardware. Con él puedes detener la CPU y leer la memoria.
+- **DEVELOPMENT · RELEASE**: los dos modos de cifrado de flash de ESP-IDF. DEVELOPMENT mantiene la placa reflasheable por serie; RELEASE no.
+- **Fragmento de sdkconfig**: un fichero de líneas `CONFIG_*=y` que un entorno de build encadena sobre su configuración base.
+- **OTA · anti-rollback**: actualización por el aire, y un suelo en eFuse que rechaza las imágenes con una versión de seguridad menor.
+- **Agente**: aquí, un agente de programación con IA que trabaja en el repositorio del firmware, con una shell y las herramientas de build.
+</Collapsible>
+
+---
+
+## ¿Por qué endurecer un ESP32 es una secuencia de puertas sin retorno?
+
+La mayoría de los ajustes de seguridad son una línea en un fichero de configuración: la pones, la pruebas y, si estaba mal, la quitas. Los ajustes de seguridad de un ESP32 son eFuses, y un eFuse es un fusible físico en el silicio. Quemar uno convierte un 0 en un 1, y no existe ninguna operación que lo devuelva a 0. Unos eFuses guardan valores (un bloque de clave, un contador), otros son interruptores (`SECURE_BOOT_EN`), y un tercer tipo protege a los demás: un bit de desactivación de escritura congela un grupo de eFuses para que ya no puedan cambiar, y un bit de desactivación de lectura oculta un bloque de clave al software y a los depuradores. La protección es a su vez un fusible, así que también es permanente.
+
+Eso tiene una consecuencia que cambia tu forma de trabajar. No puedes ensayar un quemado y luego deshacerlo. El único ensayo posible es leer el código que hará el quemado, y por eso la mitad de este artículo cita por su nombre ficheros fuente de ESP-IDF, y por eso las tablas dicen "leído en el código" tan a menudo.
+
+En un Kleidos con ESP32-S3 las puertas se cierran en cuatro momentos:
+
+1. **Antes del primer arranque**, el host quema la clave HMAC de vinculación al dispositivo en el bloque eFuse `KEY0`, protegida contra lectura.
+2. **Primer arranque, Secure Boot v2**: el bootloader quema el digest de la clave pública y las protecciones propias de Secure Boot en un solo lote.
+3. **Primer arranque, cifrado de flash**: el bootloader genera la clave de cifrado de flash en el chip y la quema junto con las protecciones del cifrado de flash en un segundo lote.
+4. **Primer arranque, activación del cifrado**: tras cifrar la flash in situ, el bootloader escribe el contador que activa el cifrado.
+
+Qué puertas adicionales se cierran en los pasos 2 y 3 depende del perfil de build, DEVELOPMENT o RELEASE. El resto del artículo recorre cada momento, qué quema y por qué el orden no es negociable.
+
+<Callout type="keypoint" title="Compilar siempre es seguro">
+Nada se quema en tiempo de compilación. Un eFuse solo cambia cuando se sube una imagen a una placa **y esta arranca**, o cuando una herramienta del host, como el script de aprovisionamiento, escribe uno a propósito. Los builds abiertos `_release` no queman nada y siguen siendo reflasheables. Cada puerta de este artículo la abre una subida seguida de un arranque.
+</Callout>
+
+---
+
+## ¿Qué hay que quemar antes del primer arranque endurecido?
+
+La clave de vinculación al dispositivo del artículo anterior. En el ESP32-S3 el secreto por chip es un HMAC que calcula el periférico HMAC del chip sobre una clave eFuse que el software nunca puede leer. Esa clave tiene que existir antes que el llavero, y tiene que estar protegida contra lectura, así que la quema **el host, no el firmware**, una sola vez, antes del primer arranque endurecido: `scripts/provision_hmac_key.py` la escribe en `KEY0` con el propósito `HMAC_UP` y protege el bloque contra lectura. El propio firmware no escribe ningún eFuse para la vinculación; solo le pide HMAC al periférico.
+
+¿Por qué antes? Porque el primer arranque endurecido quema `WR_DIS.RD_DIS`, y una vez puesto ese bit ya no se puede hacer ilegible ningún otro bloque de clave. La [página de Secure Boot v2 para el ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/security/secure-boot-v2.html) de Espressif lo dice sin rodeos: "Una vez activado Secure Boot, ya no es posible proteger más claves eFuse contra lectura". Una clave de vinculación quemada después de ese arranque quedaría en un bloque que el software puede leer, y un secreto de dispositivo legible no es más que un pepper con pasos de más. El orden lo es todo: primero `KEY0`, después el primer arranque endurecido.
+
+El propósito importa tanto como el bloque. La [página del HMAC](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/peripherals/hmac.html) de Espressif describe `HMAC_UP` como "HMAC generado para uso del software" y `HMAC_DOWN_JTAG` como "HMAC usado para habilitar la interfaz JTAG desactivada por software". Kleidos solo quema el primero. La clave del chip está pensada para producir HMAC para el firmware, y nada en ella está pensado para reabrir el puerto de depuración.
+
+Lo que hace el firmware con ese HMAC es la construcción del artículo anterior, sin cambios: la clave de cifrado de claves se vincula al chip con `HKDF-SHA256(ikm = kek, salt = deviceSecret, info = "kleidos-device-bind-v1")`, donde `deviceSecret` es el HMAC del eFuse en el S3 y un pepper en NVS cifrado en el ESP32 clásico. El chip clásico no tiene periférico HMAC, así que no tiene ningún paso de aprovisionamiento.
+
+El guardián de subida, que tiene su propia sección más abajo, comprueba este orden antes de dejar que una imagen `_secure` se acerque siquiera a un S3. Lee los eFuses y se niega a continuar en tres casos:
+
+- `KEY0` todavía no contiene la clave de vinculación.
+- Ya ha habido un arranque endurecido: alguno de `WR_DIS.RD_DIS`, `SECURE_BOOT_EN` o `SPI_BOOT_CRYPT_CNT` ya está puesto.
+- Quedan menos de dos bloques de clave libres entre `KEY1` y `KEY4`. El primer arranque necesita uno para el digest de Secure Boot y otro para la clave de cifrado de flash.
+
+<Callout type="info" title="Cuándo ocurrió esto en silicio real">
+El script de aprovisionamiento existe desde el 2026-10-25. La clave `HMAC_UP` se quemó en `KEY0` de la placa de pruebas el 2026-11-02, y esa placa arrancó endurecida por primera vez el 2026-11-03. Las dos cosas están observadas, en una placa.
+</Callout>
+
+---
+
+## ¿Qué quema el primer arranque y en qué orden?
+
+Todo lo demás ocurre en un solo arranque, dentro del bootloader de segunda etapa de ESP-IDF. El orden está en [`bootloader_utility.c`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/bootloader_utility.c#L693), y es el mismo en los dos modos; lo que cambia es qué bits incluye cada paso.
+
+<Pipeline
+  title="Primer arranque endurecido en un ESP32-S3 (ESP-IDF 6.0.3)"
+  ariaLabel="Seis etapas en orden. Antes del primer arranque el host quema la clave HMAC_UP en KEY0, protegida contra lectura. Paso 1, Secure Boot v2: el digest de la clave pública va a KEY1, se revocan las dos ranuras de digest sin usar, se queman SECURE_BOOT_EN, la desactivación del arranque directo y la de JTAG, y se confirma el lote. Paso 2, inicialización del cifrado de flash: la clave XTS-AES-128 se genera en el chip en KEY2, se queman los bits de caché del modo de descarga, JTAG, el arranque directo y WR_DIS.RD_DIS, y se confirma ese lote. Paso 3: el bootloader, la tabla de particiones, las aplicaciones, otadata, nvs_keys y el llavero cifrado se cifran in situ. Paso 4: se escribe SPI_BOOT_CRYPT_CNT, un bit en DEVELOPMENT y los tres en RELEASE. Paso 5: el chip se reinicia con el cifrado activo."
+  caption="Los pasos 1 y 2 confirman cada uno su lote de eFuses antes de que empiece el paso siguiente. Cuando se cifra el primer byte de la flash, todos los bits de protección de las dos funciones ya están quemados."
+  stages={[
+    { name: "Antes del arranque: host", note: "clave HMAC_UP en KEY0, protegida contra lectura" },
+    { name: "Paso 1: Secure Boot v2", note: "digest en KEY1, revocar las ranuras 1 y 2, SECURE_BOOT_EN, JTAG desactivado: confirmar", via: "primer arranque" },
+    { name: "Paso 2: inicio del cifrado de flash", note: "clave XTS en KEY2 en el chip, caché de descarga desactivada, WR_DIS.RD_DIS: confirmar", via: "lote 2" },
+    { name: "Paso 3: cifrar el contenido", note: "bootloader, tabla, aplicaciones, otadata, nvs_keys, llavero", via: "in situ" },
+    { name: "Paso 4: activar", note: "SPI_BOOT_CRYPT_CNT: 0b001 DEV, 0b111 RELEASE", via: "contador" },
+    { name: "Paso 5: reinicio", note: "arrancar de nuevo con el cifrado activo", via: "reinicio" },
+  ]}
+/>
+
+Quitando el logging y la gestión de errores, la secuencia del bootloader es corta. Los comentarios numerados son míos:
+
+<Code lang="c" title="bootloader_utility.c, ESP-IDF v6.0.3 (recortado)">
+```c
+#ifdef CONFIG_SECURE_BOOT_V2_ENABLED
+    // 1. SB batch, committed inside
+    err = esp_secure_boot_v2_permanently_enable(image_data);
+#endif
+
+#ifdef CONFIG_SECURE_FLASH_ENC_ENABLED
+    bool flash_encryption_enabled = esp_flash_encrypt_state();
+    if (!flash_encryption_enabled) {
+        // 2. FE key + FE batch, committed inside
+        err = esp_flash_encrypt_init();
+    }
+    if (!flash_encryption_enabled) {
+        // 3. encrypt in place
+        err = esp_flash_encrypt_contents();
+        // 4. write SPI_BOOT_CRYPT_CNT
+        err = esp_flash_encrypt_enable();
+    }
+#endif
+
+    if (!flash_encryption_enabled && esp_efuse_is_flash_encryption_enabled()) {
+        // 5. reboot with encryption active
+        bootloader_reset();
+    }
+```
+</Code>
+
+### Paso 1: Secure Boot v2 confirma su propio lote
+
+[`esp_secure_boot_v2_permanently_enable()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/secure_boot_v2/secure_boot.c) abre un lote de eFuses, escribe el digest SHA-256 de la clave pública RSA-3072 en el primer bloque de clave libre y revoca todas las ranuras de digest que no ha usado (salvo que esté activada `CONFIG_SECURE_BOOT_ALLOW_UNUSED_DIGEST_SLOTS`, que Kleidos no activa). El S3 admite hasta tres claves; Kleidos firma con una, así que el digest acaba en `KEY1` (porque `KEY0` ya contiene la clave HMAC) y se revocan las ranuras 1 y 2. Después llama a la función [`esp_secure_boot_enable_secure_features()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/esp32s3/secure_boot_secure_features.c) del chip y confirma el lote.
+
+Esa rutina es donde están la mayoría de las puertas:
+
+- `DIS_DIRECT_BOOT`, para que el chip no pueda saltarse el bootloader.
+- Modo de descarga: desactivado del todo si está activada `CONFIG_SECURE_DISABLE_ROM_DL_MODE` (el build RELEASE de Kleidos), cambiado a modo de descarga seguro si está activada `CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE`, y en otro caso abierto, con un aviso en el log.
+- JTAG: `DIS_USB_JTAG`, `HARD_DIS_JTAG` y todos los bits de `SOFT_DIS_JTAG`, salvo que esté activada `CONFIG_SECURE_BOOT_ALLOW_JTAG`.
+- `SECURE_BOOT_AGGRESSIVE_REVOKE`, solo si está configurado (el build RELEASE de Kleidos).
+- `SECURE_BOOT_EN`.
+- `WR_DIS.RD_DIS`, pero solo si el cifrado de flash **ya** está activado. En un primer arranque no lo está, así que este bit espera.
+
+Así que los eFuses de Secure Boot se confirman antes de que empiece el cifrado de flash. En el S3 no se queman junto con la clave de cifrado de flash: `CONFIG_SECURE_BOOT_FLASH_ENC_KEYS_BURN_TOGETHER` existe para el ESP32-C2, que tiene un solo bloque de clave que compartir, y el S3 no lo activa.
+
+### Paso 2: las protecciones del cifrado de flash se queman antes de cifrar nada
+
+[`esp_flash_encrypt_init()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/flash_encryption/flash_encrypt.c#L407) abre un segundo lote, hace que el chip genere la clave de cifrado de flash **en el propio chip** y la escribe protegida contra lectura y escritura en el siguiente bloque libre (`KEY2`, propósito `XTS_AES_128_KEY`), llama a la rutina de funciones seguras propia del cifrado de flash y confirma. Es el paso que la gente suele imaginarse al final. No lo es: los bits de modo de descarga y de JTAG del cifrado de flash forman parte de este lote, y se queman antes de que el paso 3 toque un solo sector.
+
+La rutina del S3 merece leerse entera, porque cada `#ifndef` es una puerta que DEVELOPMENT y RELEASE tratan de forma distinta:
+
+<Code lang="c" title="esp32s3/flash_encryption_secure_features.c, ESP-IDF v6.0.3 (sin el logging)">
+```c
+esp_err_t esp_flash_encryption_enable_secure_features(void)
+{
+#ifndef CONFIG_SECURE_FLASH_UART_BOOTLOADER_ALLOW_ENC
+    esp_efuse_write_field_bit(ESP_EFUSE_DIS_DOWNLOAD_MANUAL_ENCRYPT);
+#endif
+
+#ifndef CONFIG_SECURE_FLASH_UART_BOOTLOADER_ALLOW_CACHE
+    esp_efuse_write_field_bit(ESP_EFUSE_DIS_DOWNLOAD_DCACHE);
+    esp_efuse_write_field_bit(ESP_EFUSE_DIS_DOWNLOAD_ICACHE);
+#endif
+
+#ifndef CONFIG_SECURE_BOOT_ALLOW_JTAG
+    esp_efuse_write_field_bit(ESP_EFUSE_HARD_DIS_JTAG);
+    esp_efuse_write_field_bit(ESP_EFUSE_DIS_USB_JTAG);
+#endif
+
+    esp_efuse_write_field_bit(ESP_EFUSE_DIS_DIRECT_BOOT);
+
+#if defined(CONFIG_SECURE_BOOT_V2_ENABLED) && !defined(CONFIG_SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS)
+    // This bit is set when enabling Secure Boot V2, but we can't enable it until this later point in the first boot
+    // otherwise the Flash Encryption key cannot be read protected
+    esp_efuse_write_field_bit(ESP_EFUSE_WR_DIS_RD_DIS);
+#endif
+
+#ifndef CONFIG_SECURE_FLASH_SKIP_WRITE_PROTECTION_CACHE
+    // Set write-protection for DIS_ICACHE and DIS_DCACHE to prevent bricking chip in case it will be set accidentally.
+    esp_efuse_write_field_bit(ESP_EFUSE_WR_DIS_DIS_ICACHE);
+#endif
+
+    return ESP_OK;
+}
+```
+</Code>
+
+Dos líneas de ahí explican todo el problema del orden. El comentario sobre `WR_DIS_RD_DIS` es ESP-IDF diciendo en voz alta que Secure Boot quiere este bit, y que quemarlo en el paso 1 dejaría legible la clave de cifrado de flash del paso 2. Así que el bit se aplaza al final del paso 2, después de proteger la clave. La clave de vinculación al dispositivo se enfrenta al mismo bit desde el otro lado: tiene que estar protegida antes de que empiece siquiera el paso 1, y por eso el host la quema primero.
+
+JTAG aparece aquí por segunda vez, además. Las dos funciones lo cierran de forma independiente, y ninguna depende del modo de cifrado de flash. Es el dato que más merece recordarse de este artículo, y vuelvo a él en la sección de DEVELOPMENT frente a RELEASE.
+
+El tamaño de la clave es el predeterminado de ESP-IDF, no una elección de Kleidos: Kleidos nunca lo fija, y el valor predeterminado de Kconfig es `SECURE_FLASH_ENCRYPTION_AES128`. La [página del cifrado de flash para el S3](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/security/flash-encryption.html) de Espressif dice lo que eso cuesta en eFuse: "Un bloque de clave de 256 bits para XTS_AES_128". XTS usa dos claves AES-128, y las dos caben en un bloque de 256 bits. La página no dice qué tamaño es el predeterminado; el Kconfig sí.
+
+### Paso 3: la flash se cifra in situ
+
+[`esp_flash_encrypt_contents()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/flash_encryption/flash_encrypt.c#L459) cifra el bootloader y la tabla de particiones, y después recorre la tabla: toda aplicación válida, `otadata` y `nvs_keys` se cifran sin condiciones, y también cualquier partición que lleve el flag `encrypted`. En Kleidos ese flag está en la partición del llavero, y por eso el llavero tiene que empezar borrado: el primer arranque cifra in situ lo que haya en esos sectores.
+
+### Paso 4: un contador lo activa
+
+[`esp_flash_encrypt_enable()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/flash_encryption/flash_encrypt.c#L503) escribe exactamente un campo de eFuse, `SPI_BOOT_CRYPT_CNT`. Es un contador de 3 bits, y el cifrado está activo cuando hay un número impar de bits puestos ([la tabla de eFuses del S3](https://github.com/espressif/esp-idf/blob/v6.0.3/components/efuse/esp32s3/esp_efuse_table.csv) lo describe como "Activa el cifrado de flash cuando hay 1 o 3 bits puestos y lo desactiva en otro caso"). Los dos modos divergen en una sola línea:
+
+<Code lang="c" title="flash_encrypt.c, esp_flash_encrypt_enable(), ESP-IDF v6.0.3 (recortado)">
+```c
+#ifdef CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE
+        // Go straight to max, permanently enabled
+        size_t new_flash_crypt_cnt = FLASH_ENC_CNT_MAX - flash_crypt_cnt;
+#else
+        /* Set least significant 0-bit in flash_crypt_cnt */
+        size_t new_flash_crypt_cnt = 1;
+#endif
+        err = esp_efuse_write_field_cnt(CRYPT_CNT, new_flash_crypt_cnt);
+```
+</Code>
+
+DEVELOPMENT pone un bit (`0b001`). RELEASE pone los tres (`0b111`), así que no queda ningún bit con el que volver a desactivar el cifrado. Después el paso 5 reinicia el chip, y el siguiente arranque funciona con descifrado transparente.
+
+Hay un eco más del paso 1 en la aplicación. Al arrancar, la aplicación vuelve a pedir la desactivación del modo de descarga si está activada `CONFIG_SECURE_DISABLE_ROM_DL_MODE` (en `efuse/src/esp_efuse_startup.c`). En Kleidos el bootloader ya la ha quemado para entonces, así que esa llamada no cambia nada.
+
+<Callout type="warning" title="El orden tiene una trampa en cada sentido">
+Secure Boot quiere `WR_DIS.RD_DIS` pronto y el cifrado de flash lo necesita tarde, así que ESP-IDF lo aplaza al final del paso 2. Cualquier clave que tenga que estar protegida contra lectura y no sea la de cifrado de flash, como la clave de vinculación de `KEY0`, tiene que quemarse **antes** del primer arranque endurecido o nunca. Y las protecciones del cifrado de flash no esperan a que termine el cifrado: se confirman en el paso 2, así que una placa que nunca llegó al paso 4 puede tenerlas ya quemadas. No he probado un primer arranque interrumpido; solo he leído el orden.
+</Callout>
+
+---
+
+## ¿Con qué eFuses acaba un ESP32-S3 endurecido?
+
+Esta es la lista completa para un build de Kleidos en el S3, sacada del código de ESP-IDF 6.0.3 y de los fragmentos del firmware, en dos tablas: lo que quema cualquier arranque endurecido, sea cual sea el modo, y dónde se separan DEVELOPMENT y RELEASE. Los valores de DEVELOPMENT se comprobaron en una placa real (más abajo); los de RELEASE están leídos en el código, porque nunca ha arrancado una imagen RELEASE.
+
+<Table title="Lo que se quema en todo ESP32-S3 endurecido de Kleidos, en los dos modos">
+  <thead>
+    <tr>
+      <th scope="col">eFuse</th>
+      <th scope="col">Qué hace y cuándo se quema</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`BLOCK_KEY0`, propósito `HMAC_UP`</td>
+      <td>Clave de vinculación al dispositivo, protegida contra lectura; la quema el host antes del primer arranque</td>
+    </tr>
+    <tr>
+      <td>`BLOCK_KEY1`, propósito `SECURE_BOOT_DIGEST0`</td>
+      <td>SHA-256 de la clave pública RSA-3072; legible, protegido contra escritura; paso 1</td>
+    </tr>
+    <tr>
+      <td>`SECURE_BOOT_KEY_REVOKE1`, `_REVOKE2`</td>
+      <td>Revocan las dos ranuras de digest sin usar; paso 1</td>
+    </tr>
+    <tr>
+      <td>`SECURE_BOOT_EN`</td>
+      <td>Secure Boot activado; paso 1</td>
+    </tr>
+    <tr>
+      <td>`DIS_DIRECT_BOOT` (antes `DIS_LEGACY_SPI_BOOT`)</td>
+      <td>No se puede arrancar esquivando el bootloader; pasos 1 y 2</td>
+    </tr>
+    <tr>
+      <td>`DIS_PAD_JTAG` (`HARD_DIS_JTAG`), `DIS_USB_JTAG`, `SOFT_DIS_JTAG` = `0b111`</td>
+      <td>JTAG cerrado para siempre; pasos 1 y 2</td>
+    </tr>
+    <tr>
+      <td>`BLOCK_KEY2`, propósito `XTS_AES_128_KEY`</td>
+      <td>Clave de cifrado de flash, generada en el chip, protegida contra lectura y escritura; paso 2</td>
+    </tr>
+    <tr>
+      <td>`DIS_DOWNLOAD_ICACHE`, `DIS_DOWNLOAD_DCACHE`</td>
+      <td>El modo de descarga no puede leer la flash descifrada a través de la caché; paso 2</td>
+    </tr>
+    <tr>
+      <td>`WR_DIS.RD_DIS`</td>
+      <td>Ya no se puede proteger contra lectura ningún otro bloque de clave; paso 2 (aplazado desde el paso 1)</td>
+    </tr>
+  </tbody>
+</Table>
+
+<CapabilityMatrix
+  title="Dónde difieren DEVELOPMENT y RELEASE"
+  subjectHeader="eFuse"
+  yesLabel="Quemado"
+  noLabel="No"
+  caption="DEV es DEVELOPMENT (comprobado en la placa de pruebas); RELEASE está leído en el código. Las tres filas marcadas como Kleidos _secure vienen de la propia configuración RELEASE de Kleidos y no del modo en sí."
+  ariaLabel="eFuses de seguridad en los que difieren los dos modos de cifrado de flash en un ESP32-S3 de Kleidos. DIS_DOWNLOAD_MANUAL_ENCRYPT, que impide al modo de descarga cifrar mientras escribe, se quema en el paso 2 solo en RELEASE. El bit 2 de WR_DIS, que protege contra escritura el grupo DIS_ICACHE (DIS_ICACHE, DIS_DCACHE, los bits DIS_DOWNLOAD, DIS_PAD_JTAG, DIS_USB_JTAG, DIS_USB_SERIAL_JTAG y otros), se quema en el paso 2 solo en RELEASE. SPI_BOOT_CRYPT_CNT, de 3 bits, con el cifrado activo cuando hay 1 o 3 bits puestos, se escribe en el paso 4 en los dos modos: 0b001 en DEVELOPMENT, 0b111 en RELEASE. DIS_DOWNLOAD_MODE, que cierra el modo de descarga de la ROM por UART y por USB, se quema en el paso 1 solo en el build _secure RELEASE de Kleidos. SECURE_BOOT_AGGRESSIVE_REVOKE, que revoca una clave en cuanto falla una verificación con ella, se quema en el paso 1 solo en el build _secure de Kleidos. SECURE_VERSION, el suelo anti-rollback de 16 bits que solo sube, que escribe el bootloader cuando carga una aplicación y la aplicación cuando se marca como válida, no se usa en DEVELOPMENT y queda en suelo 1 en el build _secure de Kleidos. ENABLE_SECURITY_DOWNLOAD, el modo de descarga seguro, nunca se quema en Kleidos. UART_PRINT_CONTROL, que silencia el banner de arranque de la ROM, nunca se quema en ningún build de Kleidos."
+  columns={["DEV", "RELEASE"]}
+  rows={[
+    {
+      label: "DIS_DOWNLOAD_MANUAL_ENCRYPT",
+      note: "El modo de descarga ya no puede cifrar mientras escribe; paso 2",
+      cells: ["no", "yes"],
+    },
+    {
+      label: "Bit 2 de WR_DIS",
+      note: "Protege contra escritura el grupo DIS_ICACHE: DIS_ICACHE, DIS_DCACHE, los bits DIS_DOWNLOAD_*, DIS_PAD_JTAG, DIS_USB_JTAG, DIS_USB_SERIAL_JTAG y otros; paso 2",
+      cells: ["no", "yes"],
+    },
+    {
+      label: "SPI_BOOT_CRYPT_CNT",
+      note: "3 bits, cifrado activo con 1 o 3 puestos; el paso 4 escribe 0b001 en DEVELOPMENT y 0b111 en RELEASE",
+      cells: ["yes", "yes"],
+    },
+    {
+      label: "DIS_DOWNLOAD_MODE",
+      note: "Modo de descarga de la ROM cerrado, por UART y por USB; paso 1, Kleidos _secure",
+      cells: ["no", "yes"],
+    },
+    {
+      label: "SECURE_BOOT_AGGRESSIVE_REVOKE",
+      note: "Revocar una clave en cuanto falla una verificación con ella; paso 1, Kleidos _secure",
+      cells: ["no", "yes"],
+    },
+    {
+      label: "SECURE_VERSION",
+      note: "Suelo anti-rollback de 16 bits; solo sube. Lo escribe el bootloader cuando carga una aplicación, y la aplicación cuando se marca como válida. No se usa en DEVELOPMENT; suelo 1 en Kleidos _secure",
+      cells: ["no", "yes"],
+    },
+    {
+      label: "ENABLE_SECURITY_DOWNLOAD",
+      note: "Modo de descarga seguro: un conjunto de órdenes restringido; nunca, en Kleidos",
+      cells: ["no", "no"],
+    },
+    {
+      label: "UART_PRINT_CONTROL",
+      note: "Log de la ROM: silencia el banner de arranque de la ROM; nunca, en ningún build de Kleidos",
+      cells: ["no", "no"],
+    },
+  ]}
+/>
+
+Tres filas merecen un comentario. La del log de la ROM es un hueco deliberado: apagar el banner `ESP-ROM:` es en sí un eFuse en el S3, así que allí es irreversible, y el ESP32 clásico no tiene ningún eFuse así. Ningún build de Kleidos lo activa, y todavía no está decidido si alguno debería. `SECURE_VERSION` lo escriben dos piezas de código distintas, el bootloader cuando carga una aplicación y la aplicación cuando se marca como válida; la [sección de anti-rollback de OTA](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/system/ota.html#anti-rollback) de Espressif describe los dos casos y dice "El número de bits del campo `secure_version` está limitado a 16 bits". Y la clave de cifrado de NVS falta en las dos tablas a propósito: Kleidos usa el [esquema de NVS basado en el cifrado de flash](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/storage/nvs_encryption.html), cuyas claves viven en la partición `nvs_keys` que el cifrado de flash cifra siempre, así que el cifrado de NVS no cuesta ningún bloque de eFuse. El fragmento selecciona ese esquema de forma explícita con `CONFIG_NVS_SEC_KEY_PROTECT_USING_FLASH_ENC=y` en lugar de fiarse de un valor predeterminado.
+
+### Lo que mostró la placa de pruebas
+
+El 2026-11-03 se leyeron los eFuses de la placa de pruebas antes y después de su primer arranque endurecido (observado, DEVELOPMENT, una placa):
+
+- `RD_DIS` pasó de 1 a 5: `KEY0` (la clave de vinculación, ya protegida) más `KEY2` (la nueva clave de cifrado de flash).
+- `WR_DIS` pasó de `0x00800100` a `0x03800701`.
+- `SPI_BOOT_CRYPT_CNT` pasó de `0b000` a `0b001`, y `SECURE_BOOT_EN` de False a True.
+- Las ranuras de digest 1 y 2 quedaron revocadas; `DIS_DIRECT_BOOT` y `DIS_PAD_JTAG` estaban a True; `SOFT_DIS_JTAG` valía `0b111`; `DIS_DOWNLOAD_ICACHE` y `DIS_DOWNLOAD_DCACHE` estaban a True.
+- Sin tocar, como predice la columna de DEVELOPMENT: `DIS_DOWNLOAD_MANUAL_ENCRYPT`, `DIS_DOWNLOAD_MODE`, `ENABLE_SECURITY_DOWNLOAD`, `DIS_USB_SERIAL_JTAG`, `SECURE_BOOT_AGGRESSIVE_REVOKE`, `SECURE_VERSION`, `SECURE_BOOT_KEY_REVOKE0`, de `KEY3` a `KEY5`, el bit 2 de `WR_DIS` y `WR_DIS.SPI_BOOT_CRYPT_CNT`.
+
+He dejado `DIS_USB_JTAG` fuera de esa lista. Mis registros de esa unidad no coinciden sobre si ya estaba puesto antes del primer arranque endurecido, así que esta placa no puede decirte qué paso lo quemó; el código dice que lo harían los dos.
+
+El resumen siguió igual después de reflashear la placa, borrarla y borrar su `otadata`. Es la puerta sin retorno vista desde fuera: todo lo que pasó después fueron escrituras normales en la flash, y nada de ello tocó los eFuses.
+
+---
+
+## DEVELOPMENT o RELEASE: ¿qué deja abierto cada modo?
+
+Esta es la lectura equivocada más común del endurecimiento del ESP32: que DEVELOPMENT es el modo "abierto" y RELEASE el que cierra el puerto de depuración. No es así. JTAG lo cierra **cualquier** arranque endurecido, porque tanto Secure Boot como el cifrado de flash queman los bits de JTAG salvo que esté activada `CONFIG_SECURE_BOOT_ALLOW_JTAG`, y esa opción está desactivada por defecto y solo se ofrece siquiera en DEVELOPMENT o en configuraciones de Secure Boot inseguras. El texto de ayuda de su Kconfig lo dice claramente: si no está activada, "el bootloader desactivará JTAG de forma permanente (en todo el chip) en el primer arranque cuando esté activado Secure Boot o el cifrado de flash". Kleidos nunca la activa. La placa de pruebas, en DEVELOPMENT, tiene JTAG cerrado.
+
+Lo que DEVELOPMENT mantiene abierto es el **modo de descarga de la ROM**, y con él la posibilidad de seguir desarrollando sobre una placa endurecida.
+
+<Table title="DEVELOPMENT frente a RELEASE en un ESP32-S3 de Kleidos">
+  <thead>
+    <tr>
+      <th scope="col">Puerta</th>
+      <th scope="col">DEVELOPMENT (`_secure_dev`, imagen de pruebas)</th>
+      <th scope="col">RELEASE (`_secure`)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>JTAG</td>
+      <td>**Cerrado** (lo cierran las dos funciones)</td>
+      <td>Cerrado</td>
+    </tr>
+    <tr>
+      <td>Modo de descarga de la ROM</td>
+      <td>**Completo**: resumen de `espefuse`, `read-flash` (texto cifrado), escrituras cifradas</td>
+      <td>**Cerrado** (`DIS_DOWNLOAD_MODE`); no es el modo de descarga seguro</td>
+    </tr>
+    <tr>
+      <td>Reflashear con imágenes cifradas (`esptool write-flash --encrypt`)</td>
+      <td>Sin límite en el código, siempre que la imagen esté firmada con la clave quemada</td>
+      <td>Imposible por serie; solo OTA firmada</td>
+    </tr>
+    <tr>
+      <td>Reflasheo en claro</td>
+      <td>Un ciclo en el S3 (contador de 3 bits). Cada ciclo vuelve a cifrar el llavero sobre su texto cifrado y **lo pierde** (leído en el código, no ejecutado)</td>
+      <td>Imposible</td>
+    </tr>
+    <tr>
+      <td>Leer la flash descifrada desde el modo de descarga</td>
+      <td>No (`DIS_DOWNLOAD_ICACHE`, `DIS_DOWNLOAD_DCACHE`)</td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td>Protección contra escritura del grupo `DIS_ICACHE`</td>
+      <td>Sin quemar</td>
+      <td>Quemada</td>
+    </tr>
+    <tr>
+      <td>Banner de arranque de la ROM</td>
+      <td>Visible</td>
+      <td>**También visible** (el eFuse del log de la ROM no está quemado)</td>
+    </tr>
+    <tr>
+      <td>Log del bootloader, consola, salida de pánico</td>
+      <td>Abiertos</td>
+      <td>En silencio: sin consola, reinicio silencioso ante un pánico, sin log del bootloader, más un fragmento de silencio compartido (el fragmento de producción de más abajo)</td>
+    </tr>
+    <tr>
+      <td>Anti-rollback</td>
+      <td>No</td>
+      <td>Sí (`SECURE_VERSION` = 1)</td>
+    </tr>
+  </tbody>
+</Table>
+
+El modo de descarga completo es el predeterminado de DEVELOPMENT; el fragmento de pruebas además lo fija de forma explícita con `CONFIG_SECURE_INSECURE_ALLOW_DL_MODE=y`. El mecanismo detrás del resto de la columna de DEVELOPMENT son dos líneas de Kconfig. En ESP-IDF 6.0.3, elegir el modo selecciona lo demás:
+
+<Code lang="text" title="bootloader/Kconfig.projbuild, ESP-IDF v6.0.3 (extracto)">
+```text
+config SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+    bool "Development (NOT SECURE)"
+    select SECURE_FLASH_UART_BOOTLOADER_ALLOW_ENC
+
+config SECURE_FLASH_UART_BOOTLOADER_ALLOW_ENC
+    bool "Leave UART bootloader encryption enabled"
+    depends on SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+    select SECURE_FLASH_SKIP_WRITE_PROTECTION_CACHE if SECURE_FLASH_HAS_WRITE_PROTECTION_CACHE
+```
+</Code>
+
+`SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT` ([en `Kconfig.projbuild`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader/Kconfig.projbuild#L947)) selecciona `ALLOW_ENC`, así que se omite `DIS_DOWNLOAD_MANUAL_ENCRYPT`; `ALLOW_ENC` selecciona `SKIP_WRITE_PROTECTION_CACHE`, así que también se omite el bit 2 de `WR_DIS`. Coincide con el resumen de la propia Espressif para el S3: en Development el bootloader pone "`DIS_DOWNLOAD_ICACHE`, `DIS_DOWNLOAD_DCACHE`, `HARD_DIS_JTAG` y `DIS_LEGACY_SPI_BOOT`", en Release "todos los bits de eFuse que se ponen en modo de desarrollo y además `DIS_DOWNLOAD_MANUAL_ENCRYPT`", y en Release "las imágenes nuevas en claro SOLO pueden descargarse mediante el esquema por el aire (OTA)".
+
+La fila del reflasheo en claro es donde DEVELOPMENT perdona menos en el S3. Un contador de 3 bits en `0b001` tiene exactamente un cambio de estado más que apaga el cifrado (`0b011`) antes de que el último lo vuelva a encender para siempre. Tienes un ciclo, y el llavero no lo sobrevive: el ciclo termina volviendo a cifrar in situ la partición del llavero, sobre datos que ya son texto cifrado. He leído ese camino; no lo he ejecutado, y no pienso hacerlo en la única placa endurecida que tengo.
+
+### Dónde no coinciden las páginas de Espressif y el código de 6.0.3
+
+Dos frases de la documentación de Espressif no encajan con lo que hace el código de 6.0.3 en el S3. En los dos casos me quedo con el código, porque el código es lo que quema los fusibles.
+
+**Modo de descarga seguro.** La [visión general de seguridad del S3](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/security/security.html) dice: "En el ESP32-S3, el modo de descarga UART seguro se activa si está activada cualquiera de las funciones de seguridad". El Kconfig de 6.0.3 condiciona ese valor predeterminado al modo de cifrado de flash:
+
+<Code lang="text" title="bootloader/Kconfig.projbuild, ESP-IDF v6.0.3 (extracto)">
+```text
+config SECURE_ROM_DL_MODE_ENABLED
+    bool
+    default y if SOC_SUPPORTS_SECURE_DL_MODE && !SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+
+choice SECURE_UART_ROM_DL_MODE
+    bool "UART ROM download mode"
+    default SECURE_ENABLE_SECURE_ROM_DL_MODE if SECURE_ROM_DL_MODE_ENABLED # NOERROR
+    default SECURE_INSECURE_ALLOW_DL_MODE
+```
+</Code>
+
+Así que [en RELEASE el predeterminado es el modo de descarga seguro](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader/Kconfig.projbuild#L1220), y en DEVELOPMENT el predeterminado es el modo de descarga completo. La placa de pruebas, en DEVELOPMENT, coincide con el código: `ENABLE_SECURITY_DOWNLOAD` quedó sin quemar. Kleidos no usa el modo de descarga seguro en ningún caso: su build RELEASE sustituye ese predeterminado por `CONFIG_SECURE_DISABLE_ROM_DL_MODE=y`, que cierra el modo de descarga del todo en lugar de restringirlo.
+
+**Protección contra escritura de `SPI_BOOT_CRYPT_CNT`.** La [página del cifrado de flash del S3](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/security/flash-encryption.html) dice que en Release el bootloader "también protege contra escritura los bits del eFuse `SPI_BOOT_CRYPT_CNT`". En el S3, el código de 6.0.3 hace otra cosa con el mismo efecto. El paso 4, mostrado arriba, lleva el contador directamente a `0b111`, y el único sitio donde después quema `WR_DIS_CRYPT_CNT` está dentro de `#if defined(CONFIG_SOC_FLASH_ENCRYPTION_XTS_AES_128_DERIVED)`, que no es el caso del S3. La comprobación de la propia aplicación, en el [`flash_encrypt.c` del lado de la aplicación](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/flash_encrypt.c), omite la protección contra escritura cuando el contador ya está en su máximo:
+
+<Code lang="c" title="bootloader_support/src/flash_encrypt.c, ESP-IDF v6.0.3 (recortado)">
+```c
+if (flash_crypt_cnt == (1<<(CRYPT_CNT[0]->bit_count))-1) {
+    // If encryption counter is already max, no need to write protect it
+    // (this distinction is important on ESP32 ECO3 where write-procted FLASH_CRYPT_CNT also write-protects UART_DL_DIS)
+} else {
+    esp_flash_write_protect_crypt_cnt();
+}
+```
+</Code>
+
+Un contador con todos los bits puestos no puede volver a cambiar, esté o no protegido contra escritura, así que el resultado es el mismo. El mecanismo no es el que describe la página, y prefiero describir el que usa el código. Nada de esto está observado: solo ocurre en RELEASE, y no ha arrancado ninguna imagen RELEASE.
+
+---
+
+## ¿Qué build de Kleidos abre qué puertas?
+
+El firmware se compila con PlatformIO, y cada placa tiene varios entornos que encadenan fragmentos de sdkconfig sobre una base común. Para el M5StickS3 importan aquí cuatro entornos:
+
+<Table title="Entornos de build del StickS3 y lo que queman">
+  <thead>
+    <tr>
+      <th scope="col">Entorno</th>
+      <th scope="col">Qué es, y sus fragmentos sobre la base</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`sticks3_release`</td>
+      <td>Release abierto: tabla de particiones abierta, **no quema nada**, reflasheable; JTAG y modo de descarga abiertos<br />Fragmentos: `sdkconfig.silent.defaults`</td>
+    </tr>
+    <tr>
+      <td>`sticks3_secure`</td>
+      <td>Secure Boot v2 + cifrado de flash en **RELEASE** + NVS cifrado + modo de descarga cerrado + anti-rollback + revocación agresiva; tabla de particiones segura; subida vigilada por el guardián<br />Fragmentos: `sdkconfig.release.defaults.opt-in`, `sdkconfig.secure.prod.opt-in`, `sdkconfig.silent.defaults`</td>
+    </tr>
+    <tr>
+      <td>`sticks3_secure_dev`</td>
+      <td>Lo mismo en **DEVELOPMENT**: sin bloqueo de descarga, sin anti-rollback, sin fragmento de silencio. Hereda los build flags de `_secure` (`KLEIDOS_RELEASE=1`, `KLEIDOS_SECURE=1`) y añade `KLEIDOS_SECURE_DEV=1`. **Quema eFuses**; nunca se distribuye<br />Fragmentos: `sdkconfig.release.defaults.opt-in`</td>
+    </tr>
+    <tr>
+      <td>`sticks3_secure_debug`</td>
+      <td>La imagen de pruebas: una consola de depuración (con un KDF de una iteración) sobre Secure Boot + DEVELOPMENT, **firmada con su propia clave de pruebas**. Una comprobación de variante le prohíbe el fragmento de producción<br />Fragmentos: `sdkconfig.release.defaults.opt-in`, `sdkconfig.secure.bench.opt-in`, fragmentos de depuración</td>
+    </tr>
+  </tbody>
+</Table>
+
+La base es la misma para los cuatro (`sdkconfig.defaults.kleidos_ble`, `sdkconfig.sticks3`, `sdkconfig.vault_mmap.defaults`). El fragmento endurecido común es donde se activan Secure Boot y el cifrado de flash, en DEVELOPMENT por defecto. He quitado la línea que nombra el fichero de la clave de firma:
+
+<Code lang="ini" title="sdkconfig.release.defaults.opt-in (extracto)">
+```ini
+CONFIG_SECURE_FLASH_ENC_ENABLED=y
+CONFIG_SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT=y
+CONFIG_NVS_ENCRYPTION=y
+CONFIG_NVS_SEC_KEY_PROTECT_USING_FLASH_ENC=y
+CONFIG_PARTITION_TABLE_OFFSET=0x10000
+CONFIG_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_V2_ENABLED=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE=y
+CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT=y
+```
+</Code>
+
+El fragmento de producción es el que convierte DEVELOPMENT en RELEASE y añade las puertas que solo abre `_secure`:
+
+<Code lang="ini" title="sdkconfig.secure.prod.opt-in (extracto)">
+```ini
+CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
+CONFIG_SECURE_DISABLE_ROM_DL_MODE=y
+CONFIG_SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE=y
+CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK=y
+CONFIG_BOOTLOADER_APP_SECURE_VERSION=1
+```
+</Code>
+
+Y el fragmento de pruebas mantiene la placa de pruebas reflasheable a propósito (otra vez sin la línea del fichero de clave):
+
+<Code lang="ini" title="sdkconfig.secure.bench.opt-in (extracto)">
+```ini
+CONFIG_SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT=y
+CONFIG_SECURE_FLASH_UART_BOOTLOADER_ALLOW_ENC=y
+CONFIG_SECURE_INSECURE_ALLOW_DL_MODE=y
+```
+</Code>
+
+Ninguna de estas líneas contiene un secreto. La clave de firma vive fuera de la configuración; los fragmentos solo dicen qué fichero usar. Las claves de firma son claves RSA-3072 para Secure Boot v2, generadas con `espsecure generate-signing-key --version 2 --scheme rsa3072 <file>.pem`.
+
+La última línea del fragmento común tiene su historia. Sin `CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT`, PlatformIO no sube el bootloader en un build con Secure Boot v2. La aplicación se sube, el bootloader antiguo sin firmar se queda, y el primer arranque endurecido simplemente nunca ocurre. Faltaba desde el principio y se añadió el 2026-11-02, el día antes de que la primera placa arrancara endurecida. Una puerta que crees haber abierto y no abriste es un tipo de fallo en sí mismo.
+
+En toda la flota hay hoy 13 entornos endurecidos, todos con la tabla de particiones segura: `_secure` y `_secure_dev` para el StickS3, el Cardputer ADV, el M5StickC Plus2, el CoreS3 SE, el T-Deck y el Core2 v1.3, más `sticks3_secure_debug`. De los 13 ha arrancado uno. Las tres placas de 4 MB (M5StickC Plus 1.1, M5StickC Plus SE y M5Stack CoreInk) tienen entornos `_debug`, `_stress` y `_release`, pero nunca `_secure`: Secure Boot más cifrado de flash necesitan aquí 8 MB o más, y esas placas se actualizan con un reflasheo completo, sin OTA. Solo cuentan con el cifrado propio del llavero, el del [artículo de encrypt-then-MAC](/es/blog/011-encrypt-then-mac-vault/).
+
+<Callout type="important" title="El anti-rollback está configurado y todavía no bloquea nada">
+`CONFIG_BOOTLOADER_APP_SECURE_VERSION=1` es el mismo valor en todos los builds de la flota, así que hoy no se bloquea ninguna degradación entre dos versiones de Kleidos: todas llevan la versión de seguridad 1. El suelo solo protege algo cuando se sube la versión en una release de seguridad, antes de firmar esa release. Además se aplica a las **imágenes de aplicación**, no al contenido del llavero: el rollback de una instantánea del llavero entero que [el artículo de encrypt-then-MAC](/es/blog/011-encrypt-then-mac-vault/#el-límite-honesto-open-vs-_secure) deja como riesgo residual, y que [kleidos.dev incluye entre sus riesgos residuales](https://kleidos.dev/es/security/#res-snapshot), no es lo que cuenta este eFuse.
+</Callout>
+
+---
+
+## ¿Dónde queda el llavero en una tabla de particiones segura?
+
+Los builds endurecidos usan su propia tabla de particiones, porque Secure Boot mueve cosas de sitio. Esta es la de 8 MB:
+
+<Code lang="text" title="variants/partitions_8mb_secure.csv (filas de datos)">
+```text
+# Name,     Type,  SubType,  Offset,    Size,     Flags
+nvs,        data,  nvs,      0x12000,   0x4000,
+nvs_key,    data,  nvs_keys, 0x16000,   0x1000,
+otadata,    data,  ota,      0x17000,   0x2000,
+app0,       app,   ota_0,    0x20000,   0x2C0000,
+app1,       app,   ota_1,    0x2E0000,  0x2C0000,
+littlefs,   data,  littlefs, 0x5A0000,  0x260000, encrypted
+```
+</Code>
+
+<MemoryMap
+  title="Disposición segura de 8 MB en el ESP32-S3"
+  scale="fill"
+  ariaLabel="La flash de 8 MB de un ESP32-S3 endurecido desde el offset 0: 64 KB reservados para el bootloader firmado, que empieza en 0x0; la tabla de particiones firmada de 8 KB en 0x10000; NVS, 16 KB; nvs_key, 4 KB; otadata, 8 KB; 28 KB sin usar antes de la primera aplicación; app0 y app1, de 2.816 KB cada una; y la partición cifrada del llavero, de 2.432 KB, desde 0x5A0000 hasta el final de la flash."
+  caption="Proporciones a escala. El bootloader firmado ocupa unos 33 KB medidos, firma incluida, que no caben por debajo de 0x8000; la tabla pasa a 0x10000 y NVS a 0x12000."
+  bars={[
+    {
+      label: "Flash",
+      segments: [
+        { label: "bootloader", bytes: 65536, sizeLabel: "64 KB", color: "var(--dg-cat-1)" },
+        { label: "tabla", bytes: 8192, sizeLabel: "8 KB", color: "var(--dg-cat-4)" },
+        { label: "nvs", bytes: 16384, sizeLabel: "16 KB", color: "var(--dg-cat-3)" },
+        { label: "nvs_key", bytes: 4096, sizeLabel: "4 KB", color: "var(--dg-cat-5)" },
+        { label: "otadata", bytes: 8192, sizeLabel: "8 KB", color: "var(--color-text-muted)" },
+        { label: "sin usar", bytes: 28672, sizeLabel: "28 KB", color: "var(--color-border)" },
+        { label: "app0", bytes: 2883584, sizeLabel: "2.816 KB", color: "var(--dg-cat-2)" },
+        { label: "app1", bytes: 2883584, sizeLabel: "2.816 KB", color: "var(--dg-cat-2)" },
+        { label: "llavero (cifrado)", bytes: 2490368, sizeLabel: "2.432 KB", color: "var(--dg-cat-6)" },
+      ],
+    },
+  ]}
+/>
+
+Cada offset tiene su razón:
+
+- **La tabla está en `0x10000`.** En el S3 el bootloader empieza en `0x0`, y el bootloader firmado midió unos 33 KB, incluido su bloque de firma de 4 KB. El offset habitual de la tabla es `0x8000`, a 32 KB del inicio, así que un bootloader firmado sobrescribiría la tabla. La [página de Secure Boot v2](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/security/secure-boot-v2.html) de Espressif avisa justo de esto: "Activar Secure Boot y/o el cifrado de flash aumentará el tamaño del bootloader", lo que puede obligar a mover el offset de la tabla de particiones.
+- **NVS está en `0x12000`.** La tabla firmada ocupa 8 KB: 4 KB de tabla y un sector de firma de 4 KB, de `0x10000` a `0x11FFF`. Espressif describe el bloque de firma como uno que "empieza en un límite alineado a 4 KB y tiene un sector de flash propio".
+- **El llavero tiene el flag `encrypted`**: 2.432 KB, 608 bloques de 4 KB, cifrado in situ en el primer arranque y de forma transparente después.
+- **NVS nunca lleva el flag.** NVS rechaza una partición cifrada de esa forma (`ESP_ERR_NVS_WRONG_ENCRYPTION`) y usa su propio cifrado, con la clave sacada de `nvs_key`. La página de Espressif dice lo mismo desde su lado: "La partición `nvs` no se puede cifrar, porque la biblioteca NVS no es directamente compatible con el cifrado de flash".
+
+La tabla de 16 MB, la que usan el CoreS3 SE, el T-Deck y el Core2 v1.3, tiene las mismas primeras filas, aplicaciones de `0x470000` y el llavero cifrado en `0x900000` con un tamaño de `0x700000`. Ninguna placa con esa tabla ha arrancado endurecida.
+
+El flag `encrypted` del llavero tuvo una historia corta y honesta. Se puso el 2026-11-02, se quitó el 2026-11-03 hasta que una placa demostrara que funcionaba, y volvió ese mismo día después de que la placa de pruebas arrancara una imagen compilada con él y usara el llavero. Así es como me gustaría que llegara cada flag a una tabla de particiones.
+
+### ¿Qué muestra todavía un volcado de la flash cifrada?
+
+Ningún sistema de ficheros legible, pero tampoco nada. El cifrado de flash oculta el contenido, no la disposición. Un sector borrado se lee como `0xFF`, y el cifrado de flash nunca escribe en él, así que un volcado de la partición del llavero muestra qué bloques se escribieron y, por las colas de `0xFF` en crudo, cuánto de cada uno, en unidades de 128 bytes. Después de un borrado muestra el nivel de llenado. Son metadatos, no credenciales, y es un límite del cifrado de flash que [también declara kleidos.dev](https://kleidos.dev/es/security/#fam-boot): "Una copia de la flash sigue dejando ver qué bloques se escribieron".
+
+Lo mismo pasa con el banner de la ROM: una placa RELEASE calla desde el bootloader en adelante, pero la línea `ESP-ROM:` del propio chip se sigue imprimiendo al reiniciar, porque el eFuse que la silenciaría no está quemado.
+
+Y hay un coste en tiempo. El primer arranque tiene que cifrar in situ los 608 sectores del llavero, y por eso el llavero tiene que empezar borrado. Medio minuto, más o menos, es mi **estimación**, no una medición: en el único primer arranque endurecido que ha habido no había ningún puerto serie abierto para cronometrarlo.
+
+---
+
+## ¿Qué cambia en el ESP32 clásico?
+
+Dos placas de la flota son ESP32 clásicos con un entorno `_secure`: el M5StickC Plus2 (ESP32-PICO-V3-02) y el M5Stack Core2 v1.3 (ESP32-D0WDQ6-V3). Casi todo el diseño se mantiene; los eFuses y los márgenes no.
+
+<Table title="Endurecimiento en el ESP32-S3 frente al ESP32 clásico">
+  <thead>
+    <tr>
+      <th scope="col">Aspecto</th>
+      <th scope="col">ESP32-S3</th>
+      <th scope="col">ESP32 clásico (Plus2, Core2 v1.3)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Soporte de Secure Boot v2</td>
+      <td>Sí</td>
+      <td>Solo desde la revisión de silicio v3.0; RSA-3072</td>
+    </tr>
+    <tr>
+      <td>Claves públicas</td>
+      <td>Hasta tres digests; Kleidos usa uno y revoca dos</td>
+      <td>Solo una, con el digest en `BLK2`; no hay ranuras que revocar</td>
+    </tr>
+    <tr>
+      <td>Bit de activación de Secure Boot</td>
+      <td>`SECURE_BOOT_EN`</td>
+      <td>`ABS_DONE_1`</td>
+    </tr>
+    <tr>
+      <td>JTAG</td>
+      <td>`DIS_USB_JTAG`, `HARD_DIS_JTAG`, `SOFT_DIS_JTAG`</td>
+      <td>`DISABLE_JTAG`; también se cierra el intérprete ROM BASIC (`CONSOLE_DEBUG_DISABLE`)</td>
+    </tr>
+    <tr>
+      <td>Modo de descarga cerrado</td>
+      <td>`DIS_DOWNLOAD_MODE`</td>
+      <td>`UART_DOWNLOAD_DIS`, válido solo en ESP32 V3</td>
+    </tr>
+    <tr>
+      <td>Cifrador del cifrado de flash</td>
+      <td>XTS-AES-128, un bloque de clave de 256 bits</td>
+      <td>El esquema AES-256 propio del chip, con la clave ajustada por cada bloque de 32 bytes; `FLASH_CRYPT_CONFIG` = `0xF`</td>
+    </tr>
+    <tr>
+      <td>Bits de descarga en los dos modos</td>
+      <td>`DIS_DOWNLOAD_ICACHE`, `DIS_DOWNLOAD_DCACHE`</td>
+      <td>`DISABLE_DL_DECRYPT`, `DISABLE_DL_CACHE`</td>
+    </tr>
+    <tr>
+      <td>Bit de descarga solo en RELEASE</td>
+      <td>`DIS_DOWNLOAD_MANUAL_ENCRYPT`</td>
+      <td>`DISABLE_DL_ENCRYPT`</td>
+    </tr>
+    <tr>
+      <td>Contador de cifrado</td>
+      <td>`SPI_BOOT_CRYPT_CNT`, 3 bits: un ciclo en claro en DEVELOPMENT</td>
+      <td>`FLASH_CRYPT_CNT`, 7 bits: tres ciclos en claro en DEVELOPMENT</td>
+    </tr>
+    <tr>
+      <td>`SECURE_VERSION`</td>
+      <td>16 bits</td>
+      <td>32 bits, en `BLK3`</td>
+    </tr>
+    <tr>
+      <td>Secreto del dispositivo</td>
+      <td>HMAC de eFuse (`KEY0`), aprovisionado primero</td>
+      <td>Pepper en NVS cifrado; sin paso de clave</td>
+    </tr>
+    <tr>
+      <td>Offset del bootloader</td>
+      <td>`0x0`</td>
+      <td>`0x1000`</td>
+    </tr>
+    <tr>
+      <td>El guardián de subida lee eFuses</td>
+      <td>Sí</td>
+      <td>No: solo el nombre tecleado; rechaza una consola de pruebas clásica</td>
+    </tr>
+    <tr>
+      <td>Ha arrancado endurecido</td>
+      <td>Una placa, DEVELOPMENT</td>
+      <td>**Nunca**</td>
+    </tr>
+  </tbody>
+</Table>
+
+El requisito de revisión es la arista más afilada. La [página de Secure Boot v2 para el ESP32](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/security/secure-boot-v2.html) de Espressif empieza con "Este documento trata de Secure Boot v2, compatible con ESP32 (desde v3.0)" y añade que "Solo se puede generar y guardar en el chip una clave pública durante la fabricación". En el build, un fragmento, `sdkconfig.secure.esp32rev3.opt-in`, fija `CONFIG_ESP32_REV_MIN_3=y`, del que ESP-IDF deriva `ESP32_REV_MIN_FULL=300`, que es la condición para que se ofrezca siquiera Secure Boot v2 con RSA. Ese fragmento tiene que ir **antes** del fragmento seguro en la cadena. Si va después, la opción de Secure Boot se resuelve a la versión 1 y el build falla. En cualquier caso, una imagen compilada para la revisión 3 no arranca en silicio más antiguo, y por debajo de la revisión 3.0 el menú del modo de descarga ni siquiera existe.
+
+El cifrador también es distinto. La [página del cifrado de flash del ESP32 clásico](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32/security/flash-encryption.html) de Espressif describe AES-256 donde "la clave se «ajusta» con la dirección de offset de cada bloque de 32 bytes de la flash". Esa fila de 32 bytes tiene una consecuencia para el llavero: en el clásico, un llavero `encrypted` exige que la unidad de escritura del sistema de ficheros no parta una fila, y la capa de integración de LittleFS en el firmware se niega a compilar si lo hiciera.
+
+El contador perdona más. `FLASH_CRYPT_CNT` tiene siete bits, así que DEVELOPMENT deja tres ciclos de reflasheo en claro donde el S3 deja uno; la página dice que la desactivación "solo puede hacerse tres veces por chip". En RELEASE el bootloader lo lleva a su máximo, y el comentario del código del lado de la aplicación que vimos antes explica por qué el código evita protegerlo contra escritura cuando ya está lleno: en el chip clásico, la protección contra escritura de `FLASH_CRYPT_CNT` comparte un bit con `UART_DOWNLOAD_DIS`.
+
+Todo esto está leído en el código y en la documentación. En este proyecto nunca ha arrancado nada endurecido en un ESP32 clásico.
+
+---
+
+## ¿Qué ha demostrado hasta ahora la placa de pruebas?
+
+Una placa: el más antiguo de mis dos M5StickS3, un ESP32-S3-PICO-1 de revisión v0.2 con 8 MB de flash, la misma unidad que usé para las pruebas de vinculación. Ejecuta `sticks3_secure_debug`: Secure Boot v2 con la clave de pruebas, cifrado de flash en DEVELOPMENT, NVS cifrado, vinculación a través de `KEY0`, una consola de depuración y un KDF de una iteración.
+
+Lo que funcionó en ella, observado con ESP-IDF 6.0.3:
+
+- La configuración inicial, el desbloqueo tras un reinicio y tras un deep sleep real, un contador de fallos que persiste, la ida y vuelta de una copia sellada y el borrado por cambio de propietario.
+- **Reflasheo con imágenes cifradas.** Siete escrituras el 2026-11-03, cinco de ellas con una imagen modificada, y cada una arrancó y conservó la vinculación; esas imágenes modificadas empezaron con el llavero borrado. Más en las rondas del 2026-11-04 y del 2026-11-07. Y **25 más el 2026-11-14 con el llavero conservado**, abriendo el llavero después de cada escritura. Que un llavero sobreviva a una imagen modificada ya no es una pregunta abierta.
+- **Desbloqueo con el conteo de producción** de 175.000 iteraciones, medido en imágenes con consola desde la línea que imprime el prompt `PIN` hasta el primer fotograma de la pantalla de inicio, tras un reinicio. La tabla de abajo tiene la primera ronda (2026-11-03) y las rondas del 2026-11-04 y del 2026-11-07, que arrancaron como arranca una imagen de producción. Las dos series vienen de builds distintos, así que la diferencia entre ellas no está aislada, y no trato ninguna de las dos como "la cifra de desbloqueo". Todas superan el presupuesto de ~2 s.
+- **Leer el llavero a través de un mapeo en memoria** ayuda sobre flash cifrada. En la prueba del camino de lectura del 2026-11-14, con 250 credenciales y 40 entradas de doble factor, el desbloqueo tardó 3.020 ms leyendo el llavero de la forma normal y de 1.995 a 2.008 ms a través de un mapeo en memoria, medido desde la consola.
+
+<Table title="Tiempo de desbloqueo con 175.000 iteraciones, placa de pruebas, imágenes con consola">
+  <thead>
+    <tr>
+      <th scope="col">Credenciales, doble factor</th>
+      <th scope="col">2026-11-03</th>
+      <th scope="col">2026-11-04, 2026-11-07</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>30, 10</td>
+      <td>3.025 a 3.323 ms</td>
+      <td>3.060 a 3.371 ms</td>
+    </tr>
+    <tr>
+      <td>125, 20</td>
+      <td>3.332 a 3.897 ms</td>
+      <td>3.385 a 3.958 ms</td>
+    </tr>
+    <tr>
+      <td>250, 40</td>
+      <td>4.255 a 4.261 ms</td>
+      <td>4.322 a 4.329 ms</td>
+    </tr>
+  </tbody>
+</Table>
+
+Son imágenes con consola y con el logging activo. Una imagen `_secure`, sin consola y sin logs, **no se ha cronometrado**.
+
+<CheckList title="Todavía sin observar, por nadie">
+<li data-check="optional">Una imagen **RELEASE** arrancando, en cualquier placa.</li>
+<li data-check="optional">Cualquier arranque endurecido en un **ESP32 clásico**, o con la tabla de **16 MB**.</li>
+<li data-check="optional">Cuánto tarda el **primer arranque** (la cifra de medio minuto es una estimación).</li>
+<li data-check="optional">Un **corte de corriente** durante una escritura en una placa endurecida.</li>
+<li data-check="optional">Una **actualización OTA** con este endurecimiento.</li>
+<li data-check="optional">Un **ciclo de reflasheo en claro** (leído en el código: pierde el llavero).</li>
+<li data-check="optional">El dial creando el primer llavero tras un borrado, y el emparejamiento y el tecleo por Bluetooth, en la placa endurecida.</li>
+<li data-check="optional">Una **segunda placa**.</li>
+</CheckList>
+
+---
+
+## ¿Por qué un agente nunca inicia una subida `_secure`?
+
+Hago buena parte del trabajo del firmware con un agente de programación con IA en el repositorio. Compila el firmware y ejecuta las herramientas de prueba. No inicia una subida `_secure`, nunca. Las instrucciones para agentes del firmware dicen que un agente nunca inicia una subida `_secure`; esa subida la ejecuto yo. La regla existe por todo lo anterior: cada puerta de este artículo se abre en el primer arranque después de esa subida, todas son permanentes, y el build ya sabe cuáles está a punto de abrir. En ese momento el criterio no tiene nada que añadir, y basta un nombre de entorno equivocado para quemar para siempre en una placa el digest de la clave equivocada.
+
+Una regla en un fichero de texto es una petición. Así que el build la hace cumplir con `scripts/secure_upload_guard.py`, que PlatformIO carga como script `post:` en **todos los entornos con `_secure` en su nombre**; una comprobación de variante hace fallar el build si alguno no lo carga.
+
+<Gauntlet
+  title="Lo que hace el guardián de subida antes de escribir nada"
+  caption="El único objetivo libre es erase, que no escribe ninguna imagen y pasa sin estas comprobaciones. En un ESP32 clásico se omiten los controles del puerto y de los eFuses, porque allí el guardián no lee eFuses."
+  ariaLabel="El guardián de subida segura como una serie de controles, cada uno de los cuales tiene que superarse antes del siguiente. Primero, el objetivo tiene que ser uno de los 14 objetivos de subida conocidos: pio debug, o un objetivo desconocido con upload en su nombre, se rechaza; erase pasa sin ninguna comprobación porque no escribe ninguna imagen. Segundo, en un ESP32-S3 el puerto tiene que ser explícito. Tercero, en un ESP32-S3 los eFuses tienen que mostrar la clave de vinculación en KEY0, ningún arranque endurecido todavía y dos bloques de clave libres; un ESP32 clásico se salta la lectura de eFuses. Cuarto, tiene que haber un terminal interactivo en /dev/tty. Quinto, la respuesta tecleada tiene que ser igual al nombre del entorno. Si falla cualquier control, la subida se rechaza o aborta sin flashear nada. Solo cuando se superan los cinco escribe esptool la imagen."
+  rejectTag="falla cualquier control"
+  steps={[
+    { label: "Objetivo de subida conocido", detail: "uno de los 14; ni pio debug ni un objetivo desconocido con upload en su nombre" },
+    { label: "Puerto explícito", detail: "ESP32-S3" },
+    { label: "Comprobación previa de eFuses", detail: "ESP32-S3: KEY0 tiene la clave, ningún arranque endurecido todavía, dos bloques libres" },
+    { label: "Terminal interactivo", detail: "/dev/tty" },
+    { label: "El nombre tecleado es el del entorno" },
+  ]}
+  reject={{ label: "Rechazar o abortar", detail: "no se flasheó nada" }}
+  pass={{ label: "esptool escribe la imagen" }}
+/>
+
+El guardián cubre 14 objetivos de subida, los tres con nombre más once objetivos auxiliares `__upload-*`, metiéndose en `$UPLOADCMD`. Rechaza `pio debug` y cualquier objetivo que no conozca cuyo nombre contenga "upload". El único objetivo libre es `erase`, que no escribe ninguna imagen ni abre ninguna puerta. En un S3 lee los eFuses antes de preguntar nada y exige un puerto explícito, para comprobar la placa que está realmente conectada y no la que adivinen las herramientas. Para la imagen de consola de pruebas comprueba además que habla con la placa esperada y que el digest quemado en ella no es el de la clave de producción, comparando digests de Secure Boot.
+
+Después pregunta. Este es el núcleo, sacado del propio guardián:
+
+<Code lang="python" title="scripts/secure_upload_guard.py (extracto)">
+```python
+prompt = "Type the environment name '{env}' to confirm:".format(env=env_name)
+answer = _read_confirmation(prompt)
+
+if answer is None:
+    _abort(
+        "Refusing to flash a *_secure build without an interactive "
+        "confirmation. Run the upload from an interactive terminal."
+    )
+
+if answer.strip() != env_name:
+    _abort("Confirmation did not match. Nothing was flashed.")
+```
+</Code>
+
+La confirmación se lee de `/dev/tty`, no de la entrada estándar. Ese detalle es lo que hace que aguante frente a un agente. Un agente ejecuta órdenes en una shell no interactiva: puede canalizar texto a la entrada estándar de un proceso, y puede teclear el nombre del entorno tan fácilmente como yo, pero no tiene ningún terminal de control desde el que responder. Sin él, `_read_confirmation` devuelve `None` y la subida aborta antes de que se ejecute esptool. Cualquier respuesta que no sea el nombre exacto también aborta. No se confía en que el agente decida no flashear; se le pone en una posición en la que no puede producir la respuesta que la subida necesita.
+
+Esa es la tesis de este artículo en su forma más pequeña. El agente seguro no es el cuidadoso. Es el que no puede abrir la puerta.
+
+Detrás del guardián hay otras capas:
+
+- **Después del primer arranque, el guardián no deja ningún camino.** Su comprobación previa de eFuses rechaza una placa con `SECURE_BOOT_EN` quemado, así que una placa endurecida no puede recibir una segunda subida `_secure` a través de PlatformIO. Y el propio `esptool` se niega a escribir por debajo de `0x8000` en una placa así salvo que se fuerce. La placa de pruebas, ya quemada, se reflashea con `esptool` directamente, fuera del sistema de build, y es la única placa que se trata así: esas escrituras no abren ninguna puerta nueva.
+- **El flasheador de QA** que usan las herramientas de prueba rechaza cualquier entorno cuyo nombre contenga `secure`.
+- **En el ESP32 clásico** el guardián no puede leer eFuses, así que el nombre tecleado es la única comprobación, y rechaza de plano una consola de pruebas clásica.
+
+El guardián no es un sandbox, y no finjo que lo sea. Un proceso que llama a `esptool` directamente nunca se lo encuentra, y nada en un script de build puede detener a alguien con una shell y un cable USB. Lo que cierra es el camino que toma una herramienta de build, que es el camino que tomaría un agente por accidente. La regla escrita cubre el resto, y la comprobación previa de eFuses hace que el error más caro, quemar una segunda disposición de claves en una placa que ya está endurecida, sea estructuralmente imposible a través de PlatformIO.
+
+---
+
+## ¿Qué es irreversible y qué se puede deshacer todavía?
+
+Pon todo el artículo junto y las puertas se reparten en dos listas.
+
+<CheckList title="Irreversible en cuanto ocurre el primer arranque endurecido">
+<li data-check="warning">**El digest de la clave de arranque.** Solo arrancan las imágenes firmadas con esa clave. En el S3 las ranuras 1 y 2 están revocadas, así que no se puede añadir ninguna clave. Si pierdes la clave de firma, la placa se queda para siempre en su última imagen.</li>
+<li data-check="warning">**El propio Secure Boot**, y **el cifrado de flash** más allá del único ciclo en claro que DEVELOPMENT deja en el S3.</li>
+<li data-check="warning">**Proteger contra lectura cualquier otra clave**: de `KEY3` a `KEY5` solo podrán contener datos legibles.</li>
+<li data-check="warning">**JTAG**, en todas las variantes endurecidas, en los dos modos.</li>
+<li data-check="warning">**El arranque directo**, y **el acceso a la caché desde el modo de descarga**.</li>
+<li data-check="warning">**Además, en RELEASE**: el cifrado desde el modo de descarga, el reflasheo por serie, el propio modo de descarga, la protección contra escritura del grupo `DIS_ICACHE` y un suelo anti-rollback que solo sube.</li>
+<li data-check="warning">**La clave `HMAC_UP` de `KEY0`**, quemada por el host antes de todo lo anterior.</li>
+</CheckList>
+
+<CheckList title="Todavía reversible en una placa DEVELOPMENT">
+<li data-check="check">La consola serie.</li>
+<li data-check="check">El modo de descarga completo: lecturas con `espefuse`, `read-flash` del texto cifrado.</li>
+<li data-check="check">Reflasheos cifrados ilimitados de imágenes firmadas con la clave de pruebas.</li>
+<li data-check="check">Borrar `otadata`, y reescribir el bootloader cifrado cuando se fuerza.</li>
+<li data-check="warning">Un ciclo de reflasheo en claro, que pierde el llavero.</li>
+</CheckList>
+
+La revocación agresiva del build RELEASE va en la primera lista, con una advertencia añadida. Con una sola clave y las otras dos ranuras revocadas, revocar esa clave ante una verificación fallida no deja nada con lo que arrancar. La página de Secure Boot v2 de Espressif lo dice en un párrafo sencillo: "esto también podría inutilizar el dispositivo de forma permanente si todas las claves quedan revocadas por un fallo de verificación de firma". La misma página presenta la función como una fuerte resistencia a los ataques físicos; esa frase es su precio.
+
+---
+
+## ¿Qué ha cambiado desde junio, y qué estaba mal desde el principio?
+
+Los tres primeros artículos de esta serie se publicaron en junio de 2026, sobre el firmware tal como era entonces. Parte de ese firmware ha cambiado desde entonces, y parte de lo que hacía entonces estaba mal. Prefiero separar las dos cosas antes que dejar que la segunda se esconda detrás de la primera.
+
+**Cambiado después de junio** (cierto cuando se escribió, distinto ahora):
+
+- `_secure` era un build DEVELOPMENT en junio. El 2026-07-04 pasó a RELEASE, con el modo de descarga cerrado, anti-rollback, revocación agresiva y una consola y un pánico silenciosos; `_secure_dev` se creó ese mismo día para conservar una variante DEVELOPMENT. El fragmento de silencio compartido llegó el 2026-08-21.
+- El aprovisionamiento de la vinculación al dispositivo no existía: llegó el 2026-10-25 y se demostró en silicio el 2026-11-02. `sticks3_bound_debug` es del 2026-10-25; `sticks3_secure_debug` y el fragmento de pruebas, del 2026-11-02.
+- La tabla segura cambió el 2026-08-19: las aplicaciones pasaron de `0x300000` a `0x2C0000`, y el llavero de `0x620000` con `0x1E0000` a `0x5A0000` con `0x260000`.
+- El llavero no tenía el flag `encrypted` en junio; lo tiene desde el 2026-11-03.
+- El guardián de subida solo pedía el nombre del entorno en junio. Empezó a leer eFuses el 2026-10-25 y cubrió los 14 objetivos de subida el 2026-11-02.
+- La toolchain pasó de ESP-IDF 6.0.1 con Mbed TLS 4.0.0 a 6.0.2 el 2026-07-06, y a 6.0.3 con Mbed TLS 4.1.1 y TF-PSA-Crypto 1.1.1 el 2026-09-22. Elegí 6.0.3 antes que v6.1 porque la etiqueta v6.1 (2026-08-27) es anterior a 6.0.3 (2026-09-02) y le faltan las correcciones de julio y agosto que trae 6.0.3.
+- Un M5Stack Gray tenía un entorno `_secure` en junio; el Gray salió de la flota el 2026-07-18.
+
+**Mal desde el principio** (corregido después):
+
+- **NVS se solapaba con la firma de la tabla.** La tabla segura de junio ponía NVS en `0x11000`, `nvs_key` en `0x15000` y `otadata` en `0x16000`, dentro del sector de firma de la tabla firmada de 8 KB (`0x10000` a `0x11FFF`). Se movió a `0x12000` el 2026-11-02. Nunca se había flasheado ninguna imagen `_secure`, así que no había nada que migrar.
+- **El bootloader nunca se subía.** Faltaba `CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT`, así que un build con Secure Boot v2 habría dejado el bootloader antiguo en su sitio y nunca habría empezado su primer arranque endurecido. Se añadió el 2026-11-02.
+- **El cifrador tenía mal el nombre.** La documentación del firmware de junio decía AES-256-XTS; el S3 usa en realidad XTS-AES-128, el predeterminado de ESP-IDF. Se corrigió el 2026-10-20. El chip clásico usa su propio esquema AES-256, que no es XTS en absoluto.
+
+Ninguno de los dos primeros llegó a una placa: los dos se corrigieron el 2026-11-02, mientras se preparaba el primer arranque endurecido, el día antes de que ocurriera. Una placa quemada es un mal sitio para descubrir un solapamiento de particiones.
+
+---
+
+## Los costes y límites honestos
+
+<CheckList title="Lo que aceptas con este diseño">
+<li data-check="warning">**La evidencia es una placa, en DEVELOPMENT.** Todo lo específico de RELEASE en este artículo (`DIS_DOWNLOAD_MODE`, `DIS_DOWNLOAD_MANUAL_ENCRYPT`, el bit 2 de `WR_DIS`, el contador saturado, el anti-rollback, la revocación agresiva, la consola silenciosa) está leído en el código. No ha arrancado ninguna imagen RELEASE.</li>
+<li data-check="warning">**No ha arrancado nada endurecido en un ESP32 clásico**, ni nada con la tabla de 16 MB.</li>
+<li data-check="warning">**Perder la clave de firma congela la placa.** Con un solo digest y dos ranuras revocadas no hay una segunda clave a la que recurrir, y la revocación agresiva puede convertir una verificación fallida en una placa inservible.</li>
+<li data-check="warning">**El anti-rollback todavía no bloquea nada**: la versión de seguridad es 1 en toda la flota hasta que una release de seguridad la suba.</li>
+<li data-check="warning">**Un volcado sigue mostrando la disposición**: qué bloques del llavero se escribieron y cuánto están llenos.</li>
+<li data-check="warning">**El banner de la ROM sigue visible** incluso en RELEASE; silenciarlo sería otro eFuse irreversible en el S3, y la decisión sigue abierta.</li>
+<li data-check="warning">**El primer arranque es lento y no está medido**: el medio minuto para cifrar los 608 sectores del llavero es una estimación.</li>
+<li data-check="warning">**Las placas de 4 MB nunca tienen Secure Boot ni cifrado de flash**; tienen el cifrado propio del llavero y nada por debajo.</li>
+<li data-check="check">**Compilar siempre es seguro**, los builds abiertos `_release` no queman nada, y una placa DEVELOPMENT sigue aceptando imágenes firmadas y cifradas con el llavero intacto, como mostraron las 25 escrituras del 2026-11-14.</li>
+</CheckList>
+
+---
+
+## Cierre: el build sabe qué puertas abre
+
+Quita los nombres de los fusibles y el diseño es una secuencia que solo avanza. El host quema la clave de vinculación mientras la protección contra lectura todavía es posible. El primer arranque confirma el lote de Secure Boot, después el del cifrado de flash, después cifra la flash, después cambia el contador, y en ningún momento puede dar marcha atrás. DEVELOPMENT y RELEASE cierran las mismas puertas principales, JTAG incluido, y se diferencian en si el camino serie sigue abierto a imágenes firmadas y cifradas. Nada de eso es una decisión que el dispositivo tome en tiempo de ejecución; todo queda decidido por los fragmentos que encadena el entorno, antes de que exista la imagen.
+
+Eso es lo que hace fácil enunciar la última regla. Si el build ya sabe cada puerta que va a abrir, la única decisión que queda es si empezar, y esa decisión le corresponde a alguien a quien se le puedan pedir cuentas. Así que la subida pide un nombre tecleado en un terminal real, y un agente, que no tiene terminal, simplemente no puede darlo.
+
+<SecurityRating
+  rating="B"
+  title="Secure Boot v2 + cifrado de flash en ESP32-S3, tal como se ha probado"
+  description="Secure Boot v2 con RSA-3072 y las ranuras sobrantes revocadas, cifrado de flash XTS-AES-128 sobre el firmware y el llavero, NVS cifrado, JTAG cerrado en todo arranque endurecido, una clave de vinculación al dispositivo aprovisionada antes de que se cierre la protección contra lectura y un guardián de subida que un agente no puede satisfacer. Lo que frena la nota es la evidencia, no el diseño: una placa ha arrancado endurecida, en DEVELOPMENT; RELEASE, el ESP32 clásico y la OTA con este endurecimiento están leídos en el código, y el anti-rollback está configurado pero no bloquea nada hasta que se suba la versión de seguridad."
+/>
+
+La siguiente pregunta en la frontera del dispositivo es la que no deja de señalar la lista de lo no observado: cómo entra una actualización firmada una vez cerrada la puerta serie, y qué hace la placa cuando una falla a medias. Ese es [el siguiente artículo](/es/blog/016-esp32-authenticated-ota-no-downgrade/).

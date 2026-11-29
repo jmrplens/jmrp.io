@@ -1720,14 +1720,10 @@ test.describe("Projects and contributions graphs", () => {
       });
 
       const articles = [node.subjectOf].flat() as JsonLdSchema[];
-      expect(articles.map((article) => article.inLanguage)).toEqual([
-        "en",
-        "es",
-        "en",
-        "es",
-        "en",
-        "es",
-      ]);
+      // Six series posts, each in English and Spanish.
+      expect(articles.map((article) => article.inLanguage)).toEqual(
+        Array.from({ length: 6 }, () => ["en", "es"]).flat(),
+      );
       for (const article of articles) {
         const url = new URL(String(article.url));
         expect(article["@id"]).toBe(`${url.href}#article`);
