@@ -14,7 +14,7 @@ interface Bar {
 
 /**
  * The claim a memory map makes is "region X holds these things and they cost
- * these many bytes" — the bar widths are only that claim drawn to scale. So the
+ * these many bytes": the bar widths are only that claim drawn to scale. So the
  * sizes are emitted as a nested list and the drawing is dropped.
  *
  * Kept: region labels, segment labels, exact byte counts, and the per-region
@@ -23,7 +23,7 @@ interface Bar {
  *
  * Dropped: `scale` and `color`, which decide how wide and what color a bar is
  * and say nothing once there is no bar; and `sizeLabel`, which is a rounded,
- * locale-formatted restatement of `bytes` ("≈ 13,8 KB") — the exact count is
+ * locale-formatted restatement of `bytes` ("≈ 13,8 KB"): the exact count is
  * strictly more informative and cannot be misread as 13.8 versus 13,8.
  */
 export default markdownFor({
@@ -41,11 +41,11 @@ export default markdownFor({
       );
       // The total only earns its line when the bar is actually a composition;
       // for a single segment it would just repeat the segment's own size.
-      const head = segments.length > 1 ? ` — ${total} B total` : "";
+      const head = segments.length > 1 ? `: ${total} B total` : "";
       lines.push(`- **${bar?.label ?? ""}**${head}`);
       for (const segment of segments) {
         lines.push(
-          `  - ${segment?.label ?? ""} — ${Number(segment?.bytes) || 0} B`,
+          `  - ${segment?.label ?? ""}: ${Number(segment?.bytes) || 0} B`,
         );
       }
     }

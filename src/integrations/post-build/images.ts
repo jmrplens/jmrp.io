@@ -28,7 +28,7 @@ const MANIFEST_PATH = path.resolve(
 /**
  * Per-hash manifest entry: how many bytes optimization saved (0 = tried and
  * found not to help this content, no blob stored) and the last time a build
- * reused or created this entry — drives {@link pruneStaleEntries}.
+ * reused or created this entry: drives {@link pruneStaleEntries}.
  */
 interface PngManifestEntry {
   savedBytes: number;
@@ -48,8 +48,8 @@ const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
  * Sharp/pngquant options used for the palette re-optimization pass, plus the
  * small-icon size threshold and the installed libvips + libimagequant
  * versions. Hashed into `configSignature` (see {@link computeConfigSignature})
- * so that changing any of these — or upgrading `sharp`, which bundles its own
- * libvips/libimagequant build — invalidates the entire on-disk cache instead
+ * so that changing any of these (or upgrading `sharp`, which bundles its own
+ * libvips/libimagequant build) invalidates the entire on-disk cache instead
  * of silently serving blobs produced under a stale configuration forever.
  *
  * `imagequant` (not `vips`) is the library that actually performs the
@@ -92,7 +92,7 @@ interface PngManifestFile {
  * corrupt file (fresh/empty cache). If the stored `configSignature` doesn't
  * match the current optimization config (quality/compressionLevel/icon
  * threshold/libvips version), the entire cache (manifest + blobs) is
- * considered stale and dropped — otherwise a config change would silently
+ * considered stale and dropped: otherwise a config change would silently
  * keep serving blobs optimized under the old settings indefinitely, since
  * `.cache/` persists across builds on the server.
  *
@@ -119,7 +119,7 @@ async function loadManifest(
         return manifestFile.entries;
       }
       logger.info(
-        "  Optimization config changed since last build — invalidating PNG cache.",
+        "  Optimization config changed since last build; invalidating PNG cache.",
       );
       await fs.promises.rm(CACHE_BLOBS_DIR, { recursive: true, force: true });
       await fs.promises.mkdir(CACHE_BLOBS_DIR, { recursive: true });
@@ -210,7 +210,7 @@ async function pruneStaleEntries(
  * `ViteImageOptimizer` (see `astro.config.mjs`) already runs Sharp over every
  * PNG during the Vite build, over bundled assets and `public/` alike. Its
  * cache is keyed by PATH, not by content, and its key says nothing about the
- * encoder settings either — `src/integrations/pre-build/image-cache.ts`
+ * encoder settings either: `src/integrations/pre-build/image-cache.ts`
  * certifies both before each build; the cache below is the one keyed by
  * content hash. This second pass exists because that config never enables
  * Sharp's

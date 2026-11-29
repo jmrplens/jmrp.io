@@ -7,8 +7,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * component is display.
  *
  * No markdown image is emitted. `src` is an imported `ImageMetadata` binding
- * rather than a URL — the real path is a content-hashed `/_astro/…` name the
- * bundler decides — so `![alt](…)` could only be written with a target that
+ * rather than a URL (the real path is a content-hashed `/_astro/…` name the
+ * bundler decides) so `![alt](…)` could only be written with a target that
  * does not resolve. A described image beats a broken one.
  *
  * `srcLight`/`srcDark` collapse into that same description on purpose: the
@@ -26,7 +26,7 @@ export default markdownFor({
     // sentence for both when the image is its own caption.
     const parts = [alt, caption === alt ? undefined : caption].filter(Boolean);
     return parts.length > 0
-      ? `**${IMAGE[ctx.locale]}:** ${parts.join(" — ")}`
+      ? `**${IMAGE[ctx.locale]}:** ${parts.join("; ")}`
       : "";
   },
 });

@@ -149,7 +149,7 @@ import FAQ from "@components/ui/FAQ.astro";
 <FAQ
   items={[
     { question: "Why verify the MAC before decrypting?", answer: "To avoid a padding oracle." },
-    { question: "Does it run client-side?", answer: "Yes — no server calls." },
+    { question: "Does it run client-side?", answer: "Yes, no server calls." },
   ]}
 />
 ```
@@ -163,7 +163,7 @@ The section itself is not collapsible (a normal `<h2>` heading); each question i
 **When to use:** Reach for the `faq` **frontmatter** on a post or tool rather than
 importing this component directly. The layout (`BlogPost.astro` / `ToolLayout.astro`)
 renders `<FAQ>` from that array **and** emits the matching `FAQPage` JSON-LD from
-the same data — one source of truth for the visible FAQ and the structured data.
+the same data: one source of truth for the visible FAQ and the structured data.
 Import `<FAQ>` manually only for an ad-hoc FAQ outside the post/tool flow.
 
 ---
@@ -285,7 +285,7 @@ import CheckList from "@/components/ui/CheckList.astro";
 **Item attributes:**
 
 - `data-check="check"` - Green checkmark (default)
-- `data-check="cross"` - Red X
+- `data-check="cross"` - Red X; the label stays plain, never struck through, because the item states a true absence or refusal (the cross alone carries the state)
 - `data-check="warning"` - Yellow warning
 - `data-check="optional"` - Gray circle
 
@@ -585,7 +585,7 @@ import Code from "@/components/ui/Code.astro";
 
 ### CodeBlock
 
-Lightweight syntax-highlighted code block — outputs bare `<pre><code>` with no wrapper, header, copy button, or other visual chrome. Uses the same Shiki highlighting pipeline as `Code`.
+Lightweight syntax-highlighted code block: outputs bare `<pre><code>` with no wrapper, header, copy button, or other visual chrome. Uses the same Shiki highlighting pipeline as `Code`.
 
 ```mdx
 import CodeBlock from "@/components/ui/CodeBlock.astro";
@@ -1303,7 +1303,7 @@ import ForkJoin from "@components/ui/ForkJoin.astro";
 
 **Props:** `branches[]` (`{ name, note?, color? }`, or an array of them for a lane of several steps; required), `before?[]`, `after?[]`, `beforeLabel?`, `afterLabel?`, `title?`, `caption?`, `ariaLabel?`. With a chained lane, every lane runs a tail line down to the join so lanes of different length still meet it; with `before` omitted, the branches are independent inputs that only join.
 
-**When to use:** Producer → artifacts → consumer flows where one step forks into parallel outputs that a later step joins (e.g. a generator emitting two tables read together). Best with 2–3 branches. For a linear sequence use `Pipeline`; for arbitrary graphs use `Mermaid`.
+**When to use:** Producer → artifacts → consumer flows where one step forks into parallel outputs that a later step joins (e.g. a generator emitting two tables read together). Best with 2 to 3 branches. For a linear sequence use `Pipeline`; for arbitrary graphs use `Mermaid`.
 
 ### HttpExchange
 

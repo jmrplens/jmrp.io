@@ -14,9 +14,9 @@ import { assertNginxSafe, buildStampLine, writeNginxSnippet } from "./utils.js";
  * GitHub repo pointed at `jmrplens.github.io/...`, so the canonical domain
  * appeared nowhere on the project fiches that repos, scrapes and AI citations
  * surface. Pointing `homepage` straight at `jmrp.io/projects/` would have
- * sacrificed the direct path to the docs — the one thing a repo visitor wants.
+ * sacrificed the direct path to the docs: the one thing a repo visitor wants.
  * A redirect keeps both: the visible URL carries the canonical domain (what
- * entity resolution feeds on — mentions, not link equity, which follows the
+ * entity resolution feeds on: mentions, not link equity, which follows the
  * redirect to its destination), and the visitor still lands on the docs.
  *
  * Since 2026-10-14 the docs themselves are served from `docs.jmrp.io`: it is
@@ -29,7 +29,7 @@ import { assertNginxSafe, buildStampLine, writeNginxSnippet } from "./utils.js";
  *
  * Derived from `projects.yaml` on every build, same pattern as
  * `blog_redirects.conf`: adding a project needs no nginx edit. Staged for
- * delivery rather than written into dist/ or into the repo — see
+ * delivery rather than written into dist/ or into the repo: see
  * `writeNginxSnippet` and the note at the write site below.
  */
 const MAP_VARIABLE = "$project_docs_redirect";
@@ -129,7 +129,7 @@ export async function generateDocsRedirects(
 
   // Deep paths get a regex entry that carries the rest of the path across.
   // Without it `/docs/libgen-mcp/getting-started/` 404s, because an exact-key
-  // map only ever matched the two bare forms — so the stable URL worked for a
+  // map only ever matched the two bare forms, so the stable URL worked for a
   // project's front page and for nothing else in its documentation, which is
   // most of what anyone actually links to.
   //
@@ -178,7 +178,7 @@ export async function generateDocsRedirects(
 
       // Only a docs URL that is a real site root can carry a deeper path.
       // Six projects point at `github.com/<repo>#readme`, and appending to a
-      // FRAGMENT produces `…TFG-TFM_EPS#readme/manual/` — a URL that resolves
+      // FRAGMENT produces `…TFG-TFM_EPS#readme/manual/`: a URL that resolves
       // to the repo front page while looking like it worked. Verified live
       // before this guard existed. The same test governs the query string:
       // `?q=x` after a fragment is malformed.
@@ -206,7 +206,7 @@ export async function generateDocsRedirects(
   //
   // Real traffic asks for them: in 24h on 2026-08-31 the access log carried 20
   // requests to `/libgen-mcp/architecture/`, `/gitlab-mcp-server/configuration/`
-  // and eighteen more of that shape — one per path, each from a different
+  // and eighteen more of that shape: one per path, each from a different
   // address, a distributed crawl working from a URL list that lost the prefix.
   // Every one 404'd while the `/docs/` form of the same path answers 200.
   //
@@ -230,7 +230,7 @@ export async function generateDocsRedirects(
     })
     .join("\n");
 
-  const content = `# GENERATED FILE — DO NOT EDIT.
+  const content = `# GENERATED FILE: DO NOT EDIT.
 ${buildStampLine(stamp)}
 # Written by src/integrations/post-build/docs-redirects.ts on every build,
 # derived from src/content/profile/projects.yaml.
@@ -244,7 +244,7 @@ ${buildStampLine(stamp)}
 # Included at http level; consumed by the server block as:
 #     if (${MAP_VARIABLE}) { return 301 ${MAP_VARIABLE}; }
 #
-# Projects: ${pairs.length} — two exact keys (bare and trailing slash) plus two
+# Projects: ${pairs.length}, with two exact keys (bare and trailing slash) plus two
 # regexes per project that forward any deeper path to the same docs site: a
 # file (last segment with an extension) goes verbatim, a page always gets its
 # trailing slash so GitHub Pages does not add a second redirect.

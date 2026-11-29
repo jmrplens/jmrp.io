@@ -29,7 +29,7 @@
  *       kind: "offline",
  *       title: "Offline attacker",
  *       subtitle: "Dumped the flash, runs a GPU",
- *       rate: "11.16 MH/s — all 10^4 PINs in < 1 ms",
+ *       rate: "11.16 MH/s: all 10^4 PINs in < 1 ms",
  *       can: ["Read ciphertext and salt", "Run unlimited PBKDF2 on a GPU"],
  *       cannot: ["Reproduce the device secret off-chip"],
  *       stoppedBy: "Device-bound key derivation (eFuse-HMAC / NVS pepper)",
@@ -41,7 +41,7 @@
 import { getLangFromUrl, useTranslations } from "@i18n/utils";
 
 interface Lane {
-  /** "online" or "offline" — drives the accent color and default icon. */
+  /** "online" or "offline": drives the accent color and default icon. */
   kind: "online" | "offline";
   /** Lane heading. */
   title: string;
@@ -172,7 +172,7 @@ const ICON: Record<Lane["kind"], string> = {
             {lane.title}
             {lane.subtitle ? ` (${lane.subtitle})` : ""}
           </td>
-          <td>{lane.rate ?? "—"}</td>
+          <td>{lane.rate ?? "-"}</td>
           <td>{lane.can.join("; ")}</td>
           <td>{lane.cannot.join("; ")}</td>
           <td>{lane.stoppedBy}</td>

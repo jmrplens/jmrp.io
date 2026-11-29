@@ -47,6 +47,39 @@ const typeLabel: Record<EventType, string> = {
 };
 
 /**
+ * A `<time datetime>` must hold a machine-readable date, and authors also
+ * write labels such as "Before June" or "Q3 2025". Only a year, a year-month,
+ * a full date or an ISO date-time qualifies; anything else is rendered as a
+ * plain span with the same class, so the badge looks identical either way.
+ */
+const DATE_PART = /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/u;
+const CLOCK_PART = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/u;
+const ZONE_SUFFIX = /(?:Z|[+-]\d{2}:?\d{2})$/u;
+
+/**
+ * Whether a timeline date can go in a `datetime` attribute.
+ *
+ * The patterns check the shape and the ranges are checked here, which keeps
+ * each regular expression simple: a month 01-12, a day 01-31, an hour 00-23.
+ *
+ * @param date - The authored date label.
+ * @returns `true` for YYYY, YYYY-MM, YYYY-MM-DD or an ISO date-time.
+ */
+function isMachineDate(date: string): boolean {
+  const [day = "", time, extra] = date.trim().split("T", 3);
+  if (extra !== undefined || !DATE_PART.test(day)) return false;
+  const [, month = "01", dom = "01"] = day.split("-", 3);
+  if (Number(month) < 1 || Number(month) > 12) return false;
+  if (Number(dom) < 1 || Number(dom) > 31) return false;
+  if (time === undefined) return true;
+  return (
+    day.length === 10 &&
+    CLOCK_PART.test(time.replace(ZONE_SUFFIX, "")) &&
+    Number(time.slice(0, 2)) < 24
+  );
+}
+
+/**
  * Parse markdown links [text](url) to HTML anchors
  */
 function parseMarkdownLinks(text: string): string {
@@ -72,18 +105,27 @@ function parseMarkdownLinks(text: string): string {
     const eventType = event.type || "default";
     const typeClass = typeConfig[eventType];
     const label = typeLabel[eventType];
+    const DateTag = isMachineDate(event.date) ? "time" : "span";
     return (
       <li class={`tl-event ${typeClass}`}>
         <span
           class="tl-dot"
           aria-hidden="true"
         />
-        <time
+        <DateTag
           class="tl-date"
-          datetime={event.date}
+          datetime={DateTag === "time" ? event.date.trim() : undefined}
         >
-          {event.date}
-        </time>
+          {/* One nowrap span per space-separated word: the line may break
+              only at a space, never inside "Before" or after the hyphens
+              of an ISO date. */}
+          {event.date.split(" ").map((word, i) => (
+            <>
+              {i > 0 && " "}
+              <span class="tl-date-word">{word}</span>
+            </>
+          ))}
+        </DateTag>
         <div class="tl-content">
           <div class="tl-title-row">
             <span class="tl-title">{event.title}</span>
@@ -102,12 +144,16 @@ function parseMarkdownLinks(text: string): string {
 </ol>
 
 <style>
+  /* The list owns the two columns and every row adopts them (subgrid), so
+     the date column is as wide as the widest date and the content column of
+     every row starts at the same x. */
   .timeline {
     --tl-dot-size: 9px;
     --tl-dot-top: 0.25rem;
 
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: fit-content(8rem) 1fr;
+    column-gap: 1.125rem;
     padding: 1.375rem 1.125rem 0.5rem;
     margin: 1.5rem 0;
     list-style: none;
@@ -121,8 +167,8 @@ function parseMarkdownLinks(text: string): string {
   .tl-event {
     position: relative;
     display: grid;
-    grid-template-columns: 4rem 1fr;
-    gap: 1.125rem;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
     padding-bottom: 1.25rem;
     padding-left: 1.5rem;
     margin-left: 0.5rem;
@@ -153,6 +199,10 @@ function parseMarkdownLinks(text: string): string {
     font-weight: var(--fw-medium);
     line-height: 1.4;
     color: var(--color-text-muted);
+  }
+
+  .tl-date-word {
+    white-space: nowrap;
   }
 
   .tl-content {
@@ -209,7 +259,7 @@ function parseMarkdownLinks(text: string): string {
   }
 
   /*
-   * Type variants — semantic hues. The dot colour + halo (graphical, ≥3:1) and
+   * Type variants: semantic hues. The dot colour + halo (graphical, ≥3:1) and
    * the `tl-type` label text both carry the state; chip text uses the heading
    * token so it stays AA on every tint in both themes. Typed dots grow to 11px
    * and gain a 3px halo so they read as emphasized against the plain default.
@@ -244,9 +294,11 @@ function parseMarkdownLinks(text: string): string {
 
   /* Responsive */
   @media (width <= 480px) {
-    .tl-event {
-      grid-template-columns: 3.25rem 1fr;
-      gap: 0.75rem;
+    /* Narrowest column that still keeps each word whole: "Before June"
+       wraps at its space, an ISO date stays on one line. */
+    .timeline {
+      grid-template-columns: min-content 1fr;
+      column-gap: 0.75rem;
     }
 
     .tl-title-row {

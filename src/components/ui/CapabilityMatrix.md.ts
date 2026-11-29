@@ -4,8 +4,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
 /**
  * A can/can't grid: rows are subjects, columns are capabilities, and each
  * cell is the string `"yes"`, `"no"` or `"na"`. Those three tokens are the
- * component's internal vocabulary — the page never prints them, it prints the
- * author's own words ("Can" / "Cannot", "Closes" / "—") next to a glyph. So
+ * component's internal vocabulary: the page never prints them, it prints the
+ * author's own words ("Can" / "Cannot", "Closes" / a dash) next to a glyph. So
  * the cells are mapped through `yesLabel` / `noLabel` / `naLabel` before they
  * are written out: publishing a row of literal `yes`/`no` would drop the one
  * thing the author chose about the matrix.
@@ -15,8 +15,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * is unreadable. Rows whose length disagrees with the header are padded so
  * the table stays well-formed rather than silently shifting a column.
  *
- * `note` (the small line under a row label) is appended to the label after an
- * em dash — it is usually the definition of the subject (`HMAC(master,
+ * `note` (the small line under a row label) is appended to the label after a
+ * colon: it is usually the definition of the subject (`HMAC(master,
  * "vault-enc")`) and would be lost as a separate column of one-liners.
  *
  * The component's own `yesLabel`/`noLabel` defaults are hardcoded English, so
@@ -26,11 +26,11 @@ import { markdownFor } from "@utils/llms/mdx/types";
  *
  * Dropped on purpose: the check/cross icons (redundant with the word, which is
  * why the component prints both) and `ariaLabel`, which restates the grid in
- * prose for a reader who cannot see it — a reader who now has the grid.
+ * prose for a reader who cannot see it: a reader who now has the grid.
  */
 const LABEL = {
-  en: { subject: "Subject", yes: "Yes", no: "No", na: "—" },
-  es: { subject: "Sujeto", yes: "Sí", no: "No", na: "—" },
+  en: { subject: "Subject", yes: "Yes", no: "No", na: "N/A" },
+  es: { subject: "Sujeto", yes: "Sí", no: "No", na: "N/A" },
 } as const;
 
 interface Row {
@@ -60,7 +60,7 @@ export default markdownFor({
       ...columns,
     ];
     const body = rows.map((row) => {
-      const subject = row?.note ? `${row.label} — ${row.note}` : row?.label;
+      const subject = row?.note ? `${row.label}: ${row.note}` : row?.label;
       const cells = columns.map(
         (_, index) => word[row?.cells?.[index] ?? ""] ?? "",
       );

@@ -4,8 +4,8 @@
  * Split out of `html.ts` in 2026-09 (GEO audit #7, A3) for two reasons: the
  * repair stopped being about `<code>` alone, and it is the one post-build step
  * whose correctness is defined entirely by a string transform, so it is worth
- * unit-testing in isolation. The module deliberately has no runtime imports —
- * only a `CheerioAPI` type — so `node --test` can load it straight from source.
+ * unit-testing in isolation. The module deliberately has no runtime imports
+ * (only a `CheerioAPI` type) so `node --test` can load it straight from source.
  */
 import type * as cheerio from "cheerio";
 
@@ -26,7 +26,7 @@ function isTextNode(node: { nodeType?: number }): node is { data: string } & {
 }
 
 /**
- * Elements whose text is verbatim machine input or output — the bytes a reader
+ * Elements whose text is verbatim machine input or output: the bytes a reader
  * copies, pastes and runs. Typographic substitution inside any of them ships a
  * command that fails.
  *
@@ -68,7 +68,7 @@ const VERBATIM_CARDS = ".jmrp-term, .jmrp-code, .jmrp-file";
  * `data-content` is the clipboard payload `<CopyButton>` hands to
  * `navigator.clipboard`, URL-encoded. It is a second copy of the same bytes,
  * built in the component from `Astro.slots.render()`, and it is not a DOM text
- * node at all — which is why repairing only text left `<TerminalOutput>`
+ * node at all, which is why repairing only text left `<TerminalOutput>`
  * *showing* `--with-http_v3_module` while its button still *copied*
  * `—with-http_v3_module`.
  *
@@ -76,7 +76,7 @@ const VERBATIM_CARDS = ".jmrp-term, .jmrp-code, .jmrp-file";
  * {command}"). Repairing it keeps what a screen reader dictates identical to
  * what the page shows. The trade-off is deliberate and one-directional: a card
  * `title` holding an authored apostrophe would have it straightened in its
- * accessible name only — inaudible — whereas leaving it alone dictates a
+ * accessible name only (inaudible) whereas leaving it alone dictates a
  * command that does not run.
  *
  * Nothing else is touched. `title` and the prose `aria-label` of
@@ -125,9 +125,8 @@ function repairVerbatimText(text: string): string {
       .replaceAll(/[\u{2018}\u{2019}]/gu, "'")
       .replaceAll(/[\u{201C}\u{201D}]/gu, '"')
       // Only an em dash glued to a word character is a mangled `--flag`.
-      // A standalone one is authored: TimestampConverter.astro ships
-      // <code>—</code> as its empty-value placeholder, and .astro files
-      // never pass through SmartyPants at all.
+      // A standalone one can be authored, and .astro files never pass
+      // through SmartyPants at all.
       .replaceAll(/\u{2014}(?=[\p{L}\p{N}])/gu, "--")
   );
 }
@@ -192,24 +191,24 @@ function repairVerbatimAttribute(
  * verbatim machine text: inside `<code>`/`<pre>`, inside the terminal cards,
  * and inside the clipboard payload and accessible name those cards carry.
  *
- * Astro runs `remark-smartypants` at position 3 of the markdown chain — before
- * any user remark plugin and long before `rehypeRaw` — so it cannot be ordered
+ * Astro runs `remark-smartypants` at position 3 of the markdown chain (before
+ * any user remark plugin and long before `rehypeRaw`) so it cannot be ordered
  * around from `astro.config.mjs`. Backtick spans survive (they are `inlineCode`
- * mdast nodes, which SmartyPants skips), but a raw `<code>` written as HTML —
- * which is the only option inside the HTML tables this site uses — leaves its
+ * mdast nodes, which SmartyPants skips), but a raw `<code>` written as HTML
+ * (the only option inside the HTML tables this site uses) leaves its
  * contents as a plain `text` node, and that does get typographic treatment. So
  * does anything a component later lifts back out with `Astro.slots.render()`
  * and re-renders as plain text, which is how the terminal family is built.
  *
  * The damage is not cosmetic: it ships code that fails if copied. Measured on
- * the 2026-08-22 GEO audit — `‘unsafe-inline’` (invalid CSP keyword),
+ * the 2026-08-22 GEO audit: `‘unsafe-inline’` (invalid CSP keyword),
  * `return 200 “OK”;` (rejected by nginx) and `--with-http_v3_module` rendered
  * as `—with-http_v3_module` (a flag that does not exist).
  *
  * Measured again on the 2026-09-03 audit (#7, A3), 12 days and two audits
  * after the `code, pre` pass landed: 28 visible commands across 12 pages still
  * broken (`base64 —decode`, `date -d “…”`), 44 clipboard payloads and the 84
- * accessible names quoting those 28 commands — and `—with-http_v3_module`, the
+ * accessible names quoting those 28 commands; and `—with-http_v3_module`, the
  * flag this function's own comment cites as its reason to exist, was *still*
  * what the Copy button handed out on post 004, in both locales, because the
  * visible `<pre>` was repaired and the attribute beside it was not. Hence the
@@ -221,7 +220,7 @@ function repairVerbatimAttribute(
 export function restoreVerbatimTypography($: cheerio.CheerioAPI): boolean {
   let modified = false;
 
-  // Pass 1 — text. `.find("*").addBack().contents()` yields every descendant
+  // Pass 1: text. `.find("*").addBack().contents()` yields every descendant
   // node of every root, at any depth; the roots nest (a <pre> lives inside
   // `.jmrp-term__body`), so nodes are de-duplicated rather than repaired twice.
   const visited = new Set<unknown>();
@@ -243,7 +242,7 @@ export function restoreVerbatimTypography($: cheerio.CheerioAPI): boolean {
       }
     });
 
-  // Pass 2 — the copies of that text held in attributes.
+  // Pass 2: the copies of that text held in attributes.
   $(VERBATIM_CARDS)
     .find("*")
     .addBack()

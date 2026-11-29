@@ -494,13 +494,13 @@ test.describe("SEO & Metadata Checks", () => {
     const esPosts =
       content.match(/]\(https:\/\/jmrp\.io\/es\/blog\/\d{3}-[a-z0-9-]+\/\)/g) ??
       [];
-    expect(esPosts).toHaveLength(14);
+    expect(esPosts).toHaveLength(17);
 
     const esMarkdown =
       content.match(
         /]\(https:\/\/jmrp\.io\/es\/blog\/\d{3}-[a-z0-9-]+\/index\.md\)/g,
       ) ?? [];
-    expect(esMarkdown).toHaveLength(14);
+    expect(esMarkdown).toHaveLength(17);
   });
 
   test("llms.txt indexes the tool category twins", async ({ page }) => {

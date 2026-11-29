@@ -14,8 +14,8 @@ const LABEL = {
 /**
  * A stack of bands is an ordered list drawn vertically, so it becomes an ordered
  * list. What a numbered list does NOT carry is which end of the stack item 1 is,
- * and that is the whole meaning here — the top band is the caller, the bottom
- * one is the silicon — so the direction is stated once above the list.
+ * and that is the whole meaning here (the top band is the caller, the bottom
+ * one is the silicon) so the direction is stated once above the list.
  *
  * Dropped: `color` and the accent on the top band, which are emphasis, not
  * structure.
@@ -29,7 +29,7 @@ export default markdownFor({
     const order = LABEL[ctx.locale].order;
     const list = layers
       .map((layer, index) => {
-        const note = layer?.note ? ` — ${layer.note}` : "";
+        const note = layer?.note ? `: ${layer.note}` : "";
         return `${index + 1}. \`${layer?.name ?? ""}\`${note}`;
       })
       .join("\n");

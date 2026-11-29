@@ -3,8 +3,8 @@ import { markdownFor } from "@utils/llms/mdx/types";
 
 /**
  * A stack of gates that all drain to one shared failure. The gates are just a
- * list and convert cleanly, but the *shape* — pass flows down to the next
- * gate, failing ANY gate diverts to the same fail-closed sink — is drawn with
+ * list and convert cleanly, but the *shape* (pass flows down to the next
+ * gate, failing ANY gate diverts to the same fail-closed sink) is drawn with
  * arrows and boxes and exists nowhere in the props. Emitting the gates alone
  * would publish a checklist and lose the fail-closed guarantee, which is the
  * entire reason the diagram is in the post. So the structure is stated in one
@@ -15,7 +15,7 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * rather than imported: these modules keep their visible strings local.
  *
  * Dropped on purpose: the author's `ariaLabel`. Unlike the one-line structural
- * sentence, it re-enumerates every gate in prose — the list right above it.
+ * sentence, it re-enumerates every gate in prose: the list right above it.
  */
 const LABEL = {
   en: {
@@ -39,13 +39,13 @@ interface Gate {
   detail?: string;
 }
 
-/** "**label** — detail", or just the label when there is no detail. */
+/** "**label**: detail", or just the label when there is no detail. */
 const titled = (
   label: string | undefined,
   detail: string | undefined,
 ): string => {
   const head = `**${line(label)}**`;
-  return detail ? `${head} — ${line(detail)}` : head;
+  return detail ? `${head}: ${line(detail)}` : head;
 };
 
 export default markdownFor({

@@ -13,7 +13,7 @@ const LABEL = {
 } as const;
 
 /**
- * A pipeline states an order, so it becomes a numbered list — the one structure
+ * A pipeline states an order, so it becomes a numbered list: the one structure
  * markdown already has for "these happen in this sequence".
  *
  * `via` labels the arrow INTO a stage, i.e. what the previous stage hands over,
@@ -33,7 +33,7 @@ export default markdownFor({
     const via = LABEL[ctx.locale].via;
     const list = stages
       .map((stage, index) => {
-        const note = stage?.note ? ` — ${stage.note}` : "";
+        const note = stage?.note ? `: ${stage.note}` : "";
         const handover = stage?.via ? ` (${via}: ${stage.via})` : "";
         return `${index + 1}. \`${stage?.name ?? ""}\`${note}${handover}`;
       })

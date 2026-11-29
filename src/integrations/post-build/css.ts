@@ -14,7 +14,7 @@ import { getExtensionFromMime, writeHtml } from "./utils.js";
 // `ViteImageOptimizer` config: `cleanupIDs`/`removeUselessDefs` stay disabled
 // here too, and `id`/`class` are no longer stripped, because a data-URI SVG
 // extracted here can be a Mermaid diagram whose arrow markers are referenced
-// via `id`/`url(#...)` — stripping them would silently break the arrowheads.
+// via `id`/`url(#...)`: stripping them would silently break the arrowheads.
 const svgoConfig: Config = {
   multipass: true,
   plugins: [
@@ -62,15 +62,15 @@ const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 /**
  * Persistent, content-addressed cache of already-extracted asset bytes
  * (SVGO-optimized for SVG, raw otherwise), keyed by the asset's own
- * filename — itself a hash of the *decoded, pre-optimization* buffer (see
+ * filename: itself a hash of the *decoded, pre-optimization* buffer (see
  * {@link ASSET_FILENAME_HASH_LENGTH}), so it never changes for a given
  * embedded asset regardless of SVGO settings. Survives across builds since
  * `dist` is rebuilt from scratch every time, so without this every build
  * re-decodes and re-runs SVGO over every embedded icon/diagram, even ones
  * byte-identical to a previous build.
  *
- * (A second, whole-file-content cache — keyed by each CSS/HTML file's own
- * raw bytes, to skip the regex/cheerio pass entirely — was prototyped and
+ * (A second, whole-file-content cache, keyed by each CSS/HTML file's own
+ * raw bytes to skip the regex/cheerio pass entirely, was prototyped and
  * measured, then deliberately dropped; see the "css.ts whole-file cache"
  * finding in the wave report for why.)
  */
@@ -88,13 +88,13 @@ const ASSET_CACHE_MANIFEST_PATH = path.resolve(
 /**
  * Returns the installed `svgo` package version, or `"unknown"` if it can't
  * be read (e.g. an unusual `node_modules` layout). Folded into
- * {@link ASSET_CACHE_CONFIG} so an `svgo` upgrade — which can change
- * optimization output even with identical plugin params — invalidates the
+ * {@link ASSET_CACHE_CONFIG} so an `svgo` upgrade (which can change
+ * optimization output even with identical plugin params) invalidates the
  * cache instead of silently replaying bytes produced by the old version.
  *
  * `svgo`'s `package.json` isn't an exported subpath (its `exports` map only
  * lists `.` and `./browser`), so it can't be `import`ed directly under
- * Node's ESM resolution — read it off disk instead, same as `sharp` is
+ * Node's ESM resolution: read it off disk instead, same as `sharp` is
  * queried via its own `versions` API elsewhere in this pipeline.
  */
 function getSvgoVersion(): string {
@@ -167,7 +167,7 @@ function loadAssetCacheManifest(
         return manifestFile.entries;
       }
       logger.info(
-        "  SVGO/asset config changed since last build — invalidating CSS asset cache.",
+        "  SVGO/asset config changed since last build; invalidating CSS asset cache.",
       );
       fs.rmSync(ASSET_CACHE_DIR, { recursive: true, force: true });
       fs.mkdirSync(ASSET_CACHE_DIR, { recursive: true });
@@ -227,7 +227,7 @@ function pruneStaleAssetCacheEntries(
  * same directory, then `rename`s it into place, so a reader can never
  * observe a partially-written file. Synchronous, matching the rest of this
  * module's I/O style (the CSS/HTML transform loops are sequential, not
- * batched, so there's no concurrency to guard against here — this is about
+ * batched, so there's no concurrency to guard against here: this is about
  * crash-safety, not races).
  */
 function writeFileAtomicSync(destPath: string, data: Buffer): void {
@@ -277,7 +277,7 @@ export async function extractCssDataUris(
   // quoting (e.g. `url("data:image/svg+xml;utf8,%3Csvg viewBox='0 0 24
   // 24' ...")`). A character class excluding both quote types stops at the
   // first embedded quote regardless of which delimiter opened the match,
-  // so it never reaches the real closing `"` — the match silently fails
+  // so it never reaches the real closing `"`: the match silently fails
   // and zero data URIs get extracted. Only excluding the *matching* quote
   // (via the backreference) lets the other quote type appear freely inside.
   // Optimized to avoid ReDoS: the lazy quantifier is anchored by the

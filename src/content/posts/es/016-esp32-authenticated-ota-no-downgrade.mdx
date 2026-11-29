@@ -1,0 +1,769 @@
+---
+title: "OTA autenticada en ESP32: ¿qué control aún puede decir que no?"
+slug: "016-esp32-authenticated-ota-no-downgrade"
+lang: "es"
+publishedDate: 2026-11-28
+lastVerified:
+  date: 2026-11-14
+  versions:
+    - ESP-IDF 6.0.3 (OTA en un M5StickC Plus2 con un build de depuración abierto, por la red del laboratorio)
+description: "OTA autenticada y sin bajada de versión en ESP32 (ESP-IDF 6.0.3): qué frenan las comprobaciones de contraseña, placa, versión, firma y rollback, y qué no."
+coverImage: "../../../assets/images/blog/ota-no-downgrade.webp"
+lead: "En un build abierto de Kleidos, una imagen OTA está autenticada pero no firmada, así que sus comprobaciones de placa y de versión frenan errores, no atacantes; solo la firma del build endurecido las vuelve vinculantes, y su suelo de versión en eFuse, fijado en 1, aún no bloquea ninguna bajada de versión."
+author: "José Manuel Requena Plens"
+draft: false
+tags: ["Security", "Firmware", "ESP32", "Embedded"]
+topics:
+  - name: "Over-the-air update"
+    wikidata: "Q2088106"
+  - name: "ESP32"
+    wikidata: "Q27921668"
+  - name: "Code signing"
+    wikidata: "Q3338870"
+  - name: "Downgrade attack"
+    wikidata: "Q20707942"
+  - name: "Cross-site request forgery"
+    wikidata: "Q15401472"
+  - name: "Semantic versioning"
+    wikidata: "Q48029236"
+articleType: "TechArticle"
+proficiencyLevel: "Expert"
+faq:
+  - question: "¿Frena una actualización OTA autenticada a un atacante en un ESP32 sin Secure Boot?"
+    answer: "Solo hasta la contraseña. Una vez que alguien tiene la contraseña de subida, las comprobaciones de identidad de placa y de versión leen campos del descriptor de la imagen que escribió quien la sube, y en un build abierto ninguna firma los cubre. Frenan errores, como una imagen compilada para otra placa o un archivo más antiguo, no a alguien malicioso que ya está autenticado. En Kleidos, solo el build endurecido _secure verifica una firma RSA-3072 sobre la imagen, descriptor incluido, y eso convierte esas dos comprobaciones en una barrera real."
+  - question: "¿Revierte el bootloader de ESP-IDF 6.0.3 una imagen OTA tras un timeout del watchdog?"
+    answer: "No hay timeout. Con CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE, el bootloader marca una imagen nueva como PENDING_VERIFY en su primer arranque, y en el siguiente arranque, sea cual sea la causa (pánico, reinicio por watchdog, corte de corriente, botón de reset o esp_restart), marca como ABORTED una imagen que sigue sin confirmar y arranca la anterior. Un watchdog solo importa si es él quien provoca ese reinicio. Una vez que la aplicación confirma la imagen, el bootloader ya no la revierte."
+  - question: "¿Cuántas veces se puede subir el suelo anti-rollback SECURE_VERSION en un ESP32-S3?"
+    answer: "Dieciséis. ESP-IDF lee la versión de seguridad como el número de bits a 1 del campo eFuse SECURE_VERSION, y en el ESP32-S3 ese campo tiene 16 bits, así que caben 16 incrementos. En el ESP32 clásico el campo tiene 32 bits, así que 32. El contador lo sube el propio ESP-IDF cuando una imagen más nueva se marca como válida; nunca se quema a mano."
+  - question: "¿Toca el llavero de contraseñas una actualización OTA de Kleidos?"
+    answer: "No. Una actualización OTA solo escribe el slot de aplicación inactivo y la partición otadata. Nunca escribe el bootloader, la tabla de particiones, NVS ni la partición del llavero, y por eso el llavero sobrevive a una actualización por construcción, y por eso una versión que cambia la tabla de particiones no puede entregarse por el aire."
+  - question: "¿Por qué la subida de Kleidos necesita un token de sesión si el token no es secreto?"
+    answer: "Porque Basic-Auth es una credencial ambiental: el navegador la vuelve a enviar por su cuenta, así que una página de otro sitio abierta en el mismo navegador podría haber enviado un POST que la llevara. El token de sesión tiene que viajar en una cabecera propia, que otro sitio no puede poner sin un preflight de CORS que el dispositivo nunca aprueba, y que tampoco puede leer, porque el endpoint que lo entrega no envía cabeceras CORS. Demuestra que la petición salió de la propia página del dispositivo. No es una segunda contraseña: cualquier cliente de la red del dispositivo puede pedirlo."
+  - question: "¿Por qué fallaba siempre la página mínima /update de Kleidos?"
+    answer: "Enviaba la imagen como multipart/form-data, y el handler escribe en el slot el cuerpo crudo de la petición. El esp_ota_write de ESP-IDF rechaza un primer bloque cuyo primer byte no sea el magic de la imagen, 0xE9, y un cuerpo multipart empieza con los guiones del boundary, así que toda subida desde esa página acababa en un 500 en el primer bloque. Los scripts de subida de las pruebas enviaban el binario crudo, así que nadie lo vio hasta que se arregló el 2026-11-20."
+---
+
+import Callout from "@components/ui/Callout.astro";
+import TLDRSummary from "@components/ui/TLDRSummary.astro";
+import Table from "@components/ui/Table.astro";
+import Code from "@components/ui/Code.astro";
+import Pipeline from "@components/ui/Pipeline.astro";
+import MemoryMap from "@components/ui/MemoryMap.astro";
+import Mermaid from "@components/ui/Mermaid.astro";
+import CheckList from "@components/ui/CheckList.astro";
+import Timeline from "@components/ui/Timeline.astro";
+import SecurityRating from "@components/ui/SecurityRating.astro";
+import Collapsible from "@components/ui/Collapsible.astro";
+import HttpExchange from "@components/ui/HttpExchange.astro";
+import BeforeAfter from "@components/ui/BeforeAfter.astro";
+
+{/* cspell:ignore Cardputer otadata sdkconfig littlefs nothrow kble popcount reflasheando reflashearlo flashean operandos reconfiguración reconfigurar fuérzala bloqueante */}
+
+El [artículo anterior](/es/blog/015-esp32-secure-boot-flash-encryption/) de esta serie terminaba ante una puerta cerrada. Cuando un ESP32-S3 endurecido ha quemado sus eFuses en modo RELEASE, el modo de descarga por serie desaparece, y la única forma de que una imagen nueva llegue al chip es por el aire. Este artículo va de esa entrada, tal como funciona hoy en **[un gestor de contraseñas hardware que estoy construyendo](https://kleidos.dev/es/) (aún sin publicar)**: cómo llega una imagen desde un navegador hasta un slot de la flash, qué comprobaciones aún pueden rechazarla y qué hace la placa cuando la imagen nueva resulta ser mala.
+
+La forma habitual de describir una función así es una lista de casillas marcadas: subida autenticada, comprobación de versión, firma, rollback automático. Las cuatro existen en Kleidos. La pregunta útil es cuál de ellas aún puede decir que no en cada situación, porque cada una cubre un fallo distinto, y en un build abierto dos de ellas leen datos que escribió quien sube la imagen. Mi tesis es corta: **una ruta OTA es tan fuerte como la comprobación más débil que aún puede rechazar, y en un build abierto esas comprobaciones protegen contra errores, no contra atacantes.** La firma, el suelo de versión y el rollback del bootloader cubren cada uno un fallo distinto, y hoy dos de ellos tienen huecos que puedo nombrar.
+
+Como en el artículo anterior, he conservado las etiquetas de evidencia del banco de pruebas. Algunas cifras están **medidas**, y doy la placa, la imagen, la red y la fecha. Parte del comportamiento lo **leí en el código pero no lo ejecuté**, en ESP-IDF 6.0.3 o en el firmware. Una comprobación está **probada solo en el host**. Un conjunto de pruebas endurecidas está **diseñado, sin resultado registrado**. Un modo de fallo está **predicho** a partir del código. Y una lista larga **no la ha observado** nadie: nunca se ha hecho una OTA en un build endurecido, nunca ha arrancado una imagen RELEASE y no se ha medido ninguna OTA a través del punto de acceso del propio dispositivo. Todas las OTA de las que puedo darte una cifra se hicieron en un M5StickC Plus2 con un build de depuración abierto, por la red del laboratorio.
+
+<TLDRSummary title="TL;DR: qué puede aún rechazar una imagen OTA en Kleidos">
+- Una actualización OTA es **solo de aplicación**: escribe el slot de aplicación inactivo y `otadata`, nunca el bootloader, la tabla de particiones, NVS ni el llavero. Entra por **una sola ruta**, `POST /update`, en el punto de acceso del propio dispositivo, tras una **contraseña de subida por sesión** que solo aparece en la pantalla del dispositivo y, desde el 2026-11-20, un **token de sesión** que demuestra que la petición salió de la propia página del dispositivo.
+- Antes de que se mueva el slot de arranque, el firmware compara el descriptor de la candidata con el de la **imagen en ejecución**: primero la **identidad de la placa** (`project_name`), después una **versión estricta `major.minor.patch`** que no puede bajar. En un **build abierto**, ambos campos los escribió quien sube la imagen y nada los firma, así que estas comprobaciones frenan **errores**, no a alguien que ya tiene la contraseña.
+- Solo el build endurecido **`_secure`** verifica una **firma RSA-3072** al cerrar la subida y de nuevo en cada arranque. Su **suelo anti-rollback en eFuse existe pero está fijado en 1**, así que aún no bloquea ninguna bajada de versión; en el S3 puede subirse **16 veces** en toda la vida del chip.
+- El bootloader de ESP-IDF 6.0.3 revierte ante **cualquier reinicio** mientras la imagen nueva no está confirmada: **no hay temporizador**. Kleidos confirma pronto, antes de montar el llavero y antes de que el bucle principal se una al watchdog de tareas, así que un **cuelgue sin pánico** en esa ventana no se revierte solo, y un fallo **después** de la confirmación no se revierte en absoluto.
+- Medido: **unos 37 s** por actualización (2026-10-06) y **de 58 a 62 s** con un llavero lleno (2026-11-14), ambos en un M5StickC Plus2 con un build de depuración abierto por la red del laboratorio. **No se ha hecho ninguna OTA en un build endurecido, y no se ha medido ninguna a través del punto de acceso del propio dispositivo.**
+</TLDRSummary>
+
+<Collapsible title="Glosario rápido (si las actualizaciones de ESP32 no son lo tuyo)">
+- **OTA (actualización por el aire)**: instalar firmware nuevo a través de una conexión de red en lugar de un cable.
+- **Slot de aplicación · `ota_0` · `ota_1`**: las dos particiones de flash que guardan cada una una imagen de aplicación completa. Una se ejecuta; la otra recibe la actualización.
+- **`otadata`**: una partición pequeña que registra qué slot arrancar y el estado de la imagen de cada slot.
+- **Descriptor de la aplicación (`esp_app_desc_t`)**: una estructura fija dentro de toda imagen de ESP-IDF que lleva, entre otras cosas, el nombre del proyecto, la cadena de versión y una versión de seguridad.
+- **Build abierto · build `_secure`**: los builds de Kleidos sin Secure Boot ni cifrado de flash (los entornos base, `_release` y `_debug`), y los endurecidos del artículo anterior.
+- **Firma · hash de integridad**: una firma demuestra quién hizo una imagen; un hash añadido a la imagen solo demuestra que no se corrompió por el camino.
+- **`PENDING_VERIFY`**: el estado de una imagen nueva en su primer arranque, antes de que la aplicación haya confirmado que funciona.
+- **Anti-rollback · `SECURE_VERSION`**: un contador en eFuse que el bootloader compara con la versión de seguridad de cada imagen, y que rechaza las inferiores.
+- **Basic-Auth**: el inicio de sesión más simple de HTTP: un usuario y una contraseña que el navegador recuerda y vuelve a enviar con cada petición al mismo sitio.
+- **CSRF (falsificación de petición en sitios cruzados)**: una página de un sitio que hace que tu navegador envíe una petición a otro sitio, con las credenciales que el navegador guarda para ese otro sitio.
+- **Preflight de CORS**: la comprobación de permiso que hace un navegador antes de enviar ciertas peticiones entre sitios, por ejemplo cualquiera que lleve una cabecera propia.
+- **SoftAP**: el punto de acceso Wi-Fi que levanta el propio dispositivo.
+</Collapsible>
+
+---
+
+## ¿Qué sustituye en realidad una actualización OTA en Kleidos?
+
+Menos de lo que la gente espera, y es a propósito. Una actualización OTA en Kleidos escribe el **slot de aplicación inactivo** y **`otadata`**, y nada más. Nunca escribe el bootloader, la tabla de particiones, NVS ni el llavero, que es un sistema de archivos LittleFS en su propia partición. Por eso "el llavero sobrevive a una actualización" es una propiedad de la distribución de la flash y no una promesa del código de actualización: la actualización no tiene ningún camino hasta esos sectores.
+
+Esta es la tabla abierta de 8 MB, la que usan el M5StickS3, el Cardputer ADV y el M5StickC Plus2 en sus entornos base y `_release` (y los entornos de depuración del M5StickC Plus2; los demás builds de depuración usan una variante de depuración de ella):
+
+<Code lang="text" title="variants/partitions_8mb.csv (filas de datos)">
+```text
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x4000
+nvs_key,  data, nvs_keys, 0xD000,   0x1000
+otadata,  data, ota,      0xE000,   0x2000
+app0,     app,  ota_0,    0x10000,  0x2C0000
+app1,     app,  ota_1,    0x2D0000, 0x2C0000
+littlefs, data, littlefs, 0x590000, 0x260000
+```
+</Code>
+
+<MemoryMap
+  title="Distribución abierta de 8 MB: qué puede escribir una actualización OTA"
+  scale="fill"
+  ariaLabel="La distribución abierta de la flash de 8 MB desde el offset 0 hasta el final de la partición del llavero: el bootloader y la tabla de particiones en los primeros 36 KB, NVS 16 KB, nvs_key 4 KB, otadata 8 KB, app0 2.816 KB, app1 2.816 KB, y la partición del llavero, 2.432 KB. Una actualización OTA solo escribe el slot de aplicación inactivo y otadata."
+  caption="Proporciones a escala. Una actualización escribe uno de los dos slots de aplicación, el que no está en ejecución, más otadata. El bootloader, la tabla, NVS y el llavero quedan fuera de su alcance."
+  bars={[
+    {
+      label: "Flash",
+      segments: [
+        { label: "bootloader + tabla", bytes: 36864, sizeLabel: "36 KB" },
+        { label: "nvs", bytes: 16384, sizeLabel: "16 KB" },
+        { label: "nvs_key", bytes: 4096, sizeLabel: "4 KB" },
+        { label: "otadata (se escribe)", bytes: 8192, sizeLabel: "8 KB" },
+        { label: "app0", bytes: 2883584, sizeLabel: "2.816 KB" },
+        { label: "app1", bytes: 2883584, sizeLabel: "2.816 KB" },
+        { label: "llavero", bytes: 2490368, sizeLabel: "2.432 KB" },
+      ],
+    },
+  ]}
+/>
+
+Los dos slots tienen el mismo tamaño, 2.816 KB cada uno, así que, sea cual sea el que está en ejecución, el otro puede alojar la siguiente imagen. La variante endurecida del artículo anterior conserva esa propiedad aunque mueve cosas: su tabla está en `0x10000` porque el bootloader firmado no cabe por debajo de `0x8000`, sus slots empiezan en `0x20000` y `0x2E0000`, y su llavero lleva el flag `encrypted`. Las placas de 16 MB (CoreS3 SE, T-Deck y Core2 v1.3) tienen dos slots de 4.544 KB y un llavero de 7 MB.
+
+Cuánto espacio queda importa más de lo que parece, porque el tamaño del slot lo fija la tabla y la tabla no puede cambiar por el aire. El 2026-11-28, la imagen base del Cardputer ADV ocupaba 2.308.800 bytes, el 80,1 % de su slot. Una regla de tamaño anterior, del 2026-08-19, ya no se cumple.
+
+De "solo de aplicación" se siguen dos consecuencias, y las dos son límites, no funciones:
+
+- **Una versión que cambia la tabla de particiones no puede entregarse por OTA.** Va por cable, una vez, y la política de versiones del firmware trata un cambio de tabla como un cambio incompatible.
+- **El bootloader nunca se actualiza por el aire.** En una placa endurecida tampoco lo reescribe una subida posterior por cable: `esptool` se niega a escribir por debajo de `0x8000` sin `--force` cuando Secure Boot está activo, y en el S3 la protección de subida del artículo anterior se niega antes.
+
+### Las placas de 4 MB no tienen OTA
+
+Tres placas llevan solo 4 MB de flash: el M5StickC Plus 1.1, el M5StickC Plus SE y el M5Stack CoreInk. Se compilan con `NO_OTA=1` y una tabla con un único slot factory de 2.688 KB y un llavero de 1.344 KB: no hay un segundo slot en el que actualizar. `otadata` existe ahí, pero nada lo usa. El portal de administración ni siquiera registra `/update` en esas placas; el comentario del código explica por qué: si no, el propietario subiría una imagen entera solo para recibir un 500. Se actualizan reflasheando la imagen completa por USB, y el llavero sobrevive a eso mientras la distribución no cambie. Un instalador desde el navegador está aparcado hasta que haya versiones públicas; hoy se flashean con PlatformIO o `esptool`.
+
+---
+
+## ¿Cómo llega una imagen desde el navegador hasta el slot inactivo?
+
+Trece pasos, desde que el propietario desbloquea el dispositivo hasta que la imagen nueva decide si está sana. Los pasos 5 a 10 son donde viven todas las comprobaciones, y cualquier fallo en ellos aborta la sesión de escritura y deja el slot de arranque donde estaba.
+
+<Pipeline
+  title="Una actualización OTA en Kleidos, ESP-IDF 6.0.3"
+  ariaLabel="Trece etapas en orden. 1, el propietario desbloquea con el PIN y entra en el modo admin, que levanta el punto de acceso y el portal del dispositivo. 2, se deriva una contraseña de subida por sesión y se muestra en la pantalla. 3, el navegador carga la página de actualización con Basic-Auth y obtiene el token de sesión. 4, el handler rechaza si el Bluetooth no está apagado, si el cuerpo está vacío o si es mayor que el slot. 5, se abre una sesión de actualización en el slot inactivo con borrado secuencial, y ESP-IDF rechaza si la imagen en ejecución sigue sin confirmar. 6, el cuerpo fluye al slot en bloques de 4 KB, y ESP-IDF rechaza un primer bloque que no empiece por 0xE9. 7, esp_ota_end verifica la estructura y el hash de la imagen, más la firma en los builds secure. 8, la identidad de la placa debe coincidir con la de la imagen en ejecución. 9, la versión no debe ser inferior a la de la imagen en ejecución. 10, esp_ota_set_boot_partition verifica de nuevo y, en RELEASE, comprueba la versión de seguridad del eFuse. 11, el dispositivo responde 200, guarda marcadores de rollback en NVS y reinicia. 12, el bootloader marca el slot nuevo como PENDING_VERIFY y lo arranca. 13, al principio de setup el firmware confirma la imagen, la rechaza o informa de un rollback."
+  caption="Cualquier fallo en los pasos 5 a 10 aborta la sesión con esp_ota_abort, limpia la barra de progreso y responde 500 OTA failed. El slot de arranque no se mueve."
+  stages={[
+    { name: "1. Desbloqueo, modo admin", note: "PIN, luego el punto de acceso y el portal del dispositivo" },
+    { name: "2. Contraseña de sesión", note: "derivada por sesión, mostrada en pantalla", via: "HMAC" },
+    { name: "3. Página y token", note: "Basic-Auth, token de GET /api/init", via: "navegador" },
+    { name: "4. Comprobaciones previas", note: "Bluetooth apagado (503), cuerpo no vacío (400), cabe en el slot (413)", via: "POST /update" },
+    { name: "5. Abrir sesión", note: "slot inactivo, borrado secuencial; rechazada en PENDING_VERIFY", via: "begin()" },
+    { name: "6. Flujo", note: "bloques de 4 KB; el primer byte debe ser 0xE9", via: "cuerpo" },
+    { name: "7. Verificar imagen", note: "estructura + hash; firma en _secure", via: "esp_ota_end()" },
+    { name: "8. Identidad de placa", note: "project_name igual al de la imagen en ejecución", via: "descriptor" },
+    { name: "9. Versión", note: "semver estricto, no inferior a la que se ejecuta", via: "descriptor" },
+    { name: "10. Fijar slot de arranque", note: "verificar de nuevo; suelo eFuse en RELEASE", via: "set_boot_partition()" },
+    { name: "11. Reinicio", note: "200, marcadores en NVS, 2 s en pantalla, claves borradas", via: "esp_restart()" },
+    { name: "12. Bootloader", note: "NEW pasa a PENDING_VERIFY, arranca una vez", via: "siguiente arranque" },
+    { name: "13. Decidir", note: "confirmar, rechazar o informar de un rollback", via: "setup()" },
+  ]}
+/>
+
+La mayoría de los pasos son cortos; unos pocos merecen una mirada más de cerca.
+
+**Pasos 1 y 2: el dispositivo levanta su propia red.** El propietario desbloquea con el PIN y entra en el modo admin (en los Sticks, desde la entrada "WiFi Admin" de la página de ajustes del llavero). El dispositivo arranca su punto de acceso y el portal de administración, y deriva una contraseña solo para esta sesión:
+
+```text
+otaPassword = hex( HMAC-SHA256(
+    key = vaultKey,
+    msg = "kleidos-ota-v1" || sessionToken
+)[0..12) )
+```
+
+Son 12 bytes, 96 bits, escritos como 24 caracteres hexadecimales. Cambia en cada sesión, porque cambia el token de sesión, y no puede calcularse sin la clave del llavero, que el dispositivo solo tiene mientras está desbloqueado. La pantalla la muestra como `admin:` seguido de la contraseña, partida en dos medias líneas.
+
+**Paso 4: rechazos que no cuestan nada.** Antes de que el handler abra nada, responde 503 si la pila Bluetooth no está del todo apagada (más sobre eso abajo), 400 si el cuerpo está vacío y 413 si `Content-Length` es mayor que el slot que escribiría. Una petición que falla aquí nunca borra un sector.
+
+**Paso 5: un sector cada vez.** La sesión de actualización elige el slot inactivo, vuelve a comprobar el tamaño y lo abre en modo secuencial:
+
+<Code lang="cpp" title="src/platform/storage/ota.cpp (recortado)">
+```cpp
+esp_ota_begin(
+    partition,
+    OTA_WITH_SEQUENTIAL_WRITES,
+    &handle );
+```
+</Code>
+
+Con `OTA_WITH_SEQUENTIAL_WRITES`, ESP-IDF borra cada sector cuando le llegan los datos en lugar de borrar el slot entero de entrada. Ese flag está ahí por un fallo medido. El 2026-10-06, en un M5StickC Plus2 con un build de depuración, borrar los 2,4 MB de una vez bloqueaba lo suficiente como para que el watchdog del bucle saltara unos 5 segundos después de empezar la subida, y la placa se reiniciaba en cada intento. Las [notas de ajuste de OTA](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/system/ota.html#tuning-ota-performance) de Espressif describen el mismo compromiso desde el otro lado: el borrado de golpe puede ser más rápido, pero, si la partición que hay que borrar es demasiado grande, puede saltar el watchdog de tareas: "If the partition to be erased is too large, task watchdog could be triggered."
+
+El mismo paso tiene un rechazo dentro de ESP-IDF que es fácil pasar por alto. Con el rollback activado, [`esp_ota_begin()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L165) no empieza una actualización nueva mientras la propia imagen en ejecución siga sin confirmar:
+
+<Code lang="c" title="app_update/esp_ota_ops.c, esp_ota_begin(), ESP-IDF v6.0.3 (sin las trazas de log)">
+```c
+#ifdef CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
+esp_ota_img_states_t ota_state_running_part;
+if (esp_ota_get_state_partition(running_partition,
+                                &ota_state_running_part) == ESP_OK) {
+    if (ota_state_running_part == ESP_OTA_IMG_PENDING_VERIFY) {
+        return ESP_ERR_OTA_ROLLBACK_INVALID_STATE;
+    }
+}
+#endif
+```
+</Code>
+
+En Kleidos solo te encontrarías ese error si la confirmación hubiera fallado, porque el firmware confirma una imagen nueva en los primeros momentos de su primer arranque.
+
+**Paso 6: el cuerpo nunca se guarda entero.** La ruta `/update` se registra sin buffer para el cuerpo, y el handler lee la petición en bloques de 4 KB en un buffer del heap (reservado sin excepciones y puesto a cero al final) y escribe cada bloque directamente en el slot. Ocho timeouts de recepción consecutivos abortan la subida. En el primer bloque, ESP-IDF comprueba un byte:
+
+<Code lang="c" title="app_update/esp_ota_ops.c, esp_ota_write(), ESP-IDF v6.0.3 (recortado)">
+```c
+if (it->wrote_size == 0 && it->partial_bytes == 0 && size > 0) {
+    if (it->partition.final->type == ESP_PARTITION_TYPE_APP ||
+        it->partition.final->type == ESP_PARTITION_TYPE_BOOTLOADER) {
+        if (data_bytes[0] != ESP_IMAGE_HEADER_MAGIC) {
+            ESP_LOGE(TAG, "OTA image has invalid magic byte "
+                          "(expected 0xE9, saw 0x%02x)", data_bytes[0]);
+            return ESP_ERR_OTA_VALIDATE_FAILED;
+        }
+```
+</Code>
+
+Ten presente esa comprobación; explica un bug más abajo.
+
+**Pasos 7 a 10: las comprobaciones.** [`esp_ota_end()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L593) verifica la imagen (su estructura y su hash, más la firma en un build endurecido). Después se ejecutan las dos comprobaciones propias del firmware, identidad de placa y versión, y solo si pasan las dos llama a [`esp_ota_set_boot_partition()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L790), que vuelve a verificar la imagen y, en un build RELEASE, compara su versión de seguridad con el eFuse. Desde el 2026-11-21, estas llamadas se ejecutan bajo el lock que usa el firmware para el hardware criptográfico. Cada comprobación tiene su propia sección más abajo.
+
+**Pasos 11 a 13: el reinicio y la decisión.** El dispositivo responde 200, guarda dos marcadores en NVS (`attempted = true` y la versión que ejecuta ahora), muestra el resultado durante 2 segundos y reinicia: el portal se cae, las claves se borran y se ejecuta `esp_restart()`. El bootloader pasa el slot nuevo de `NEW` a `PENDING_VERIFY` y lo arranca una vez. Al principio de `setup()`, `markFirmwareValid()` decide qué significa ese arranque. Esa decisión es el tema de la sección del rollback.
+
+---
+
+## ¿Quién puede subir una imagen?
+
+Tres capas, y conviene precisar cuál de ellas es un secreto.
+
+1. **La propia red del dispositivo.** Fuera de los builds de depuración, el portal solo existe en el punto de acceso que levanta el dispositivo en modo admin, con una contraseña que muestra la pantalla. El [modelo de amenazas](https://kleidos.dev/es/security/#fam-portal) público lo describe como WPA3 con tramas de gestión protegidas y un solo cliente.
+2. **La contraseña de subida.** `GET /update` (la página mínima de actualización) y `POST /update` exigen las dos Basic-Auth con la contraseña por sesión del paso 2, comparada en tiempo constante. El navegador ve el desafío como `WWW-Authenticate: Basic realm="Kleidos OTA"`.
+3. **El token de sesión.** Desde el 2026-11-20, `POST /update` exige también el token de sesión en una cabecera `X-Session-Token`. La página de actualización lo obtiene de `GET /api/init`.
+
+Delante de las tres hay un limitador de peticiones por dirección de cliente, compartido por `/api/` y `/update`: 80 peticiones por cada 60 segundos, y 30 por cada 60 segundos para `/api/init`. Por encima del límite, el dispositivo responde 429 antes de mirar ninguna credencial. La propia página de actualización lleva una Content Security Policy que fija su único script por hash y solo permite conexiones a su propio origen. El servidor HTTP es `esp_http_server` de ESP-IDF, con una pila de tarea de 8 KB, tres sockets y una espera de recepción de 3 segundos, y no interviene ninguna biblioteca HTTP ni OTA de Arduino.
+
+<HttpExchange
+  title="Una petición de subida y las respuestas que nombra este artículo"
+  method="POST"
+  path="/update"
+  requestHeaders={[
+    { name: "Authorization", value: "Basic admin + la contraseña por sesión de la pantalla" },
+    { name: "X-Session-Token", value: "el token de GET /api/init (obligatorio desde el 2026-11-20)" },
+    { name: "Content-Type", value: "application/octet-stream" },
+  ]}
+  requestBody="la imagen cruda; su primer byte debe ser 0xE9"
+  requestBodyLang="plaintext"
+  responses={[
+    { label: "Por encima del límite de peticiones", status: 429, note: "Se envía antes de mirar ninguna credencial." },
+    { label: "Pila Bluetooth no del todo apagada", status: 503, body: "BLE active", bodyLang: "plaintext", note: "No se abre nada." },
+    { label: "Cuerpo vacío", status: 400, note: "No se abre nada." },
+    { label: "Content-Length mayor que el slot", status: 413, statusText: "Content Too Large", note: "No se borra ningún sector." },
+    { label: "Falla una comprobación de los pasos 5 a 10", status: 500, body: "OTA failed", bodyLang: "plaintext", note: "La sesión se aborta y el slot de arranque no se mueve." },
+    { label: "Pasan todas las comprobaciones", status: 200, tone: "good", verdict: "Actualización aceptada", note: "Marcadores en NVS, 2 s en pantalla, luego esp_restart()." },
+  ]}
+  caption="La petición que envía hoy un navegador desde la propia página del dispositivo, y las seis respuestas que describe este artículo. 503, 400 y 413 llegan antes de que se borre nada; solo 500 y 200 significan que la imagen llegó al slot."
+/>
+
+El token es la capa que se malinterpreta, así que esto es lo que no es: **no es una segunda contraseña.** `GET /api/init` se lo entrega a cualquier cliente de la red del dispositivo, sujeto solo al limitador de peticiones. El único secreto de esta ruta es la contraseña de subida de la pantalla del dispositivo. Lo que añade el token es una prueba de que la petición salió de la propia página del dispositivo y no de otro sitio abierto en el mismo navegador. Esa distinción viene de un agujero.
+
+### El agujero cerrado el 2026-11-20
+
+Basic-Auth tiene una propiedad cómoda para las personas y cómoda para los atacantes: es una **credencial ambiental**. Una vez que has escrito la contraseña de un sitio, el navegador la guarda y la adjunta por su cuenta a todas las peticiones posteriores a ese sitio, la inicie quien la inicie.
+
+Hasta el 2026-11-20, la contraseña de subida era lo único que exigía `POST /update`. Así que el análisis que hay detrás del arreglo es este: una página de otro sitio, aún abierta en el mismo navegador mientras el propietario estaba conectado al punto de acceso del dispositivo y ya había iniciado sesión en la página de actualización, podía enviar un `POST /update` entre sitios del tipo que los navegadores envían sin pedir permiso antes. No puede leer la respuesta. No le hace falta: el navegador habría adjuntado la contraseña recordada, y en un build abierto el dispositivo acepta una imagen sin firmar cuyo nombre y versión superen las comprobaciones de abajo.
+
+El arreglo convierte la petición en una que una página ajena no puede producir. El token tiene que viajar en una cabecera propia, y un navegador no envía una petición entre sitios con una cabecera propia sin un preflight de CORS, que el dispositivo nunca aprueba. Tampoco puede la página ajena averiguar el token, porque `/api/init` no envía cabeceras CORS, así que el navegador se niega a dejar que otro origen lea su respuesta.
+
+Dos salvedades honestas. **Este ataque es el análisis del arreglo: no hay prueba de explotación en un navegador real.** No la construí. Y no se ha vendido ningún dispositivo Kleidos, así que ningún dispositivo de un cliente llevó nunca el agujero. En un build endurecido se habría topado con la comprobación de firma de todos modos; importaba en los builds abiertos, que es justo donde nada más se interpone entre una petición autenticada y una imagen nueva.
+
+### La página que nunca funcionó
+
+El mismo commit arregló un segundo problema en la misma ruta, y este me parece más instructivo. La página mínima `/update` enviaba la imagen como `multipart/form-data`, el formato que produce por defecto una subida de archivo en HTML. El handler escribe en el slot el cuerpo crudo de la petición. Un cuerpo multipart empieza con su línea de boundary, dos guiones y una cadena aleatoria, y el primer byte que espera ESP-IDF es el magic de la imagen, `0xE9`. Así que `esp_ota_write()` rechazaba el primer bloque, la sesión se abortaba y la página respondía 500. **Siempre.** No corrompía un slot ni escribía nada útil; simplemente fallaba siempre.
+
+<BeforeAfter beforeLabel="La página hasta el 2026-11-20" afterLabel="La página desde el 2026-11-20">
+<div slot="before">
+
+`Content-Type: multipart/form-data`
+
+El cuerpo empieza con la línea de boundary, dos guiones y una cadena aleatoria, así que su primer byte no es `0xE9`. `esp_ota_write()` rechaza el primer bloque y la página responde **500**.
+
+</div>
+<div slot="after">
+
+`Content-Type: application/octet-stream`
+
+El cuerpo es la imagen cruda, como la enviaban siempre los scripts de subida de QA. Su primer byte es el magic de la imagen, `0xE9`, y los bloques fluyen al slot.
+
+</div>
+</BeforeAfter>
+
+Nadie lo vio porque las herramientas de prueba nunca usaban la página. Los scripts de subida de QA enviaban el binario crudo, como `application/octet-stream`, y esas subidas funcionaban. Desde el 2026-11-20, la página también envía el binario crudo. Es un bug pequeño con una forma conocida: el camino que ejercitaban las pruebas no era el camino que usaría una persona.
+
+### Una ruta entre varias
+
+El portal sirve más que `/update`, y un arreglo en el servidor compartido merece una línea. Hasta el 2026-11-14, toda ruta con cuerpo reservaba el cuerpo entero, hasta un techo común de 64 KB, antes de que su propio handler aplicara su límite, así que una petición autenticada que debería llevar unos pocos bytes podía hacer que el dispositivo buscara 64 KB de heap contiguo. Desde entonces, cada ruta se registra con su propio techo (2 KB para las peticiones de control, 64 KB solo para las importaciones de archivo completo, y así), un cuerpo declarado mayor se rechaza con 413 antes de reservar un byte, y las respuestas distinguen 413 (demasiado grande), 503 (sin memoria) y 400 (transferencia cortada). `/update` nunca formó parte de ese problema: fluye a un buffer de 4 KB desde que su buffer pasó de la pila al heap el 2026-06-19.
+
+---
+
+## ¿Por qué tiene que estar apagado el Bluetooth antes de una subida?
+
+Kleidos también es un teclado Bluetooth, y la regla del proyecto es que Bluetooth Low Energy (BLE) y el portal Wi-Fi nunca funcionan a la vez: nada de advertising BLE durante una OTA, nunca.
+
+Cómo lo hace cumplir el firmware depende del estado de la pila BLE cuando el propietario pide el modo admin. Si la pila sigue levantada, el dispositivo pone un flag en la memoria RTC (la pequeña memoria que sobrevive a un reset), muestra un aviso y **reinicia**; tras el siguiente desbloqueo, otra vez con el PIN, llega directamente al portal. Si la pila ya está del todo apagada, el punto de acceso arranca en el mismo arranque, sin reiniciar. El flag solo encamina: decide a qué pantalla lleva el desbloqueo y no concede nada.
+
+Detrás de eso hay una segunda comprobación, en el propio handler de subida, desde el 2026-07-07:
+
+<Code lang="cpp" title="src/web/admin_ota_upload.cpp">
+```cpp
+if ( kble::Facade::state()
+     != kble::StackState::OFF ) {
+    KLEIDOS_LOGE(
+        kTag,
+        "OTA refused: BLE stack not OFF"
+    );
+    ctx.req.send( 503, "text/plain",
+                  "BLE active" );
+    return;
+}
+```
+</Code>
+
+El código da tres razones para la regla, y no pesan todas lo mismo:
+
+- **Un fallo en el S3.** Levantar el Wi-Fi tras desmontar NimBLE en el mismo arranque hizo una vez que el driver de Wi-Fi leyera estructuras de NVS que ya se habían liberado, y el chip entró en pánico. Eso fue en la época de una biblioteca BLE anterior. Hoy el código solo reinicia si la pila sigue levantada, y no encontré ninguna medición que diga si el fallo sigue ocurriendo con el host BLE actual. Así que no lo presento como un hecho medido sobre el firmware de hoy: es la razón por la que existe la regla.
+- **Coexistencia de radio** mientras se escribe una actualización.
+- **RAM.** En las placas sin PSRAM (Plus SE, Plus 1.1 y Cardputer ADV), el punto de acceso tiene que arrancar con el framebuffer en sombra, de unos 64 KB, ya liberado.
+
+---
+
+## ¿Qué frenan las comprobaciones de identidad y de versión, y qué no?
+
+Son las dos comprobaciones que el firmware añade sobre ESP-IDF, en los pasos 8 y 9. Las dos comparan el descriptor de la imagen candidata con el descriptor de la imagen **en ejecución**, y las dos fallan en cerrado.
+
+### ¿Para qué placa es esta imagen?
+
+La primera pregunta es a qué producto pertenece la imagen, porque comparar las versiones de dos productos distintos no tiene sentido. Cuatro modelos de Kleidos (StickS3, CoreS3 SE, T-Deck y Cardputer) usan el mismo ESP32-S3, y el bootloader solo comprueba el ID del chip. Sin otra comprobación, una imagen del T-Deck pasaría en un StickS3. Así que cada variante estampa `kleidos-<variant>` en el `project_name` del descriptor, y la candidata debe llevar el mismo nombre que la imagen en ejecución o la sesión falla con `ESP_ERR_OTA_VALIDATE_FAILED`.
+
+Los campos de la candidata se tratan como datos no fiables. El propio comentario del firmware lo dice sin rodeos, el descriptor candidato lo aporta el atacante: "The candidate descriptor is attacker-supplied". Los campos se copian en un buffer un byte más ancho que el campo, para que siempre exista un terminador, y `project_name` se mide con una longitud acotada de 32 bytes y se rechaza si no termina dentro de su campo.
+
+Dos detalles que conviene conocer antes de fiarse de esta comprobación:
+
+- **La identidad es por placa, no por tipo de build.** Todos los entornos de una variante estampan el mismo nombre (los siete entornos del StickS3 dicen `kleidos-sticks3`). En una placa abierta, una imagen `_debug` de la misma placa y versión pasa las dos comprobaciones.
+- **La primera actualización con identidad estampada va por cable.** Una placa que aún ejecuta una imagen de antes de que existiera la comprobación, cuyo nombre es simplemente `kleidos`, no acepta por el aire la primera imagen que dice `kleidos-<variant>`. Esa única actualización hay que hacerla una vez por USB.
+
+### ¿Va hacia atrás?
+
+La segunda comprobación es un suelo de versión en software. La versión vive en un solo archivo, `version.txt`, en la raíz del repositorio: una línea, estrictamente `major.minor.patch`, hoy `0.1.0`. ESP-IDF la lee de forma nativa como `PROJECT_VER` y la estampa en el campo `version` del descriptor. El build **falla** si el archivo no existe, tiene más de una línea o no es `N.N.N`; si no, ESP-IDF recurriría a `git describe`, y una cadena de versión así haría que la comprobación rechazara todas las actualizaciones. Una comprobación de variante prohíbe las dos opciones de Kconfig que fijarían la versión desde la configuración, así que hay exactamente una fuente.
+
+El parser es estricto a propósito. Tres campos decimales y nada detrás:
+
+<Code lang="cpp" title="src/ota/ota_state_logic.cpp (extractos)">
+```cpp
+// Reject trailing characters (e.g. ".4" or "-rc1"): strict 3-field only.
+return *p == '\0';
+
+// Overflow guard: fail closed rather than wrapping silently.
+if ( v > ( ~0u - digit ) / 10u ) {
+    return false;
+}
+```
+</Code>
+
+Así que `1.0.0-rc1` y `1.0.0.1` se rechazan, un campo que desborda se rechaza en lugar de dar la vuelta, y una versión vacía, nula o mal formada en cualquiera de los dos lados se rechaza. Después, la comparación:
+
+<Code lang="cpp" title="src/ota/ota_state_logic.cpp">
+```cpp
+// candidate >= running?
+if ( cMaj != rMaj ) {
+    return cMaj > rMaj;
+}
+if ( cMn != rMn ) {
+    return cMn > rMn;
+}
+return cPat >= rPat;
+```
+</Code>
+
+Igual se acepta, así que reinstalar la misma versión funciona; superior se acepta; inferior se rechaza con `ESP_ERR_INVALID_VERSION`. Los dos operandos salen de imágenes, la partición candidata y la que se ejecuta, no de una constante compilada en el firmware:
+
+<Code lang="cpp" title="src/platform/storage/ota.cpp (recortado)">
+```cpp
+const char* runningVersion = runningOk ? runningDesc.version : nullptr;
+// ...
+if ( const char* candidateVersion =
+         candidateOk ? candidateVersionText.data() : nullptr;
+     !::kleidos::ota::versionIsAcceptable( runningVersion,
+                                           candidateVersion ) ) {
+```
+</Code>
+
+Ese último punto tiene historia. La primera comprobación de versión, del 2026-07-04, comparaba una macro de tiempo de compilación con la cadena `git describe` de la imagen, y rechazaba **todas** las actualizaciones. La comparación de imagen en ejecución contra imagen candidata la sustituyó el 2026-07-07. El parser, la comparación y la comprobación de identidad están cubiertos por 47 casos de prueba nativos en `test/ota/test_ota_state_logic/`.
+
+La política de versiones durante `0.x` mantiene honesto el contador: MINOR sube con un cambio incompatible (formato del llavero, derivación de claves, API del portal, protocolo OTA, tabla de particiones), PATCH con uno compatible, y ningún contador baja nunca.
+
+<Callout type="warning" title="Una trampa de PlatformIO con version.txt">
+El comentario de `CMakeLists.txt` dice que editar `version.txt` fuerza una reconfiguración. Eso vale para CMake a secas, no para el flujo de PlatformIO: el builder `espressif32` no vigila el archivo cuando decide si reconfigurar. Tras subir la versión, fuérzala (`pio run -t clean`, o haz touch de `CMakeLists.txt`) y comprueba el resultado en el dispositivo antes de fiarte de ella.
+</Callout>
+
+### Lo que valen estas dos comprobaciones
+
+Esta es la frase que este artículo existe para decir con claridad. **En un build abierto, las dos comprobaciones protegen contra errores, no contra un atacante.** El descriptor que leen es parte de la imagen, y la imagen viene de quien la sube. Alguien que tiene la contraseña de subida puede compilar una imagen que diga `kleidos-sticks3` y `9.9.9` y contenga cualquier cosa. En un build abierto nada firma esos campos, así que las comprobaciones no tienen nada contra lo que contrastarlos.
+
+Lo que sí frenan es real, y es el caso común: la imagen compilada para la placa equivocada, el archivo viejo sacado de la carpeta equivocada, la bajada de versión que nadie pretendía. Un error autenticado es mucho más probable que un atacante autenticado en un dispositivo cuya contraseña aparece en su propia pantalla, y las dos comprobaciones se ganan su sitio por eso.
+
+<Callout type="keypoint" title="Mismas comprobaciones, distinto valor">
+Las comprobaciones de identidad y de versión se ejecutan igual en los builds abiertos y en los endurecidos. Lo que cambia entre ellos es si se puede confiar en el descriptor que leen. En un build abierto, no: ahí la OTA está autenticada, pero no firmada. En `_secure`, la firma cubre el descriptor, y las dos comprobaciones se convierten en una barrera real.
+</Callout>
+
+Y nada de esto cubre el cable. En un build abierto, un reflasheo por USB escribe cualquier imagen: estas comprobaciones solo viven en la ruta OTA. En un build `_secure` RELEASE, el modo de descarga de la ROM está cerrado, así que la ruta del cable desaparece, como mostró el artículo anterior.
+
+---
+
+## ¿Qué añade la firma en un build endurecido?
+
+En los builds `_secure`, ESP-IDF comprueba una firma RSA-3072 de Secure Boot v2 sobre la imagen entera al cerrar la subida, antes de que se ejecuten las comprobaciones propias del firmware, y el bootloader la vuelve a comprobar en cada arranque. El mecanismo es una opción de configuración, `CONFIG_SECURE_SIGNED_ON_UPDATE=y`, que [`esp_image_format.c`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/esp_image_format.c#L36) convierte en comprobación de firma en el lado de la aplicación:
+
+<Code lang="c" title="bootloader_support/src/esp_image_format.c, ESP-IDF v6.0.3">
+```c
+#ifdef BOOTLOADER_BUILD
+#ifdef CONFIG_SECURE_SIGNED_ON_BOOT
+#define SECURE_BOOT_CHECK_SIGNATURE 1
+#else
+#define SECURE_BOOT_CHECK_SIGNATURE 0
+#endif
+#else /* !BOOTLOADER_BUILD */
+#ifdef CONFIG_SECURE_SIGNED_ON_UPDATE
+#define SECURE_BOOT_CHECK_SIGNATURE 1
+#else
+#define SECURE_BOOT_CHECK_SIGNATURE 0
+#endif
+#endif
+```
+</Code>
+
+`esp_ota_end()` llega a ese código a través de su verificación de la partición nueva, así que una imagen sin firmar, o firmada con otra clave, falla en el paso 7 y el slot de arranque nunca se mueve. La clave pública viaja en el bloque de firma de cada imagen; el chip solo guarda su resumen SHA-256 en un eFuse, quemado en el primer arranque endurecido ([el artículo anterior](/es/blog/015-esp32-secure-boot-flash-encryption/#paso-1-secure-boot-v2-confirma-su-propio-lote) tiene los detalles).
+
+Los builds abiertos no van sin verificar, y es un malentendido frecuente. También comprueban la imagen en cada arranque, por **integridad**: el bootloader valida la estructura, el checksum y el SHA-256 añadido a la imagen. [`BOOTLOADER_SKIP_VALIDATE_ON_POWER_ON`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader/Kconfig.projbuild#L347) vale `n` por defecto, y ningún fragmento de Kleidos lo cambia. Un hash añadido detecta una imagen corrupta. No dice nada de quién la compiló.
+
+<Table title="Builds abiertos frente a _secure: qué verifica una imagen OTA">
+  <thead>
+    <tr>
+      <th scope="col">Comprobación</th>
+      <th scope="col">Builds abiertos (base, `_release`, `_debug`)</th>
+      <th scope="col">`_secure`</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Firma de la imagen</td>
+      <td>**Ninguna**</td>
+      <td>RSA-3072, Secure Boot v2</td>
+    </tr>
+    <tr>
+      <td>Se comprueba al cerrar la subida</td>
+      <td>Estructura, checksum, SHA-256 añadido (integridad)</td>
+      <td>Integridad **y** firma</td>
+    </tr>
+    <tr>
+      <td>Se comprueba en cada arranque</td>
+      <td>Integridad (hash)</td>
+      <td>Integridad y firma, por el bootloader</td>
+    </tr>
+    <tr>
+      <td>Contraseña de subida y token de sesión</td>
+      <td>Obligatorios</td>
+      <td>Obligatorios</td>
+    </tr>
+    <tr>
+      <td>Identidad de placa y suelo de versión</td>
+      <td>Se ejecutan, pero leen campos que escribió quien sube la imagen: **frenan errores**</td>
+      <td>Se ejecutan sobre un descriptor firmado: **frenan errores e imágenes ajenas**</td>
+    </tr>
+    <tr>
+      <td>Anti-rollback en eFuse</td>
+      <td>No</td>
+      <td>Solo en RELEASE, suelo fijado en 1</td>
+    </tr>
+    <tr>
+      <td>Ruta del cable</td>
+      <td>Un reflasheo por USB escribe cualquier imagen</td>
+      <td>RELEASE: modo de descarga cerrado, la OTA es la única entrada</td>
+    </tr>
+    <tr>
+      <td>OTA observada en hardware</td>
+      <td>Sí (build de depuración, red del laboratorio)</td>
+      <td>**Nunca**</td>
+    </tr>
+  </tbody>
+</Table>
+
+Incluso con la firma, la comprobación de identidad sigue siendo por placa y no por tipo de build, así que lo que estrecha la firma no es "qué build" sino "quién pudo producir la imagen": solo alguien que tenga la clave de firma.
+
+ESP-IDF también ofrece actualizaciones firmadas sin Secure Boot por hardware: su página de OTA señala que la verificación de actualizaciones OTA firmadas puede hacerse incluso sin activar el secure boot por hardware, "The verification of signed OTA updates can be performed even without enabling hardware secure boot", mediante `CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT` y `CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT` ([actualizaciones OTA seguras sin Secure Boot](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/system/ota.html#secure-ota-updates-without-secure-boot)). Los builds abiertos de Kleidos no la usan. La menciono porque marca dónde está de verdad el hueco de los builds abiertos; no cerraría la ruta del cable, que en un build abierto escribe cualquier cosa.
+
+### Qué existe para esta configuración, y qué se ha ejecutado
+
+**No se ha hecho ninguna OTA en un build endurecido, en ninguna placa.** Lo dice la propia documentación de QA del firmware, y lo digo yo. Hay un conjunto de pruebas preparado para la placa de banco endurecida del artículo anterior: una actualización firmada que debería aceptarse, una imagen sin firmar y otra firmada con otra clave que deberían acabar en un 500, la imagen de otra placa que la comprobación de identidad debería rechazar, una versión inferior que debería rechazarse y una igual que debería aceptarse, un reinicio antes de la confirmación que debería revertir, y un fallo después de la confirmación. Están **diseñadas, sin resultado registrado**. En palabras del documento de QA, nada de esto se ha observado aún: "None of this has been observed yet." Todo lo que dice esta sección sobre `_secure` está leído en el código.
+
+---
+
+## ¿Por qué el suelo de versión en eFuse aún no bloquea una bajada de versión?
+
+El suelo en software de la sección anterior compara la candidata con la imagen en ejecución. El suelo en hardware la compara con el chip. ESP-IDF lo llama anti-rollback: cada imagen lleva una versión de seguridad (`CONFIG_BOOTLOADER_APP_SECURE_VERSION`, guardada en el descriptor), y un campo eFuse, `SECURE_VERSION`, guarda un suelo que solo sube. Solo se configura en el fragmento de producción, el que hace de `_secure` un build RELEASE:
+
+<Code lang="text" title="sdkconfig.secure.prod.opt-in (extracto)">
+```text
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK=y
+CONFIG_BOOTLOADER_APP_SECURE_VERSION=1
+```
+</Code>
+
+Vuelve a leer la última línea: **1**. Todos los builds de la flota llevan la versión de seguridad 1, así que hoy el eFuse no bloquea ninguna bajada entre dos versiones de Kleidos. El suelo solo empieza a proteger algo cuando una versión de seguridad sube el número antes de firmarse. `_secure_dev` y la imagen de banco no llevan este fragmento en absoluto, así que no tienen anti-rollback en eFuse; la placa de banco lee `SECURE_VERSION = 0`.
+
+Lo que hace ESP-IDF 6.0.3 con el número, una vez subido, merece conocerse, porque nada de ello es manual. [`esp_ota_set_boot_partition()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L809) rechaza una candidata por debajo del suelo y la borra:
+
+<Code lang="c" title="app_update/esp_ota_ops.c, esp_ota_set_boot_partition(), ESP-IDF v6.0.3 (recortado)">
+```c
+#ifdef CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK
+esp_app_desc_t partition_app_desc;
+esp_err_t err = esp_ota_get_partition_description(partition,
+                                                  &partition_app_desc);
+if (err != ESP_OK) {
+    return err;
+}
+
+if (esp_efuse_check_secure_version(
+        partition_app_desc.secure_version) == false) {
+    // log: "...secure version is lower than stored in efuse.
+    //       Partition will be erased."
+    esp_err_t err = esp_partition_erase_range(partition, 0,
+                                              partition->size);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return ESP_ERR_OTA_SMALL_SEC_VER;
+}
+#endif
+```
+</Code>
+
+El suelo lo sube el propio ESP-IDF, en dos sitios: la aplicación lo sube a la versión de seguridad de la imagen en ejecución cuando [marca esa imagen como válida](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L1025), y el bootloader hace lo mismo [cuando arranca una imagen que ya es válida](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/bootloader_utility.c#L455). El bootloader además se salta cualquier slot cuya versión de seguridad esté por debajo del suelo cuando elige qué arrancar. Nadie quema este eFuse a mano.
+
+### Cuántas subidas caben
+
+La respuesta está en cómo se lee el valor. [`esp_efuse_read_secure_version()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/efuse/src/esp_efuse_fields.c#L44) no lee un número binario; cuenta los bits a 1:
+
+<Code lang="c" title="efuse/src/esp_efuse_fields.c, ESP-IDF v6.0.3">
+```c
+uint32_t esp_efuse_read_secure_version(void)
+{
+    uint32_t secure_version = 0;
+    size_t field_size = esp_efuse_get_field_size(ESP_EFUSE_SECURE_VERSION);
+    size_t size = MIN(APP_SEC_VER_SIZE_EFUSE_FIELD, field_size);
+    esp_efuse_read_field_blob(ESP_EFUSE_SECURE_VERSION, &secure_version, size);
+    return __builtin_popcount(secure_version & ((1ULL << size) - 1));
+}
+```
+</Code>
+
+Un bit de eFuse solo puede pasar de 0 a 1, así que un contador hecho de fusibles es un contador unario: la versión *n* son *n* bits a 1. En el ESP32-S3 el campo tiene [16 bits](https://github.com/espressif/esp-idf/blob/v6.0.3/components/efuse/esp32s3/esp_efuse_table.csv#L179), lo que da **16 subidas en toda la vida del chip**; en el ESP32 clásico tiene [32 bits](https://github.com/espressif/esp-idf/blob/v6.0.3/components/efuse/esp32/esp_efuse_table.csv#L122). La [sección de anti-rollback](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/system/ota.html#anti-rollback) de Espressif dice lo mismo, que solo se puede hacer un anti-rollback 16 veces: "This means that only 16 times you can do an anti-rollback." Es fácil leer "campo de 16 bits" y pensar en 65.535. Son 16.
+
+Ese presupuesto cambia cómo debería usar el número un proyecto. Dieciséis son de sobra si solo se mueve en las versiones de seguridad, las que arreglan algo que una imagen más antigua dejaría volver a alcanzar a un atacante. Se agotan rápido si sigue a la versión normal.
+
+Un script pequeño, `scripts/bump_secure_version.py`, gestiona el número desde el 2026-07-04: lo sube en uno, se niega a bajarlo y se niega a pasar de 16, y la CI ejecuta su modo `--check`. Hoy esa comprobación pasa sin significar gran cosa. Compara con la etiqueta más reciente que encuentra, y el repositorio aún no tiene etiquetas de versión, solo una etiqueta de archivo. No ha habido nada con lo que comparar.
+
+Nada de esto se ha ejecutado en silicio: **nunca ha arrancado una imagen RELEASE**.
+
+---
+
+## ¿Qué pasa si la imagen nueva no arranca?
+
+Es la tercera comprobación, y la que más a menudo se describe a la ligera. El rollback del bootloader está activado en **todos** los builds de Kleidos desde el 2026-07-07 (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y` en el fragmento base de la flota). Entre el 2026-07-04 y el 2026-07-07 solo estaba en el fragmento RELEASE de `_secure`, y en junio no estaba en ningún build.
+
+<Mermaid
+  caption="Estados de una imagen OTA nueva con el rollback activado, ESP-IDF 6.0.3"
+  ariaLabel="Diagrama de estados. Tras una subida correcta, esp_ota_set_boot_partition marca el slot nuevo como NEW. En el siguiente arranque, el bootloader cambia NEW a PENDING_VERIFY y arranca la imagen una vez. Si el firmware la confirma, la imagen pasa a VALID. Si antes ocurre cualquier reinicio, por un pánico, un reinicio por watchdog, un corte de corriente, el botón de reset o esp_restart, el bootloader la marca como ABORTED y arranca la imagen anterior. Si el firmware la rechaza, un camino probado solo en el host, pasa a INVALID y arranca la imagen anterior. Una imagen VALID que falla más tarde no se revierte."
+  maxWidth="560px"
+>
+```mermaid-render
+flowchart TD
+    U["La subida pasa los pasos 5 a 10"] --> N["NEW"]
+    N -->|"siguiente arranque: bootloader"| P["PENDING_VERIFY<br/>arranca una vez"]
+    P -->|"markFirmwareValid()<br/>confirma"| V["VALID"]:::success
+    P -->|"antes, cualquier<br/>reinicio"| A["ABORTED<br/>arranca la imagen anterior"]:::warning
+    P -->|"RejectImage<br/>(probado en el host)"| I["INVALID<br/>arranca la imagen anterior"]:::warning
+    V -->|"fallo más tarde"| L["Sigue VALID<br/>sin rollback"]:::danger
+```
+</Mermaid>
+
+### El bootloader no espera a nadie
+
+Esto es lo que hace el bootloader de ESP-IDF 6.0.3 cuando lee `otadata`, según [`bootloader_utility.c`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/bootloader_support/src/bootloader_utility.c#L395):
+
+<Code lang="c" title="bootloader_support/src/bootloader_utility.c, ESP-IDF v6.0.3 (sin las trazas de log)">
+```c
+#ifdef CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
+    bool write_encrypted = esp_efuse_is_flash_encryption_enabled();
+    for (int i = 0; i < 2; ++i) {
+        if (otadata[i].ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
+            otadata[i].ota_state = ESP_OTA_IMG_ABORTED;
+            write_otadata(&otadata[i],
+                          bs->ota_info.offset + FLASH_SECTOR_SIZE * i,
+                          write_encrypted);
+        }
+    }
+#endif
+```
+</Code>
+
+No hay ningún reloj. Si el bootloader encuentra una imagen aún en `PENDING_VERIFY`, el arranque anterior terminó antes de que la aplicación la confirmara, y la razón da igual: pánico, reinicio por watchdog, corte de corriente, botón de reset o un `esp_restart()` deliberado. La imagen pasa a `ABORTED` y arranca la anterior. La [sección de rollback](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/system/ota.html#app-rollback) de Espressif lo resume en una línea, una aplicación nueva solo tiene un intento para arrancar con éxito: "a new application has only one attempt to boot successfully."
+
+Así que "el dispositivo revierte si el firmware nuevo no confirma dentro del timeout del watchdog" no es como funciona. Un watchdog solo importa si es él quien provoca el reinicio, y eso depende de qué esté vigilando en ese momento.
+
+### Cuándo confirma Kleidos
+
+El `setup()` del firmware se ejecuta en este orden:
+
+1. `beginBeforeHal()`
+2. `beginHal()`, que ejecuta `hal::begin()`: pantalla, botones, alimentación
+3. `beginServices()`
+4. `markFirmwareValid()`: la decisión
+5. `offerSdFirmware()` (la ruta de la tarjeta, abajo)
+6. todo lo demás, incluido el montaje del llavero; el bucle principal se suscribe al watchdog de tareas (5 s) solo a partir de este punto, y el watchdog arranca sin vigilar las tareas idle
+
+Así que una imagen nueva se confirma **muy pronto**: después de que se levanten el hardware y los servicios, antes de montar el llavero y antes de que se vigile el bucle. Eso tiene tres consecuencias, y prefiero enunciar las tres en lugar de solo la cómoda:
+
+- **Una imagen que falla o se reinicia mientras levanta el hardware y los servicios se revierte.** Ese es el caso que cubre el rollback.
+- **Una imagen que se cuelga sin entrar en pánico en esa ventana no se reinicia sola**, porque aún no la vigila nada. Se revierte en el siguiente reset manual o corte de corriente, porque sigue en `PENDING_VERIFY`, pero hasta que alguien pulsa un botón se queda ahí sin más.
+- **Un fallo después de la confirmación no se revierte.** La introducción del PIN, la pantalla de inicio y el Bluetooth se ejecutan todos después de `markFirmwareValid()`. Una imagen que rompe cualquiera de ellos ya es `VALID`.
+
+El propio consejo de Espressif apunta en la misma dirección desde el otro lado, hacer el autotest lo antes posible para evitar un rollback por pérdida de alimentación: "Perform the self-test procedure as quickly as possible, to prevent rollback due to power loss." Confirmar pronto protege una imagen buena de un corte de corriente inoportuno. El precio es una lista corta de lo que demuestra la confirmación.
+
+### Qué puede ser la decisión
+
+`markFirmwareValid()` tiene cuatro resultados: confirmar la imagen, rechazarla, informar de un rollback o no hacer nada (un arranque normal).
+
+**El rechazo** se añadió el 2026-11-07, para un caso concreto. Antes de confirmar, el firmware pregunta si la ruta de lectura del llavero rechazaría el llavero: un mapeo de memoria que no cabe, o cifrado de flash sobre una partición que no tiene el flag para ello. Si lo rechazaría, la decisión se convierte en un rechazo, y el firmware marca la imagen en ejecución como inválida bajo el lock criptográfico y reinicia, así que arranca la imagen anterior. No monta nada para averiguarlo. Este camino está **probado solo en el host**: las pruebas nativas son la única evidencia, y no se ha ejecutado en ninguna placa.
+
+**Informar de un rollback** usa los dos marcadores de NVS del paso 11. Si los marcadores dicen que se intentó una actualización y la versión en ejecución es igual a la registrada antes de la actualización, la actualización no prendió, y el dispositivo muestra un aviso bloqueante. Los marcadores se borran siempre después de la decisión. Solo los escriben la actualización del portal y la actualización por tarjeta del portal, lo que importa en la siguiente sección.
+
+---
+
+## ¿Hay otra entrada? La tarjeta SD
+
+En las cuatro placas con ranura de tarjeta (CoreS3 SE, Cardputer ADV, Core2 v1.3 y T-Deck), una imagen también puede llegar en una tarjeta microSD, por dos caminos. Los dos usan la misma sesión de actualización que el portal, así que ejecutan las mismas comprobaciones de identidad y de versión y, en `_secure`, la misma comprobación de firma.
+
+- **Desde el portal**, ya autenticado, con una prueba nueva del secreto de desbloqueo que cuenta para el mismo límite de intentos fallidos. Este camino escribe los marcadores de rollback.
+- **En el arranque, antes del PIN.** Si hay un `firmware.bin` en la tarjeta, el dispositivo lo ofrece, y la oferta se acepta manteniendo pulsado el botón `GPIO0` durante 3 segundos dentro de una ventana de 5 segundos. El archivo tiene que medir entre 1 KB y 4 MB antes de que se aplique el límite propio del slot. Este camino **no escribe los marcadores de rollback**, así que si una imagen instalada así se revierte, el dispositivo no lo anuncia.
+
+La oferta en el arranque merece una valoración sin adornos, porque "instala firmware antes del PIN" suena peor de lo que es. Necesita a alguien con el dispositivo en la mano, con una tarjeta dentro, pulsando un botón durante tres segundos. En `_secure`, la imagen sigue teniendo que llevar la firma correcta. En un build abierto, acepta cualquier imagen con el nombre de placa correcto y una versión que no baje, y eso no añade ningún poder más allá del que ya le da el puerto USB a esa misma persona: en un build abierto, cualquiera que tenga el dispositivo en la mano puede reflashearlo por cable sin ninguna comprobación. La ruta de la tarjeta es la más cómoda de dos puertas que ya estaban abiertas; no es una puerta nueva.
+
+---
+
+## ¿Qué se ha medido de verdad?
+
+Todos los tiempos de esta sección salen del mismo modelo de placa, con el mismo tipo de imagen, por la misma red. Es una base estrecha, y prefiero enseñar sus bordes.
+
+<Table title="Resultados OTA medidos (ESP-IDF 6.0.3)">
+  <thead>
+    <tr>
+      <th scope="col">Fecha y configuración</th>
+      <th scope="col">Resultado</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>**2026-10-06**<br />M5StickC Plus2, build de depuración abierto, red del laboratorio</td>
+      <td>Subida en unos 37 s, dos veces seguidas; la imagen arrancó y se marcó como válida</td>
+    </tr>
+    <tr>
+      <td>**2026-10-06**<br />M5StickC Plus2, build de depuración abierto</td>
+      <td>Antes del borrado secuencial: el watchdog del bucle saltaba a unos 5 s de empezar cada subida, y la placa se reiniciaba</td>
+    </tr>
+    <tr>
+      <td>**2026-10-06 y 2026-10-07**<br />Una placa de depuración abierta, build de depuración abierto, red del laboratorio</td>
+      <td>Prueba automatizada: sube su propia imagen de depuración, exige el reinicio, comprueba el hash de la imagen en ejecución, el cambio de slot y el estado `VALID`</td>
+    </tr>
+    <tr>
+      <td>**2026-11-14**<br />M5StickC Plus2, build de depuración abierto, red del laboratorio</td>
+      <td>De 58 a 62 s por actualización, cuatro actualizaciones con un llavero de 90 credenciales y 40 entradas de doble factor montado, dos en cada una de dos rutas de lectura del llavero (mapeada en memoria, y una caché de 16 páginas); todas verificadas y arrancadas, slots alternándose, el llavero desbloqueado y los 90 registros leídos sin errores</td>
+    </tr>
+  </tbody>
+</Table>
+
+Dos cosas sobre esa base. Primero, la red del laboratorio no es el camino que sigue un usuario. En esas pruebas, un build de depuración se unía al Wi-Fi del laboratorio para que las herramientas de prueba pudieran llegar a él, y eso no es el punto de acceso del propio dispositivo. Segundo, el M5StickC Plus2 es una placa con ESP32 clásico, no un S3. Así que la lectura honesta de la tabla es: la ruta de actualización funciona en un build abierto de una placa clásica, por una red que el producto no usa, a cerca de un minuto por actualización con el llavero lleno.
+
+<CheckList title="Aún no observado, por nadie">
+<li data-check="optional">Una **actualización OTA en un build endurecido**, en cualquier placa.</li>
+<li data-check="optional">Una **imagen RELEASE** arrancando, en cualquier placa, así que el suelo del eFuse nunca ha actuado.</li>
+<li data-check="optional">Una **actualización OTA a través del punto de acceso del propio dispositivo**, el camino que seguiría un usuario.</li>
+<li data-check="optional">Un tiempo de OTA en **cualquier placa que no sea el M5StickC Plus2**, o en cualquier ESP32-S3.</li>
+<li data-check="optional">El **camino de rechazo** para un llavero que la ruta de lectura rechazaría (probado solo en el host).</li>
+<li data-check="optional">Las **pruebas endurecidas** de actualizaciones firmadas, sin firmar, ajenas, de versión inferior e interrumpidas (diseñadas, sin resultado registrado).</li>
+</CheckList>
+
+---
+
+## ¿Qué existía y cuándo?
+
+Los primeros artículos de esta serie se publicaron en junio de 2026. Ninguno afirmaba nada sobre las actualizaciones, y menos mal, porque casi todo lo que hace la ruta de actualización autenticada y resistente a la bajada de versión llegó después. El 2026-06-22, la función que cerraba una subida llamaba a `esp_ota_end()` y `esp_ota_set_boot_partition()` sin ninguna otra comprobación, y ningún build activaba el rollback del bootloader.
+
+<Timeline
+  events={[
+    { date: "2026-05-21", title: "Portal y OTA sobre esp_http_server y esp_ota_ops", type: "milestone" },
+    { date: "Antes de junio", title: "Protección de rollback de la aplicación (markFirmwareValid)", description: "Presente, pero ningún build activaba el rollback del bootloader, así que marcar una imagen como válida no tenía efecto." },
+    { date: "2026-06-19", title: "El buffer de subida de 4 KB pasa de la pila al heap" },
+    { date: "2026-07-04", title: "Primera comprobación de versión", description: "Comparaba una macro de tiempo de compilación con la cadena git describe de la imagen y rechazaba todas las actualizaciones. El mismo día: _secure pasa a RELEASE con rollback del bootloader y anti-rollback en 1, y llega el script de subida de versión." },
+    { date: "2026-07-05", title: "Contraseña de subida por sesión y limitador de peticiones en /update" },
+    { date: "2026-07-07", title: "Imagen en ejecución contra imagen candidata", description: "El suelo de versión real; rollback del bootloader en todos los builds; 413 por tamaño; 503 mientras el Bluetooth está levantado; reserva con std::nothrow, donde antes una reserva fallida abortaba el dispositivo.", type: "milestone" },
+    { date: "2026-08-21", title: "version.txt como fuente única, e identidad por placa" },
+    { date: "2026-10-06", title: "Borrado secuencial del slot", description: "Tras los reinicios por watchdog medidos en el M5StickC Plus2." },
+    { date: "2026-11-07", title: "Rechazo de una imagen cuya ruta de lectura rechazaría el llavero", description: "Probado solo en el host." },
+    { date: "2026-11-14", title: "Techos de cuerpo por ruta en el portal" },
+    { date: "2026-11-20", title: "Token de sesión en POST /update; la página envía el binario crudo", type: "milestone" },
+    { date: "2026-11-21", title: "Lock del hardware criptográfico alrededor de las llamadas OTA", description: "Ampliado el 2026-11-22." },
+  ]}
+/>
+
+Lee las fechas a la luz de la tesis. Antes del 2026-07-04, una subida que llegara a `/update` en un build abierto podía instalar cualquier imagen que pasara la comprobación de integridad de ESP-IDF, más antigua o más nueva, y ningún build revertía una mala. Las comprobaciones de este artículo son recientes. La firma y el suelo del eFuse solo existen en los builds endurecidos, ningún build endurecido ha hecho una actualización, y el suelo solo existe en RELEASE, que nunca ha arrancado.
+
+---
+
+## Los costes y límites honestos
+
+<CheckList title="Lo que aceptas con este diseño">
+<li data-check="warning">**Los builds abiertos están autenticados, no firmados.** Alguien con la contraseña de subida puede instalar cualquier imagen cuyo descriptor diga la placa correcta y una versión que no baje, y el descriptor lo escribe él.</li>
+<li data-check="warning">**El suelo del eFuse aún no bloquea nada.** Todos los builds llevan la versión de seguridad 1, y en el S3 el suelo solo puede subirse 16 veces en toda la vida del chip.</li>
+<li data-check="warning">**La evidencia de la ruta endurecida es código, no hardware.** Ninguna OTA en un build endurecido, ningún arranque RELEASE, y las pruebas endurecidas preparadas no tienen resultado registrado.</li>
+<li data-check="warning">**No se ha medido ninguna OTA a través del punto de acceso del propio dispositivo**, y todos los tiempos salen de una sola placa clásica por la red del laboratorio.</li>
+<li data-check="warning">**El rollback solo cubre los primeros momentos del primer arranque.** Un cuelgue sin pánico antes de la confirmación espera a un reset manual, y un fallo después de la confirmación no se revierte.</li>
+<li data-check="warning">**Se predice que un fallo después de la confirmación se convierta en un bucle de reinicios.** Leyendo el código, una imagen que ya es `VALID` y falla en cada arranque sigue arrancando y fallando, porque nada revierte una imagen válida. En el banco eso se recupera por USB; una placa RELEASE, con el modo de descarga cerrado, no podría recuperarse. Esto está **predicho, leído en el código, no observado**.</li>
+<li data-check="warning">**El token de sesión no es un secreto** frente a nadie de la red del dispositivo: es una prueba de mismo origen, y la contraseña de subida es el único secreto.</li>
+<li data-check="warning">**Un rollback tras la oferta de la tarjeta en el arranque no se anuncia**, porque ese camino no escribe marcadores.</li>
+<li data-check="warning">**El cable se salta todo en un build abierto**: un reflasheo por USB escribe cualquier imagen, y las comprobaciones OTA nunca lo ven.</li>
+<li data-check="warning">**Algunas actualizaciones no pueden ir por el aire**: un cambio de tabla de particiones, la primera imagen con identidad estampada en una placa antigua, y cualquier cosa en las tres placas de 4 MB.</li>
+<li data-check="check">**La actualización no puede tocar el llavero**, por construcción, y todo fallo antes de que se mueva el slot de arranque deja la imagen en ejecución como estaba.</li>
+</CheckList>
+
+---
+
+## Cierre: tres comprobaciones, tres fallos distintos
+
+Pon las comprobaciones una al lado de otra y cada una responde a una pregunta distinta. La contraseña de subida y el token de sesión responden a **quién pregunta**, y desde el 2026-11-20 también a **desde qué página**. La identidad de placa y el suelo de versión en software responden a **es esta la imagen que querías**, y en un build abierto eso es todo lo que pueden responder, porque el descriptor que leen lo escribió quien sube la imagen. La firma responde a **quién compiló esta imagen**, y solo el build endurecido lo pregunta. El suelo del eFuse responde a **es esta más antigua que cualquier cosa que este chip haya aceptado**, y hoy la respuesta es siempre que no, porque el suelo es 1. El rollback del bootloader responde a **sobrevivió la imagen nueva a sus primeros momentos**, y a nada después de eso.
+
+Esa es la tesis en su forma práctica. Una ruta OTA es tan fuerte como la comprobación más débil que aún puede decir que no, y cuál es esa comprobación depende de la situación. Frente a un despiste, el build abierto está en buena forma. Frente a alguien que tiene la contraseña, tiene una capa, la contraseña, y el build endurecido tiene una segunda, la firma, que aún no ha puesto a prueba ninguna actualización. Los dos huecos que puedo nombrar son el suelo que no bloquea nada y la ventana tras la confirmación que el rollback no cubre. Ninguno está oculto, y ninguno está cerrado todavía.
+
+<SecurityRating
+  rating="C"
+  title="Actualizaciones OTA de Kleidos, tal como se han probado"
+  description="Una ruta de actualización solo de aplicación que no puede llegar al llavero, una contraseña de subida por sesión que solo aparece en el dispositivo, un token de mismo origen contra las subidas entre sitios, comprobaciones de placa y de semver estricto contra la imagen en ejecución que fallan en cerrado, borrado secuencial y rollback del bootloader en todos los builds. Lo que frena la nota es lo que aún puede decirle que no a un atacante: en los builds abiertos nada firma la imagen, el suelo del eFuse está fijado en 1, el rollback termina en una confirmación temprana y la ruta firmada nunca ha hecho una actualización en hardware."
+/>
+
+El [siguiente artículo](/es/blog/017-pbkdf2-esp32-s3-sha-engine/) vuelve al interior del chip: lo que cuesta una iteración de PBKDF2 en el motor SHA del S3 y cómo demuestra el build el recuento que aplica. La pregunta que esta serie guarda para el final sigue en la frontera: qué puede recuperar del dispositivo alguien con acceso físico y un laboratorio, actualizaciones firmadas incluidas.

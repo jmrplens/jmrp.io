@@ -51,7 +51,7 @@ const linkRow = (project.links?.length ?? 0) > 1 ? project.links : undefined;
           target="_blank"
           rel="external noopener noreferrer"
           aria-label={t("aria.opensNewTab", {
-            text: primaryLink.ariaLabel ?? `${project.name} — GitHub`,
+            text: primaryLink.ariaLabel ?? `${project.name}: GitHub`,
           })}
         >
           {project.name}
@@ -92,7 +92,7 @@ const linkRow = (project.links?.length ?? 0) > 1 ? project.links : undefined;
             target="_blank"
             rel="external noopener noreferrer"
             aria-label={t("aria.opensNewTab", {
-              text: link.ariaLabel ?? `${link.label} — ${project.name}`,
+              text: link.ariaLabel ?? `${link.label}: ${project.name}`,
             })}
           >
             {link.label}
@@ -163,7 +163,7 @@ const linkRow = (project.links?.length ?? 0) > 1 ? project.links : undefined;
     border-radius: 2px;
   }
 
-  /* Tech stack tag — mono, accent color, top-right of header. */
+  /* Tech stack tag: mono, accent color, top-right of header. */
   .project-tech-tag {
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
@@ -179,7 +179,7 @@ const linkRow = (project.links?.length ?? 0) > 1 ? project.links : undefined;
     color: var(--color-text);
   }
 
-  /* Plain mono metrics row — e.g. "★27 · 35 releases · ~29k downloads". */
+  /* Plain mono metrics row: e.g. "★27 · 35 releases · ~29k downloads". */
   .project-metrics {
     display: flex;
     flex-wrap: wrap;
@@ -195,7 +195,7 @@ const linkRow = (project.links?.length ?? 0) > 1 ? project.links : undefined;
     color: var(--teal);
   }
 
-  /* Configured link row — mono like the metrics, underlined so the links
+  /* Configured link row: mono like the metrics, underlined so the links
      are distinguishable without relying on color alone. */
   .project-links {
     display: flex;

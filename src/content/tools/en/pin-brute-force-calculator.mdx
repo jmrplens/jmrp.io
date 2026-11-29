@@ -1,8 +1,8 @@
 ---
 title: "Offline PIN Brute-Force Calculator"
 slug: "pin-brute-force-calculator"
-description: "Estimate how long an offline GPU takes to brute-force a PIN through PBKDF2 — then toggle device binding and watch it become infeasible. Runs client-side."
-subtitle: "Pick a secret space, a PBKDF2 work factor, and attacker GPU throughput to see the time-to-crack — and how hardware key-binding kills the offline attack."
+description: "Estimate how long an offline GPU takes to brute-force a PIN through PBKDF2, then toggle device binding and watch it become infeasible. Runs client-side."
+subtitle: "Pick a secret space, a PBKDF2 work factor, and attacker GPU throughput to see the time-to-crack, and how hardware key-binding kills the offline attack."
 icon: "i-mdi:timer-lock-outline"
 category: "security"
 publishedDate: 2026-06-22
@@ -45,7 +45,7 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
   and a GPU, and it estimates the time to sweep the whole keyspace.
 </p>
 <p>
-  Then flip on <strong>device binding</strong> — and the offline attack becomes
+  Then flip on <strong>device binding</strong>: and the offline attack becomes
   infeasible, because every guess now needs a per-chip secret that can't be
   extracted from the hardware.
 </p>
@@ -57,14 +57,14 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
 <h3>What Does It Compute?</h3>
 <ul>
   <li>
-    <strong>Keyspace</strong> — the alphabet size raised to the secret length.
+    <strong>Keyspace</strong>: the alphabet size raised to the secret length.
   </li>
   <li>
-    <strong>Attacker rate</strong> — raw GPU SHA-256 throughput divided by the
+    <strong>Attacker rate</strong>: raw GPU SHA-256 throughput divided by the
     PBKDF2 work (≈ two SHA-256 compressions per iteration).
   </li>
   <li>
-    <strong>Time</strong> — keyspace ÷ rate to try every candidate; the expected
+    <strong>Time</strong>: keyspace ÷ rate to try every candidate; the expected
     time to <em>find</em> the secret is roughly half of that.
   </li>
 </ul>
@@ -73,7 +73,7 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
 <p>
   This models the <em>offline</em> attack on an exfiltrated vault. On the device
   itself, online guessing is stopped first by a brute-force lockout that wipes
-  the vault after a handful of wrong tries — the iteration count is sized for
+  the vault after a handful of wrong tries. The iteration count is sized for
   unlock latency, not as the brute-force defense.
 </p>
 

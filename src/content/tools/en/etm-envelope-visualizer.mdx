@@ -26,7 +26,7 @@ faq:
   - question: "Why doesn't changing the passphrase re-encrypt the envelope?"
     answer: "The passphrase derives a key-encryption key that wraps a random vault key, and the records are keyed to the vault key. Changing the passphrase rewraps that one value, which makes it cheap, but a retired passphrase plus an old copy of meta.bin still unwraps the same vault key. Only re-encrypting under a new vault key revokes it."
   - question: "What happens when I flip a byte in the envelope?"
-    answer: "Flipping any byte changes the data the HMAC covers, so the recomputed tag no longer matches the stored tag. The read fails closed — no decryption runs and no plaintext is returned."
+    answer: "Flipping any byte changes the data the HMAC covers, so the recomputed tag no longer matches the stored tag. The read fails closed: no decryption runs and no plaintext is returned."
   - question: "Is my secret or passphrase sent anywhere?"
     answer: "No. All cryptography runs entirely in your browser via the Web Crypto API, and nothing you type is transmitted to any server."
 ---
@@ -70,7 +70,7 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
   </li>
   <li>
     Watch the <strong>read-path verdict</strong>. Under encrypt-then-MAC every
-    attack <strong>fails closed</strong> — and the tool tells you <em>why</em>{" "}
+    attack <strong>fails closed</strong>: and the tool tells you <em>why</em>{" "}
     each one fails (a different reason for each).
   </li>
   <li>
@@ -103,22 +103,22 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
     revokes.
   </li>
   <li>
-    <strong>Context binding</strong> — the tag covers{" "}
+    <strong>Context binding</strong>: the tag covers{" "}
     <code>ver ‖ recordType ‖ slotId ‖ generation</code>, so relocating,
     retyping, or rolling back a file breaks the MAC even though the ciphertext is
     pristine.
   </li>
   <li>
-    <strong>Verify-before-decrypt &amp; fail-closed</strong> — the tag is checked
+    <strong>Verify-before-decrypt &amp; fail-closed</strong>: the tag is checked
     first, so a tampered file never reaches the AES-CBC decrypt path, and any
     failure returns nothing.
   </li>
   <li>
-    <strong>The doom path</strong> — decrypt-first runs the cipher on attacker
+    <strong>The doom path</strong>: decrypt-first runs the cipher on attacker
     bytes before the MAC, exposing a genuine <strong>padding oracle</strong>.
   </li>
   <li>
-    <strong>CBC malleability</strong> — flipping an IV byte flips the matching
+    <strong>CBC malleability</strong>: flipping an IV byte flips the matching
     plaintext byte of block 0 by the same amount: the attacker's lever.
   </li>
 </ul>
@@ -138,11 +138,11 @@ file   = [ver] [IV] [tag] [C]`}</code></pre>
 tag' = HMAC-SHA256(macKey, context ‖ IV ‖ C)
 if not constant_time_equal(tag', tag): reject   // fail closed, no plaintext
 P    = unpad(AES-256-CBC-Decrypt(encKey, IV, C))`}</code></pre>
-<p>Why the order is the whole game — the work an attacker faces:</p>
+<p>Why the order is the whole game (the work an attacker faces):</p>
 <ul>
   <li>
     Forge a tag without <code>macKey</code>: a brute force of{" "}
-    <code>2^256</code> (HMAC-SHA256) — infeasible.
+    <code>2^256</code> (HMAC-SHA256), infeasible.
   </li>
   <li>
     Padding oracle (decrypt-first): ~1 bit per query, ≤ 256 queries per byte → a
@@ -158,7 +158,7 @@ P    = unpad(AES-256-CBC-Decrypt(encKey, IV, C))`}</code></pre>
 <p>
   In CBC, <code>P_i = Decrypt(C_i) ⊕ C_(i-1)</code> (with{" "}
   <code>C_(-1) = IV</code>). So <code>ΔP_i = ΔC_(i-1)</code>: flipping a byte of
-  the previous block — or of the IV, for block 0 — flips the same byte of the
+  the previous block (or of the IV, for block 0) flips the same byte of the
   plaintext by the same amount, predictably. That controlled change is exactly
   what lets a padding oracle walk the plaintext out one byte at a time.
 </p>
@@ -166,33 +166,33 @@ P    = unpad(AES-256-CBC-Decrypt(encKey, IV, C))`}</code></pre>
 <h3>References &amp; further reading</h3>
 <ul>
   <li>
-    <a href="https://eprint.iacr.org/2000/025" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Bellare & Namprempre — Authenticated Encryption: Relations among Notions and Analysis of the Generic Composition Paradigm (opens in new tab)">
-      Bellare &amp; Namprempre — Authenticated Encryption: Relations among
+    <a href="https://eprint.iacr.org/2000/025" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Bellare & Namprempre, Authenticated Encryption: Relations among Notions and Analysis of the Generic Composition Paradigm (opens in new tab)">
+      Bellare &amp; Namprempre, Authenticated Encryption: Relations among
       Notions and Analysis of the Generic Composition Paradigm
     </a>{" "}
     (encrypt-then-MAC is the generically secure composition)
   </li>
   <li>
-    <a href="https://eprint.iacr.org/2001/045" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Krawczyk — The Order of Encryption and Authentication for Protecting Communications (opens in new tab)">
-      Krawczyk — The Order of Encryption and Authentication for Protecting
+    <a href="https://eprint.iacr.org/2001/045" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Krawczyk, The Order of Encryption and Authentication for Protecting Communications (opens in new tab)">
+      Krawczyk, The Order of Encryption and Authentication for Protecting
       Communications
     </a>
   </li>
   <li>
-    <a href="https://www.iacr.org/archive/eurocrypt2002/23320530/cbc02_e02d.pdf" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Vaudenay (2002) — Security Flaws Induced by CBC Padding (opens in new tab)">
-      Vaudenay (2002) — Security Flaws Induced by CBC Padding
+    <a href="https://www.iacr.org/archive/eurocrypt2002/23320530/cbc02_e02d.pdf" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Vaudenay (2002), Security Flaws Induced by CBC Padding (opens in new tab)">
+      Vaudenay (2002), Security Flaws Induced by CBC Padding
     </a>{" "}
     (the original padding-oracle attack)
   </li>
   <li>
-    <a href="https://moxie.org/2011/12/13/the-cryptographic-doom-principle.html" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Moxie Marlinspike — The Cryptographic Doom Principle (opens in new tab)">
-      Moxie Marlinspike — The Cryptographic Doom Principle
+    <a href="https://moxie.org/2011/12/13/the-cryptographic-doom-principle.html" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="Moxie Marlinspike, The Cryptographic Doom Principle (opens in new tab)">
+      Moxie Marlinspike, The Cryptographic Doom Principle
     </a>
   </li>
   <li>
-    <a href="https://datatracker.ietf.org/doc/html/rfc2104" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="RFC 2104 — HMAC (opens in new tab)">RFC 2104 — HMAC</a> ·{" "}
-    <a href="https://datatracker.ietf.org/doc/html/rfc5652#section-6.3" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="RFC 5652 §6.3 — PKCS#7 padding (opens in new tab)">
-      RFC 5652 §6.3 — PKCS#7 padding
+    <a href="https://datatracker.ietf.org/doc/html/rfc2104" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="RFC 2104: HMAC (opens in new tab)">RFC 2104: HMAC</a> ·{" "}
+    <a href="https://datatracker.ietf.org/doc/html/rfc5652#section-6.3" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="RFC 5652 §6.3: PKCS#7 padding (opens in new tab)">
+      RFC 5652 §6.3: PKCS#7 padding
     </a>
   </li>
   <li>
@@ -200,8 +200,8 @@ P    = unpad(AES-256-CBC-Decrypt(encKey, IV, C))`}</code></pre>
       NIST SP 800-57 Part 1
     </a>{" "}
     (one key, one purpose) ·{" "}
-    <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="FIPS 180-4 — SHA-256 (opens in new tab)">
-      FIPS 180-4 — SHA-256
+    <a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final" target="_blank" rel="external noopener noreferrer" class="external-link" aria-label="FIPS 180-4: SHA-256 (opens in new tab)">
+      FIPS 180-4: SHA-256
     </a>
   </li>
 </ul>

@@ -2,7 +2,7 @@
 /**
  * StringPoolPacker Component
  * Visualizes the flash cost of a pointer table vs a packed, tail-merged string
- * pool with uint16 offsets — the technique from the i18n string-pool blog post.
+ * pool with uint16 offsets: the technique from the i18n string-pool blog post.
  *
  * Two input modes:
  *  - "Lines": one string per line (each line = one index entry).
@@ -304,19 +304,19 @@ const i18n = {
         <dl class="spp-rows">
           <div class="spp-row">
             <dt>{t("tools.stringPoolPacker.rowIndex")}</dt>
-            <dd data-ptr="index">—</dd>
+            <dd data-ptr="index">-</dd>
           </div>
           <div class="spp-row">
             <dt>{t("tools.stringPoolPacker.rowBlob")}</dt>
-            <dd data-ptr="blob">—</dd>
+            <dd data-ptr="blob">-</dd>
           </div>
           <div class="spp-row spp-row--total">
             <dt>{t("tools.stringPoolPacker.rowTotal")}</dt>
-            <dd data-ptr="total">—</dd>
+            <dd data-ptr="total">-</dd>
           </div>
           <div class="spp-row spp-row--reloc">
             <dt>{t("tools.stringPoolPacker.rowReloc")}</dt>
-            <dd data-ptr="reloc">—</dd>
+            <dd data-ptr="reloc">-</dd>
           </div>
         </dl>
         <div
@@ -337,19 +337,19 @@ const i18n = {
         <dl class="spp-rows">
           <div class="spp-row">
             <dt>{t("tools.stringPoolPacker.rowIndex")}</dt>
-            <dd data-pk="index">—</dd>
+            <dd data-pk="index">-</dd>
           </div>
           <div class="spp-row">
             <dt>{t("tools.stringPoolPacker.rowBlob")}</dt>
-            <dd data-pk="blob">—</dd>
+            <dd data-pk="blob">-</dd>
           </div>
           <div class="spp-row spp-row--total">
             <dt>{t("tools.stringPoolPacker.rowTotal")}</dt>
-            <dd data-pk="total">—</dd>
+            <dd data-pk="total">-</dd>
           </div>
           <div class="spp-row spp-row--reloc">
             <dt>{t("tools.stringPoolPacker.rowReloc")}</dt>
-            <dd data-pk="reloc">—</dd>
+            <dd data-pk="reloc">-</dd>
           </div>
         </dl>
         <div
@@ -722,7 +722,7 @@ const i18n = {
         if (tbody) tbody.textContent = "";
         // Clear stale comparison numbers so a failed parse can't leave them up.
         for (const el of root.querySelectorAll("[data-ptr],[data-pk]"))
-          el.textContent = "—";
+          el.textContent = "-";
         for (const el of root.querySelectorAll("[data-stat]"))
           el.textContent = "0";
         csvState = null;

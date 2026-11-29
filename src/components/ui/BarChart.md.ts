@@ -8,15 +8,17 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * share of the total the chart prints next to each bar.
  *
  * The share column mirrors what the page shows, so it honours
- * `showPercentage` (default `true`). The value column does not honour
- * `showValue`: hiding a number is a decision about a *picture*, and the
- * number is still the datum the chart was built from.
+ * `showPercentage` (default `true`) and `shareOfTotal` (default `true`;
+ * false on a comparison chart, whose bars are not parts of one whole). The
+ * value column does not honour `showValue`: hiding a number is a decision
+ * about a *picture*, and the number is still the datum the chart was built
+ * from.
  *
  * Dropped on purpose:
  * - `colorScheme`, `semanticColors` and per-bar `color`. Okabe-Ito versus
  *   ColorBrewer is a colorblind-safety choice about pixels; it says nothing
  *   about the data.
- * - `maxValue`. It only rescales the bar lengths — the values are unchanged.
+ * - `maxValue`. It only rescales the bar lengths; the values are unchanged.
  * - `ariaLabel`. It is a one-line paraphrase written for a reader who cannot
  *   see the chart ("Bar chart showing distribution of port scan attempts");
  *   that reader now has the numbers themselves.
@@ -28,7 +30,7 @@ import { markdownFor } from "@utils/llms/mdx/types";
  *
  * The "% of total" header is the component's own `barChart.ofTotal` wording,
  * copied rather than imported: these modules keep their visible strings local.
- * Numbers stay in plain ASCII rather than the page's locale formatting — a
+ * Numbers stay in plain ASCII rather than the page's locale formatting: a
  * Spanish `42,1` reads as forty-two in most parsers, and `1.365` as one.
  */
 const HEAD = {
@@ -48,11 +50,14 @@ export default markdownFor({
     if (!Array.isArray(data) || data.length === 0) return ctx.body(node);
 
     const head = HEAD[ctx.locale];
-    const unit = ctx.attr(node, "valueUnit") ?? "";
+    // One space before the unit, whatever spacing the prop carried.
+    const unit = (ctx.attr(node, "valueUnit") ?? "").trim();
     const total = data.reduce((sum, bar) => sum + (bar?.value ?? 0), 0);
-    // `showPercentage` defaults to true, and a share of zero is meaningless.
+    // Both flags default to true, and a share of zero is meaningless.
     const share =
-      ctx.expr<boolean>(node, "showPercentage") !== false && total > 0;
+      ctx.expr<boolean>(node, "showPercentage") !== false &&
+      ctx.expr<boolean>(node, "shareOfTotal") !== false &&
+      total > 0;
 
     const labelHeader = ctx.attr(node, "labelHeader") ?? head.item;
     const valueHeader = ctx.attr(node, "valueHeader") ?? head.value;
@@ -60,7 +65,8 @@ export default markdownFor({
       ? [labelHeader, valueHeader, head.share]
       : [labelHeader, valueHeader];
     const rows = data.map((bar) => {
-      const value = `${bar?.value ?? ""}${unit}`;
+      const number = String(bar?.value ?? "");
+      const value = unit ? `${number} ${unit}` : number;
       if (!share) return [bar?.label, value];
       const percent = ((bar?.value ?? 0) / total) * 100;
       return [bar?.label, value, `${Math.round(percent * 10) / 10}%`];

@@ -1,6 +1,6 @@
 ---
 /**
- * About page ("// PROFILE") — bio, portrait, "I build / I write about / say hi"
+ * About page ("// PROFILE"): bio, portrait, "I build / I write about / say hi"
  * cards, featured open-source projects, and education. All content is a single
  * localized source in `src/content/profile/about.yaml`; the featured projects are
  * pulled from the CV collection so their data lives in one place, and their
@@ -74,7 +74,7 @@ const projectHref = (p: CvProject) =>
  * /projects/ already renders this from `projects.yaml`; the same cards here
  * showed only the repository, so a reader on the profile page could not tell
  * that one of them is callable right now. Looked up by `id` because the CV
- * items name each project by its repo name — the same key space the projects
+ * items name each project by its repo name: the same key space the projects
  * document uses.
  */
 const projects = await getProjects();
@@ -99,13 +99,13 @@ const contactLinks = [
     value: "github.com/jmrplens",
     href: "https://github.com/jmrplens",
   },
-  // No `mailto:` and no literal address in the markup — see ObfuscatedEmail.
+  // No `mailto:` and no literal address in the markup: see ObfuscatedEmail.
   { key: "mail", value: "mail@jmrp.io", href: null, email: true },
   { key: "cv", value: "/cv", href: translatePath("/cv/") },
 ];
 
 // /about/ is the canonical author-entity page: THE ProfilePage for the site
-// (home and cv only reference #person by @id — see HomePage.astro/CVPage.astro).
+// (home and cv only reference #person by @id: see HomePage.astro/CVPage.astro).
 // `mainEntity` names the canonical #person node and adds nothing: it must
 // NOT redefine name/jobTitle/description/image/sameAs/knowsAbout, which are
 // defined once in BaseHead.astro (sourced from this very file's
@@ -122,7 +122,7 @@ const aboutModified = pageLastmod("/about/");
 // The EN/ES counterpart of this page, so the two ProfilePage nodes can point
 // at each other the way BlogPost.astro already pairs article translations.
 // Without it, /about/ and /es/about/ were two unrelated nodes describing the
-// same page — on the one page that exists to anchor the author entity.
+// same page: on the one page that exists to anchor the author entity.
 const profileAltUrl = new URL(
   locale === "es" ? "/about/#profile" : "/es/about/#profile",
   getSiteUrl(),
@@ -144,7 +144,7 @@ const personSchema = {
   // absent signal beats a fabricated one. See `@utils/content-date`.
   ...(aboutModified && { dateModified: aboutModified }),
   // This is the page an assistant reads to answer "who is José Manuel Requena
-  // Plens", and it was the one page type with no `speakable` at all — every
+  // Plens", and it was the one page type with no `speakable` at all: every
   // blog post had one. The selectors point at the heading and the first-person
   // biography paragraphs, which are the self-contained prose here; the kicker
   // and the portrait caption are not worth reading aloud.
@@ -296,7 +296,7 @@ const faqNode =
                       {...externalLinkProps(
                         live,
                         t("aria.opensNewTab", {
-                          text: `${t("pages.projects.hosted")} — ${p.name}`,
+                          text: `${t("pages.projects.hosted")}: ${p.name}`,
                         }),
                       )}
                     >

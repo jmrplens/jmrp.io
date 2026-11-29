@@ -1,5 +1,5 @@
 /* =============================================================================
-   base.css — jmrp.io · reset + estilos base de elementos
+   base.css: jmrp.io · reset + estilos base de elementos
    Consume exclusivamente los tokens de tokens.css. No hay valores mágicos:
    cualquier color/tamaño sale de una variable. Requiere tokens.css cargado antes.
 ============================================================================= */
@@ -27,7 +27,7 @@ html {
      ancho útil no cambia, y las View Transitions no "saltan" lateralmente. */
   scrollbar-gutter: stable;
   font-family: var(--font-body);
-  font-size: 100%; /* 16px base — respeta el zoom del usuario */
+  font-size: 100%; /* 16px base: respeta el zoom del usuario */
   line-height: 1.6;
   color: var(--color-text);
   background-color: var(--color-bg);
@@ -147,7 +147,7 @@ h4 {
 /* ===== Contenido largo (.prose) ============================================
    Escala tipográfica del contenido según el mockup ("Post completo"):
    cuerpo 17px / interlineado 1.78 (IBM Plex Sans); h2 26px y h3 19px en
-   Space Grotesk con peso MEDIO (500), no negrita — los títulos de sección del
+   Space Grotesk con peso MEDIO (500), no negrita: los títulos de sección del
    diseño son medium; sólo los títulos hero/post (h1) van en 700. */
 .prose {
   font-size: 1.0625rem; /* 17px */
@@ -161,13 +161,13 @@ h4 {
    el post 003 con la regla en el contenedor). Por hijo, cada bloque bajo el
    pliegue se salta individualmente. `contain-intrinsic-height: auto <est>`
    deja que el navegador recuerde el tamaño real tras el primer render.
-   Nota: esto desactiva el colapso de márgenes entre hermanos del prose —
+   Nota: esto desactiva el colapso de márgenes entre hermanos del prose:
    verificado que el delta de altura total del documento es insignificante. */
 .prose > * {
   /* Solo altura: el shorthand declara también un ANCHO intrínseco, inocuo en
      flujo de bloque pero que infla cualquier pista grid/flex con mínimo auto
      (recortó /publications/ en móvil). */
-  contain-intrinsic-height: auto 170px; /* ≈ altura media real de un hijo del prose (43.7k px / 256) — cuanto más fiel, menor error de scroll-a-ancla sobre contenido aún no renderizado */
+  contain-intrinsic-height: auto 170px; /* ≈ altura media real de un hijo del prose (43.7k px / 256): cuanto más fiel, menor error de scroll-a-ancla sobre contenido aún no renderizado */
   content-visibility: auto;
 }
 
@@ -210,7 +210,7 @@ h4 {
   text-wrap: pretty;
 }
 
-/* Inline code (una sola comilla invertida) — chip mono neutro sobre surface2.
+/* Inline code (una sola comilla invertida): chip mono neutro sobre surface2.
    Texto en color-heading (sin tono) para que resalte por brillo/peso, no por
    color: el ámbar queda reservado a enlaces y foco, evitando el ruido cromático.
    Excluye el código dentro de <pre> (bloques Shiki), que tiene su propio estilo. */
@@ -283,14 +283,17 @@ h4 {
   text-decoration-thickness: 2px;
 }
 
-/* Área táctil mínima para enlaces de contenido en móvil (≥24px) */
+/* Área táctil de los enlaces de contenido en móvil. Inline, NO inline-block:
+   un inline-block es una caja atómica, así que un enlace de varias palabras
+   saltaba entero a la línea siguiente, y la puntuación que lo sigue (la coma
+   tras la ↗ de un enlace externo) podía caer sola en otra línea. El padding
+   vertical de un inline agranda la zona táctil sin mover las líneas, y un
+   enlace dentro de una frase está exento del mínimo de 24px (WCAG 2.5.8,
+   excepción "inline"; axe target-size tampoco lo mide). */
 @media (width <= 900px) {
   .prose a {
     position: relative;
-    display: inline-block;
-    min-width: 24px;
-    min-height: 24px;
-    padding: 2px 0;
+    padding-block: 3px;
   }
 
   .prose ul li,
@@ -313,7 +316,7 @@ h4 {
   background-color: transparent !important;
 }
 
-/* Bare ``` fences (direct children of .prose — NOT the <Code>/<FileContent>/
+/* Bare ``` fences (direct children of .prose, NOT the <Code>/<FileContent>/
    <Tabs> components, which own their own card) get the Lab code-card chrome so
    they don't render as unstyled, container-less text. */
 .prose > pre.astro-code {
@@ -344,7 +347,7 @@ h4 {
   }
 }
 
-/* ===== Movimiento reducido — respeto global de la preferencia ============= */
+/* ===== Movimiento reducido: respeto global de la preferencia ============= */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

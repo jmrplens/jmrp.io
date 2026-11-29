@@ -4,7 +4,7 @@
  *
  * Offline brute-force cost calculator. Pick a secret space (PIN/charset ×
  * length), a PBKDF2 work factor, and attacker GPU throughput, and it shows how
- * long an offline sweep takes — then a "device binding" toggle flips the offline
+ * long an offline sweep takes, then a "device binding" toggle flips the offline
  * attack to infeasible (each guess needs the original chip's secret). Pure
  * client-side math, no crypto. Companion to post 012.
  */
@@ -38,7 +38,7 @@ const i18n = {
 };
 
 // Raw SHA-256 H/s by hardware (hashcat-class figures). PBKDF2-HMAC-SHA256 cost
-// is derived as rawSha / (2 * iterations) — two SHA-256 compressions per round.
+// is derived as rawSha / (2 * iterations): two SHA-256 compressions per round.
 const hardware = [
   { name: "NVIDIA RTX 5090", sha: 28_353e6 },
   { name: "NVIDIA RTX 4090", sha: 21_975e6 },
@@ -218,7 +218,7 @@ const charsets = [
           class="bfc-stat-value"
           data-bfc-keyspace
         >
-          —
+          -
         </span>
       </div>
       <div class="bfc-stat">
@@ -229,7 +229,7 @@ const charsets = [
           class="bfc-stat-value"
           data-bfc-rate
         >
-          —
+          -
         </span>
       </div>
     </div>
@@ -248,7 +248,7 @@ const charsets = [
         class="bfc-headline-value"
         data-bfc-time
       >
-        —
+        -
       </span>
       <span
         class="bfc-headline-sub"
@@ -347,7 +347,7 @@ const charsets = [
       const rate = sha > 0 ? sha / (2 * iters) : 0;
 
       keyspaceEl.textContent = fmtBig(keyspace);
-      rateEl.textContent = rate > 0 ? fmtBig(rate) + " " + i18n.guesses : "—";
+      rateEl.textContent = rate > 0 ? fmtBig(rate) + " " + i18n.guesses : "-";
 
       root.classList.toggle("bfc--bound", bound);
 
@@ -355,7 +355,7 @@ const charsets = [
         verdictEl.className = "bfc-verdict";
         verdictEl.textContent = i18n.enterRate;
         headlineLabelEl.textContent = i18n.exhaust;
-        timeEl.textContent = "—";
+        timeEl.textContent = "-";
         expectedEl.textContent = "";
         headlineEl.className = "bfc-headline";
         return;

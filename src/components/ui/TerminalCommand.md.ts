@@ -3,19 +3,19 @@ import { markdownFor } from "@utils/llms/mdx/types";
 
 /**
  * `<TerminalCommand>` and its in-session twin `<TerminalSessionCommand>` are
- * the same block — a shell card whose copy button yields the command with the
- * prompt stripped — so one module covers both. Grouping the terminal family by
+ * the same block (a shell card whose copy button yields the command with the
+ * prompt stripped) so one module covers both. Grouping the terminal family by
  * behavior (command / output / frame) rather than by the `terminal-session`
  * barrel is what keeps each rule in one place: the barrel split would have put
  * the same fence handling in two files.
  *
  * Kept: the command bytes, the fence language, and a caption when the author
- * wrote one. `title` wins over `ariaLabel`, the precedence `Code.md.ts` uses —
+ * wrote one. `title` wins over `ariaLabel`, the precedence `Code.md.ts` uses:
  * the accessible name is precisely what a consumer with no screen is handed,
  * and 80 of these blocks carry one ("Command to verify Nginx version…").
  *
  * Dropped: the `❯` prompt and the card chrome. The prompt is decoration, and
- * writing it into the fence would ruin the one thing a command block is for —
+ * writing it into the fence would ruin the one thing a command block is for:
  * being pasted into a shell. `prompt="#"` is the exception: root is a claim
  * about who runs this that command text without `sudo` does not carry, so it
  * survives as a caption clause rather than as a character the reader would
@@ -37,7 +37,7 @@ const ROUTEROS_COMMAND = /^\/[a-z][\w-]*(?:\s|$)/u;
 /**
  * Language for a command block that did not label its own fence.
  *
- * The card is a shell card, so the default is shell — but 12 of the 80
+ * The card is a shell card, so the default is shell, but 12 of the 80
  * unlabelled commands in the corpus are RouterOS typed into a router's CLI,
  * and calling those `bash` hands a model a shell command that is not one. The
  * repo already spells that language `routeros` (custom Shiki grammar, 206
@@ -62,11 +62,11 @@ export default markdownFor({
     // (`<TerminalSessionCommand>crontab -l</TerminalSessionCommand>`). Both
     // forms are a command, so both leave here as one.
     // The bare-text form lives in JSX children, where a literal `<` would be
-    // parsed as a tag — so authors must write `&lt;`, and MDX decodes it back
+    // parsed as a tag, so authors must write `&lt;`, and MDX decodes it back
     // before it reaches the page. `ctx.body` slices the source instead, which
     // kept the entity and shipped `tr -dc '...' &lt; /dev/urandom`: a command
-    // that fails the moment anyone copies it. The fenced branch is NOT decoded
-    // — a fence's bytes are literal, entity or not.
+    // that fails the moment anyone copies it. The fenced branch is NOT decoded:
+    // a fence's bytes are literal, entity or not.
     const code = fence ? (fence.value ?? "") : decodeHtml(ctx.body(node));
     if (!code.trim()) return "";
 
@@ -78,7 +78,7 @@ export default markdownFor({
     const caption = ctx.attr(node, "title") ?? ctx.attr(node, "ariaLabel");
     if (caption) parts.push(caption);
     if (ctx.attr(node, "prompt") === "#") parts.push(ROOT_PROMPT[ctx.locale]);
-    const heading = parts.length > 0 ? `**${parts.join(" — ")}**\n\n` : "";
+    const heading = parts.length > 0 ? `**${parts.join(" · ")}**\n\n` : "";
 
     return `${heading}\`\`\`${lang}\n${code}\n\`\`\``;
   },

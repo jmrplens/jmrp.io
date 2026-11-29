@@ -13,8 +13,8 @@ const LABEL = {
 
 /**
  * Call frames in order, with whatever each one costs or carries. The direction
- * is the part a plain list would lose — frame 1 is the outermost caller and the
- * last one is the deepest — so it is stated above the list.
+ * is the part a plain list would lose (frame 1 is the outermost caller and the
+ * last one is the deepest) so it is stated above the list.
  *
  * Dropped: `growthLabel` and the growth rail. "deeper ↓" tells a reader which
  * way the drawing grows, which the stated order already answers, and an arrow
@@ -30,7 +30,7 @@ export default markdownFor({
     const order = LABEL[ctx.locale].order;
     const list = frames
       .map((frame, index) => {
-        const detail = frame?.detail ? ` — ${frame.detail}` : "";
+        const detail = frame?.detail ? `: ${frame.detail}` : "";
         return `${index + 1}. \`${frame?.name ?? ""}\`${detail}`;
       })
       .join("\n");

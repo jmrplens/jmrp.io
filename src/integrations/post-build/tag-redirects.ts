@@ -11,7 +11,7 @@ import { assertNginxSafe, buildStampLine, writeNginxSnippet } from "./utils.js";
  * no current tag covers it.
  *
  * Why this is generated rather than hand-written: the vhost used to carry 56
- * `location =` blocks for 14 tags — four per tag (EN/ES, with and without the
+ * `location =` blocks for 14 tags: four per tag (EN/ES, with and without the
  * trailing slash). That was 56 of the file's 807 lines for one concern, and it
  * had two defects a map does not have:
  *
@@ -22,7 +22,7 @@ import { assertNginxSafe, buildStampLine, writeNginxSnippet } from "./utils.js";
  *   2. Adding a tag meant remembering all four forms. Here it is one line in
  *      `src/data/tag-redirects.json`.
  *
- * Staged for delivery rather than written into dist/ or into the repo — see
+ * Staged for delivery rather than written into dist/ or into the repo: see
  * `writeNginxSnippet` and the note at the write site below. Same handling as
  * blog-redirects.ts and docs-redirects.ts.
  */
@@ -112,7 +112,7 @@ export async function generateTagRedirects(
 
   // A retired tag's CARD IMAGE, too. The tag page itself has redirected for a
   // while, but a social crawler holding an old copy fetches the `og:image` URL
-  // straight from its cache — `/og/blog/tags/honeypot.png` was answering 404
+  // straight from its cache: `/og/blog/tags/honeypot.png` was answering 404
   // (measured in the access log, referred by /blog/tags/honeypot/), so the
   // preview lost its image even though the page behind it resolved fine.
   // No trailing-slash variants: these are files, not directories.
@@ -127,7 +127,7 @@ export async function generateTagRedirects(
   pairs.push(...ogPairs);
 
   // Interpolated into quoted map entries below, and this file never passes
-  // through the Zod content schema — see assertNginxSafe.
+  // through the Zod content schema: see assertNginxSafe.
   assertNginxSafe(
     pairs.flatMap(([from, to]) => [from, to]),
     "tag-redirects.json (slug / destination)",
@@ -137,13 +137,13 @@ export async function generateTagRedirects(
     .map(([from, to]) => `    "${from}"  "${to}";`)
     .join("\n");
 
-  const content = `# GENERATED FILE — DO NOT EDIT.
+  const content = `# GENERATED FILE: DO NOT EDIT.
 ${buildStampLine(stamp)}
 # Written by src/integrations/post-build/tag-redirects.ts on every build,
 # derived from src/data/tag-redirects.json.
 #
 # Retired blog tags keep answering 301 instead of 404: their URLs were in the
-# sitemap, are indexed, and still get real traffic. Edit the JSON to add one —
+# sitemap, are indexed, and still get real traffic. Edit the JSON to add one;
 # the EN/ES and trailing-slash forms are emitted from a single entry.
 #
 # Nginx compares map keys case-insensitively, so /blog/tags/mTLS/ lands here

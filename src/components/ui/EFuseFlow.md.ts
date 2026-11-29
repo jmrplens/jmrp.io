@@ -30,7 +30,7 @@ const LABEL = {
 /**
  * Two lanes, one question: can software read the secret, or does it only ever
  * see a result computed from it? That is a yes/no fact per backend plus what
- * actually crosses the boundary, and it survives losing the drawing intact —
+ * actually crosses the boundary, and it survives losing the drawing intact:
  * "inside the peripheral" is a claim about reach, not about where a box sits.
  *
  * `reachable` is emitted as an explicit yes/no rather than left implicit in the
@@ -47,7 +47,7 @@ export default markdownFor({
     const label = LABEL[ctx.locale];
     const lines: string[] = [];
     for (const lane of lanes) {
-      const held = lane?.secretNote ? ` — ${lane.secretNote}` : "";
+      const held = lane?.secretNote ? ` (${lane.secretNote})` : "";
       const reach = lane?.reachable ? label.yes : label.no;
       lines.push(
         `- **${lane?.title ?? ""}**`,

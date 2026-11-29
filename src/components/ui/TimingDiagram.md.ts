@@ -12,13 +12,13 @@ const LABEL = {
     signal: "Signal",
     wave: "Wave",
     data: "Data",
-    legend: "WaveDrom wave strings — one character per time unit.",
+    legend: "WaveDrom wave strings: one character per time unit.",
   },
   es: {
     signal: "Señal",
     wave: "Onda",
     data: "Datos",
-    legend: "Cadenas de onda WaveDrom — un carácter por unidad de tiempo.",
+    legend: "Cadenas de onda WaveDrom: un carácter por unidad de tiempo.",
   },
 } as const;
 

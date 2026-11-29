@@ -79,7 +79,7 @@ const i18n = {
         class="ts-current-value"
         id={`${uniqueId}-current`}
       >
-        —
+        -
       </code>
       <button
         type="button"
@@ -155,7 +155,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-local`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -176,7 +176,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-utc`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -197,7 +197,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-rfc`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -218,7 +218,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-short`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -238,7 +238,7 @@ const i18n = {
             class="ts-result-value"
             id={`${uniqueId}-relative`}
           >
-            —
+            -
           </code>
         </div>
         <div class="ts-result-item">
@@ -249,7 +249,7 @@ const i18n = {
             class="ts-result-value"
             id={`${uniqueId}-dow`}
           >
-            —
+            -
           </code>
         </div>
         <div class="ts-result-item">
@@ -260,7 +260,7 @@ const i18n = {
             class="ts-result-value"
             id={`${uniqueId}-week`}
           >
-            —
+            -
           </code>
         </div>
         <div class="ts-result-item">
@@ -271,7 +271,7 @@ const i18n = {
             class="ts-result-value"
             id={`${uniqueId}-doy`}
           >
-            —
+            -
           </code>
         </div>
       </div>
@@ -319,7 +319,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-unix-s`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -340,7 +340,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-unix-ms`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -363,7 +363,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-iso`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -384,7 +384,7 @@ const i18n = {
               class="ts-result-value"
               id={`${uniqueId}-rfc2`}
             >
-              —
+              -
             </code>
             <button
               type="button"
@@ -548,10 +548,10 @@ const i18n = {
       }
       var tdTime = make("td");
       tdTime.className = "ts-tz-time";
-      tdTime.textContent = "\u2014";
+      tdTime.textContent = "-";
       var tdZone = make("td");
       tdZone.className = "ts-tz-zone";
-      tdZone.textContent = "\u2014";
+      tdZone.textContent = "-";
       tr.appendChild(tdCity);
       tr.appendChild(tdTime);
       tr.appendChild(tdZone);
@@ -693,7 +693,7 @@ const i18n = {
           find("second")
         );
       } catch (e) {
-        return "\u2014";
+        return "-";
       }
     }
 
@@ -729,11 +729,11 @@ const i18n = {
         rfc2El,
       ];
       dashes.forEach(function (el) {
-        if (el) el.textContent = "\u2014";
+        if (el) el.textContent = "-";
       });
       tzRows.forEach(function (r) {
-        r.time.textContent = "\u2014";
-        r.zone.textContent = "\u2014";
+        r.time.textContent = "-";
+        r.zone.textContent = "-";
       });
       if (detectHint) detectHint.textContent = "";
       currentDate = null;
@@ -927,7 +927,7 @@ const i18n = {
         if (
           target &&
           target.textContent &&
-          target.textContent !== "\u2014" &&
+          target.textContent !== "-" &&
           navigator.clipboard
         ) {
           navigator.clipboard

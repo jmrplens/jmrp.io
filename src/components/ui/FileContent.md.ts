@@ -4,11 +4,11 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * A fence says what to write; `<FileContent>` says WHERE it goes, and that is
  * the half a reader cannot reconstruct. `/etc/nginx/snippets/tarpit.conf` is
  * most of the answer to "how do I set this up", so the `filename` becomes a
- * labelled lead-in instead of being dropped with the tag — otherwise the 158
+ * labelled lead-in instead of being dropped with the tag: otherwise the 158
  * usages in the corpus turn into 158 anonymous code blocks.
  *
  * Kept: the filename, the fence with its language, and the authored one-line
- * description (`title`, else `ariaLabel`) — both are hand-written summaries of
+ * description (`title`, else `ariaLabel`): both are hand-written summaries of
  * the file that never merely repeat the path.
  *
  * Dropped: `collapsible` and `open`, which say how much of the block a browser
@@ -17,7 +17,7 @@ import { markdownFor } from "@utils/llms/mdx/types";
  *
  * `title` is worth a note: 22 usages pass it, but the component neither
  * declares nor renders it, so it is invisible on the page. It is emitted here
- * because it is authored, accurate prose about the file — the fix belongs in
+ * because it is authored, accurate prose about the file: the fix belongs in
  * the component or the MDX, not in a converter that would rather lose it.
  */
 const FILE = { en: "File", es: "Fichero" } as const;
@@ -64,7 +64,7 @@ export default markdownFor({
       : filename;
 
     const description = ctx.attr(node, "title") ?? ctx.attr(node, "ariaLabel");
-    const heading = description ? `${label} — ${description}` : label;
+    const heading = description ? `${label}: ${description}` : label;
     return `**${heading}**\n\n${block}`;
   },
 });

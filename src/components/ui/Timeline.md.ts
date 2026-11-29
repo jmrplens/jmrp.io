@@ -7,9 +7,9 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * expands itself, so they are passed through untouched.
  *
  * `type` is dropped, and not for brevity. It picks a dot colour AND a visible
- * badge whose wording — "Standard", "Deprecated", "Milestone" — was written
+ * badge whose wording ("Standard", "Deprecated", "Milestone") was written
  * for a spec-version timeline and is simply false on the history timelines
- * that use it: post 009 tags "2013 — Snowden Revelations" as `warning`, which
+ * that use it: post 009 tags "2013: Snowden Revelations" as `warning`, which
  * the badge renders as "Deprecated". Copying that into the corpus would state
  * something untrue; the date, title and description say everything the entry
  * actually means. `icon` is decorative and goes the same way.
@@ -29,7 +29,7 @@ export default markdownFor({
     const bullets = events.flatMap((event) => {
       const head = [event?.date, event?.title]
         .filter((part) => typeof part === "string" && part.trim() !== "")
-        .join(" — ");
+        .join(": ");
       const description = event?.description?.trim();
       if (!head) return description ? [`- ${description}`] : [];
       const tail = description ? `: ${description}` : "";

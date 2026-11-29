@@ -53,38 +53,38 @@ import {
 <h3>Características</h3>
 <ul>
   <li>
-    <strong>Sincronización bidireccional</strong> — el timestamp y el selector
+    <strong>Sincronización bidireccional</strong>: el timestamp y el selector
     de fecha se mantienen sincronizados; editar cualquiera actualiza todas las
     salidas al instante
   </li>
   <li>
-    <strong>Autodetección de segundos / milisegundos</strong> — determina
+    <strong>Autodetección de segundos / milisegundos</strong>: determina
     automáticamente la unidad según el número de dígitos, con opción de ajuste
     manual
   </li>
   <li>
-    <strong>Múltiples formatos de salida</strong> — hora local, UTC (ISO 8601),
+    <strong>Múltiples formatos de salida</strong>: hora local, UTC (ISO 8601),
     RFC 2822, fecha corta (YYYY-MM-DD), número de semana y día del año
   </li>
   <li>
-    <strong>Comparación de zonas horarias</strong> — visualiza el mismo instante
+    <strong>Comparación de zonas horarias</strong>: visualiza el mismo instante
     en 11 ciudades (Nueva York, Los Ángeles, Chicago, Londres, Berlín, Tokio,
     Shanghái, Calcuta, Sídney) con tu zona horaria local resaltada
   </li>
   <li>
-    <strong>Reloj en vivo</strong> — el timestamp Unix actual se actualiza cada
+    <strong>Reloj en vivo</strong>: el timestamp Unix actual se actualiza cada
     segundo con un botón "Ahora" para capturarlo al instante
   </li>
   <li>
-    <strong>Tiempo relativo</strong> — indicación legible de "hace X tiempo /
+    <strong>Tiempo relativo</strong>: indicación legible de "hace X tiempo /
     dentro de X tiempo" que se actualiza automáticamente
   </li>
   <li>
-    <strong>Enlaces compartibles</strong> — los timestamps se codifican en la
+    <strong>Enlaces compartibles</strong>: los timestamps se codifican en la
     URL (<code>?ts=...&amp;unit=...</code>) para compartir fácilmente
   </li>
   <li>
-    <strong>Botones de copia</strong> — copia con un clic en cada valor de salida
+    <strong>Botones de copia</strong>: copia con un clic en cada valor de salida
   </li>
 </ul>
 
@@ -95,7 +95,7 @@ import {
     y todos los formatos actualizarse al instante
   </li>
   <li>
-    O selecciona una fecha y hora — la entrada de timestamp y todas las salidas
+    O selecciona una fecha y hora. La entrada de timestamp y todas las salidas
     se sincronizan automáticamente
   </li>
   <li>
@@ -136,27 +136,27 @@ import {
 <h3>Referencia de formatos de salida</h3>
 <ul>
   <li>
-    <strong>Hora local</strong> — formateada usando la configuración regional
+    <strong>Hora local</strong>: formateada usando la configuración regional
     y zona horaria de tu navegador (<code>toLocaleString()</code>)
   </li>
   <li>
-    <strong>UTC (ISO 8601)</strong> — <code>2025-01-15T10:30:00.000Z</code> —
+    <strong>UTC (ISO 8601)</strong>: <code>2025-01-15T10:30:00.000Z</code>,
     el estándar para APIs, logs e intercambio de datos
   </li>
   <li>
-    <strong>RFC 2822</strong> — <code>Wed, 15 Jan 2025 11:30:00 +0100</code> —
+    <strong>RFC 2822</strong>: <code>Wed, 15 Jan 2025 11:30:00 +0100</code>,
     usado en cabeceras de correo electrónico y fechas HTTP
   </li>
   <li>
-    <strong>Fecha corta</strong> — <code>2025-01-15</code> — formato ISO 8601
+    <strong>Fecha corta</strong>: <code>2025-01-15</code>: formato ISO 8601
     solo con fecha
   </li>
   <li>
-    <strong>Número de semana</strong> — número de semana ISO 8601 (W01–W53),
+    <strong>Número de semana</strong>: número de semana ISO 8601 (W01-W53),
     útil para planificación de sprints e informes
   </li>
   <li>
-    <strong>Día del año</strong> — día ordinal (1–366) con el total de días del
+    <strong>Día del año</strong>: día ordinal (1-366) con el total de días del
     año, útil para referencias de fecha juliana
   </li>
 </ul>
@@ -176,7 +176,7 @@ import {
         <code>0</code>
       </td>
       <td>1970-01-01 00:00:00</td>
-      <td>Unix Epoch — el origen del tiempo Unix</td>
+      <td>Unix Epoch: el origen del tiempo Unix</td>
     </tr>
     <tr>
       <td>
@@ -190,7 +190,7 @@ import {
         <code>1234567890</code>
       </td>
       <td>2009-02-13 23:31:30</td>
-      <td>Dígitos secuenciales — celebrado por desarrolladores de todo el mundo</td>
+      <td>Dígitos secuenciales, celebrado por desarrolladores de todo el mundo</td>
     </tr>
     <tr>
       <td>
@@ -205,7 +205,7 @@ import {
       </td>
       <td>2038-01-19 03:14:07</td>
       <td>
-        <strong>Y2K38</strong> — desbordamiento de entero con signo de 32 bits.
+        <strong>Y2K38</strong>: desbordamiento de entero con signo de 32 bits.
         Los sistemas que almacenan timestamps como <code>int32</code> pasarán a
         valores negativos.
       </td>

@@ -55,56 +55,56 @@ import {
 <h3>Características</h3>
 <ul>
   <li>
-    <strong>Tres protocolos</strong> — Modbus RTU (CRC-16), Modbus TCP (cabecera
+    <strong>Tres protocolos</strong>: Modbus RTU (CRC-16), Modbus TCP (cabecera
     MBAP) y Modbus ASCII (LRC)
   </li>
   <li>
-    <strong>11 function codes</strong> — Read Coils (01), Read Discrete Inputs
+    <strong>11 function codes</strong>: Read Coils (01), Read Discrete Inputs
     (02), Read Holding Registers (03), Read Input Registers (04), Write Single
     Coil (05), Write Single Register (06), Read Exception Status (07),
     Diagnostics (08), Write Multiple Coils (0F), Write Multiple Registers (10),
     Read/Write Multiple Registers (17)
   </li>
   <li>
-    <strong>Decodificador de tramas</strong> — pega tramas en hexadecimal para
+    <strong>Decodificador de tramas</strong>: pega tramas en hexadecimal para
     decodificar con autodetección de protocolo RTU/TCP, validación de CRC/LRC y
     detección de respuestas de excepción
   </li>
   <li>
-    <strong>Interpretación de datos</strong> — decodifica datos de registros como
+    <strong>Interpretación de datos</strong>: decodifica datos de registros como
     Unsigned Int 16, Signed Int 16, Unsigned Int 32 o Float 32 con selección de
     orden de bytes (Big-Endian, Little-Endian, Mid Big-Endian, Mid
     Little-Endian)
   </li>
   <li>
-    <strong>Constructor de respuestas</strong> — genera tramas de respuesta
+    <strong>Constructor de respuestas</strong>: genera tramas de respuesta
     válidas para cualquier function code, incluyendo respuestas de excepción con
     todos los códigos de excepción estándar
   </li>
   <li>
-    <strong>Ayuda de formato de datos</strong> — introduce valores decimales y
+    <strong>Ayuda de formato de datos</strong>: introduce valores decimales y
     conviértelos automáticamente a bytes hexadecimales, soportando uint16,
     int16, uint32 y float32
   </li>
   <li>
-    <strong>Cambio de formato de dirección</strong> — alterna entre notación
+    <strong>Cambio de formato de dirección</strong>: alterna entre notación
     base 0, base 1 y notación Modicon (4xxxx, 3xxxx) con conversión automática
   </li>
   <li>
-    <strong>Presets comunes</strong> — 8 ejemplos de tramas de carga rápida para
+    <strong>Presets comunes</strong>: 8 ejemplos de tramas de carga rápida para
     pruebas instantáneas
   </li>
   <li>
-    <strong>Formatos de copia</strong> — copia como hex con espacios, sin
+    <strong>Formatos de copia</strong>: copia como hex con espacios, sin
     espacios, array de C o literal de bytes de Python
   </li>
   <li>
-    <strong>Bytes codificados por colores</strong> — desglose visual con colores
+    <strong>Bytes codificados por colores</strong>: desglose visual con colores
     distintos para slave/unit, function code, datos, CRC/LRC, protocolo y
     segmentos de error
   </li>
   <li>
-    <strong>Enlace compartible</strong> — URL compartible que codifica la
+    <strong>Enlace compartible</strong>: URL compartible que codifica la
     configuración actual de la trama
   </li>
 </ul>
@@ -334,35 +334,35 @@ import {
   <tbody>
     <tr>
       <td>
-        <code>00001–09999</code>
+        <code>00001-09999</code>
       </td>
       <td>Coils (salida discreta)</td>
       <td>01, 05, 0F</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
     <tr>
       <td>
-        <code>10001–19999</code>
+        <code>10001-19999</code>
       </td>
       <td>Discrete Inputs</td>
       <td>02</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
     <tr>
       <td>
-        <code>30001–39999</code>
+        <code>30001-39999</code>
       </td>
       <td>Input Registers</td>
       <td>04</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
     <tr>
       <td>
-        <code>40001–49999</code>
+        <code>40001-49999</code>
       </td>
       <td>Holding Registers</td>
       <td>03, 06, 10</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
   </tbody>
 </table>

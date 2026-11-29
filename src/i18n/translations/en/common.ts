@@ -385,7 +385,7 @@ export const common = {
       // omitted the props would have rendered "Yes" to a Spanish reader.
       yes: "Yes",
       no: "No",
-      na: "\u{2014}",
+      na: "N/A",
     },
     attackSurfaceMatrix: {
       stoppedBy: "Stopped by",

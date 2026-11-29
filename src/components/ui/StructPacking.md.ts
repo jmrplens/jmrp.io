@@ -66,7 +66,7 @@ export default markdownFor({
     const pad = (align: number): void => {
       const hole = (align - (offset % align)) % align;
       if (hole === 0) return;
-      rows.push(`| ${offset} | *${label.padding}* | — | ${hole} B |`);
+      rows.push(`| ${offset} | *${label.padding}* | - | ${hole} B |`);
       offset += hole;
       padding += hole;
     };
@@ -79,7 +79,7 @@ export default markdownFor({
       );
       offset += size;
     }
-    // Trailing padding to the struct's own alignment — the strictest member's.
+    // Trailing padding to the struct's own alignment: the strictest member's.
     pad(Math.max(...members.map((m) => alignOf(m))));
 
     const table = [

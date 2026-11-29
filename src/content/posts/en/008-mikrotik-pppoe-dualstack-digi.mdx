@@ -9,7 +9,7 @@ lastVerified:
     - RouterOS 7.23.2
     - RB5009UG+S+
 description: "Configure PPPoE with DHCPv6 Prefix Delegation on MikroTik RouterOS for DIGI Spain. VLAN tagging, SLAAC, prefix change handling, and firewall rules."
-lead: "DIGI Spain hands the PPPoE session out on VLAN 20 and delegates a /56 by DHCPv6-PD — and the link MTU negotiates down to 1480 through LCP no matter what you set max-mtu to."
+lead: "DIGI Spain hands the PPPoE session out on VLAN 20 and delegates a /56 by DHCPv6-PD, and the link MTU negotiates down to 1480 through LCP no matter what you set max-mtu to."
 author: "José Manuel Requena Plens"
 authorEmail: "mail@jmrp.io"
 draft: false
@@ -27,7 +27,7 @@ faq:
   - question: "Why won't my PPPoE connection authenticate with DIGI?"
     answer: "Check that the VLAN ID is 20, the username uses the identifier@digi format, the ONT is in bridge mode, and the physical cable is connected. The DHCPv6 client must also be on the PPPoE interface, not the VLAN."
   - question: "Does this MikroTik configuration work with other ISPs besides DIGI?"
-    answer: "Yes. It works with any PPPoE-based ISP that provides IPv6 via DHCPv6-PD. The per-ISP differences are usually the VLAN ID (or no VLAN), the negotiated MTU (typically 1480–1492), the username format, and the delegated prefix size (/48, /56, or /64)."
+    answer: "Yes. It works with any PPPoE-based ISP that provides IPv6 via DHCPv6-PD. The per-ISP differences are usually the VLAN ID (or no VLAN), the negotiated MTU (typically 1480-1492), the username format, and the delegated prefix size (/48, /56, or /64)."
 topics:
   - name: "Point-to-Point Protocol over Ethernet"
     wikidata: "Q866392"
@@ -94,10 +94,10 @@ import Collapsible from "@components/ui/Collapsible.astro";
 
 [DIGI Spain](https://www.digimobil.es/) is one of the few ISPs in Spain that provides native IPv6 connectivity to residential customers. Their fiber network uses [PPPoE](https://datatracker.ietf.org/doc/html/rfc2516) authentication with VLAN tagging and delivers both a dynamic IPv4 address and a dynamic /56 IPv6 prefix via [DHCPv6 Prefix Delegation (DHCPv6-PD)](https://datatracker.ietf.org/doc/html/rfc3633).
 
-This guide covers the complete configuration of a [MikroTik](https://mikrotik.com/) router for DIGI's network, including automatic handling of prefix changes—a challenge when your ISP assigns dynamic prefixes that can change on each reconnection.
+This guide covers the complete configuration of a [MikroTik](https://mikrotik.com/) router for DIGI's network, including automatic handling of prefix changes, a challenge when your ISP assigns dynamic prefixes that can change on each reconnection.
 
-<TLDRSummary title="TL;DR — DIGI Spain dual-stack on RouterOS">
-  - **DIGI delivers the PPPoE session on VLAN 20.** Put the PPPoE client on a VLAN interface over the WAN port, not on the port itself, or authentication fails with no useful error — this is the single most common reason these setups do not come up.
+<TLDRSummary title="TL;DR: DIGI Spain dual-stack on RouterOS">
+  - **DIGI delivers the PPPoE session on VLAN 20.** Put the PPPoE client on a VLAN interface over the WAN port, not on the port itself, or authentication fails with no useful error. This is the single most common reason these setups do not come up.
   - **The username format is `identifier@digi`**, and IPv4 arrives dynamically with the default route and peer DNS from the session.
   - **IPv6 is a delegated `/56`, not a `/64`.** Request the prefix with DHCPv6-PD and carve a `/64` out of it per LAN; pointing the `/56` straight at a bridge does not work.
   - **The link MTU negotiates down to 1480 via LCP no matter what.** `max-mtu=1500` is only the client's upper limit, not the resulting MTU, so clamp MSS or half the web loads and the other half hangs.
@@ -108,12 +108,12 @@ This guide covers the complete configuration of a [MikroTik](https://mikrotik.co
 <Callout type="important" title="DIGI-Specific vs Generic Values">
 This guide is written for **DIGI Spain**, but the PPPoE + DHCPv6-PD setup applies to many ISPs. Values specific to DIGI are clearly marked:
 
-- **VLAN 20** — DIGI-specific. Other ISPs may use different VLAN IDs or no VLAN at all
-- **`your_number@digi`** — DIGI username format (a numeric identifier assigned by DIGI). Replace with your ISP's credentials
-- **`max-mtu=1500`** — Upper limit the client will accept. DIGI negotiates the actual MTU to **1480** via LCP
-- **`ether1`** — Physical port connected to ONT. Use whichever port you prefer
+- **VLAN 20**: DIGI-specific. Other ISPs may use different VLAN IDs or no VLAN at all
+- **`your_number@digi`**: DIGI username format (a numeric identifier assigned by DIGI). Replace with your ISP's credentials
+- **`max-mtu=1500`**: Upper limit the client will accept. DIGI negotiates the actual MTU to **1480** via LCP
+- **`ether1`**: Physical port connected to ONT. Use whichever port you prefer
 
-- **`pool6`** — DHCPv6 pool name. Can be any name you choose
+- **`pool6`**: DHCPv6 pool name. Can be any name you choose
 
 If your ISP doesn't use VLAN tagging, skip Step 2 and set the PPPoE client interface directly to the physical port.
 </Callout>
@@ -124,7 +124,7 @@ If your ISP doesn't use VLAN tagging, skip Step 2 and set the PPPoE client inter
 
 This isn't theoretical: my own RB5009UG+S+ runs exactly this PPPoE + DHCPv6-PD setup against DIGI, with the WAN VLAN tagged `vlan-id=20` (`VLAN_DIGI`) just as described above. The RouterOS version it was last checked against is stamped at the top of this page.
 
-The prefix-change handling in Step 5 isn't defensive programming for an edge case — it's the normal case. Every time I restart the PPPoE interface, or the router itself, DIGI hands me a new /56 prefix. Not occasionally: every single time. That's exactly why the LAN addressing can't hardcode a prefix and has to re-derive it on reconnection; anything that assumes a static prefix breaks on the very first reboot. The trade-off is a few seconds of dropped sessions while the interface renegotiates — the same brief interruption you'd see from any external disconnection.
+The prefix-change handling in Step 5 isn't defensive programming for an edge case: it's the normal case. Every time I restart the PPPoE interface, or the router itself, DIGI hands me a new /56 prefix. Not occasionally: every single time. That's exactly why the LAN addressing can't hardcode a prefix and has to re-derive it on reconnection; anything that assumes a static prefix breaks on the very first reboot. The trade-off is a few seconds of dropped sessions while the interface renegotiates, the same brief interruption you'd see from any external disconnection.
 
 The negotiated MTU of 1480 isn't a guess either. I've confirmed it three separate ways: DIGI's own published documentation, the configuration shipped on DIGI's stock router, and by directly testing different MTU values on my own connection. All three agree on 1480, not the 1500 that `max-mtu` merely allows as an upper limit.
 
@@ -201,7 +201,7 @@ DIGI delegates a /56 prefix, which gives you 256 /64 subnets to work with. This 
 </Prerequisite>
 
 <Callout type="tip" title="Other ISPs Using PPPoE">
-This configuration works with any PPPoE-based ISP that provides IPv6 via DHCPv6-PD. The key differences per ISP are usually: VLAN ID (or no VLAN), negotiated MTU (typically 1480–1492, determined by the server via LCP), username format, and the delegated prefix size (/48, /56, or /64). Adjust the DIGI-specific values for your ISP.
+This configuration works with any PPPoE-based ISP that provides IPv6 via DHCPv6-PD. The key differences per ISP are usually: VLAN ID (or no VLAN), negotiated MTU (typically 1480-1492, determined by the server via LCP), username format, and the delegated prefix size (/48, /56, or /64). Adjust the DIGI-specific values for your ISP.
 </Callout>
 
 ---
@@ -328,30 +328,30 @@ You **must** replace `your_number@digi` and `your_password` with the credentials
 The `default-encryption` profile enables **MPPE (Microsoft Point-to-Point Encryption)** negotiation during PPP authentication. This is the standard choice for most ISPs.
 
 MikroTik includes two built-in profiles:
-- **`default`** — No encryption requirement
-- **`default-encryption`** — Requires encryption (recommended)
+- **`default`**: No encryption requirement
+- **`default-encryption`**: Requires encryption (recommended)
 
 Most ISPs, including DIGI, work fine with either profile. Use `default-encryption` unless your ISP specifically requires otherwise. You can check available profiles with `/ppp profile print`.
 </Collapsible>
 
 <Callout type="info" title="MTU Considerations">
-The `max-mtu` parameter is the **upper limit** the client is willing to accept—it is not the actual MTU used on the link. The real MTU is determined by the PPPoE server during [LCP negotiation](https://datatracker.ietf.org/doc/html/rfc1661#section-6.1). DIGI's server negotiates MTU to **1480** regardless of the `max-mtu` value you set. Using `max-mtu=1500` is safe and gives the server room to negotiate higher if it ever supports it.
+The `max-mtu` parameter is the **upper limit** the client is willing to accept. It is not the actual MTU used on the link. The real MTU is determined by the PPPoE server during [LCP negotiation](https://datatracker.ietf.org/doc/html/rfc1661#section-6.1). DIGI's server negotiates MTU to **1480** regardless of the `max-mtu` value you set. Using `max-mtu=1500` is safe and gives the server room to negotiate higher if it ever supports it.
 
-**Important**: Changing `max-mtu` on a live PPPoE client causes RouterOS to **restart the session**, resulting in a brief disconnection (~3–5 seconds) while it renegotiates with the server.
+**Important**: Changing `max-mtu` on a live PPPoE client causes RouterOS to **restart the session**, resulting in a brief disconnection (~3-5 seconds) while it renegotiates with the server.
 </Callout>
 
 ---
 
 ## Step 4: add interfaces to WAN list
 
-For firewall rules to work correctly, add all WAN-related interfaces to an interface list. This is essential—without it, firewall rules referencing the `WAN` list won't match traffic correctly.
+For firewall rules to work correctly, add all WAN-related interfaces to an interface list. This is essential: without it, firewall rules referencing the `WAN` list won't match traffic correctly.
 
 <Code lang="routeros" title="Interface Lists">
 ```routeros
 # Create WAN interface list (skip if it already exists in your config)
 /interface list add name=WAN comment="ISP Interfaces Group"
 
-# Add WAN interfaces — all three layers of the ISP connection
+# Add WAN interfaces: all three layers of the ISP connection
 /interface list member add \
     interface=ether1 \
     list=WAN \
@@ -406,7 +406,7 @@ This is where IPv6 gets interesting. DIGI provides a /56 prefix via [DHCPv6-PD (
 ```
 </Code>
 
-The script waits 5 seconds for the pool to be populated, removes any old advertised IPv6 address on the bridge, and adds a new one from the updated pool. Because the address uses `advertise=yes`, RouterOS **automatically creates a dynamic ND prefix** for SLAAC—no manual ND prefix management is needed.
+The script waits 5 seconds for the pool to be populated, removes any old advertised IPv6 address on the bridge, and adds a new one from the updated pool. Because the address uses `advertise=yes`, RouterOS **automatically creates a dynamic ND prefix** for SLAAC: no manual ND prefix management is needed.
 
 <Callout type="info" title="Why Remove and Re-add?">
 When the ISP prefix changes (PPPoE reconnection, lease renewal), the old address becomes invalid. The script ensures the bridge always has a valid address from the current pool. The `advertise=yes` flag triggers RouterOS to automatically announce the correct `/64` prefix to LAN devices via Router Advertisements (SLAAC).
@@ -535,9 +535,9 @@ Flags: X - disabled; R - running
 </TerminalSession>
 
 <Callout type="tip" title="What to Look For">
-- **status=connected** — The PPPoE session is active
-- **local-address** — Your public IPv4 address assigned by the ISP
-- **max-mtu** — Upper limit the client accepts (1500). The actual MTU is negotiated by the server via LCP (DIGI: 1480)
+- **status=connected**: The PPPoE session is active
+- **local-address**: Your public IPv4 address assigned by the ISP
+- **max-mtu**: Upper limit the client accepts (1500). The actual MTU is negotiated by the server via LCP (DIGI: 1480)
 - If `status=connecting` or `status=disconnected`, check your credentials and VLAN configuration
 </Callout>
 
@@ -565,7 +565,7 @@ Flags: X - disabled; R - running
 </TerminalSession>
 
 <Callout type="tip" title="Monitor vs Print">
-The `monitor` command shows **live negotiated values**—the actual MTU (1480), MRU (1492), service name (`ftth`), and access concentrator name. Use this to verify what the server actually provides, as opposed to `print detail` which shows your configured parameters.
+The `monitor` command shows **live negotiated values**: the actual MTU (1480), MRU (1492), service name (`ftth`), and access concentrator name. Use this to verify what the server actually provides, as opposed to `print detail` which shows your configured parameters.
 </Callout>
 
 ### Check IPv6 prefix delegation
@@ -754,7 +754,7 @@ If you use this script, add `/system script run update-ipv6-nat;` as the last li
 
 You need at least one IPv6 dstnat rule. This example forwards HTTP and HTTPS traffic from the WAN to an internal web server:
 
-<Code lang="routeros" title="IPv6 Port Forwarding — Web Server">
+<Code lang="routeros" title="IPv6 Port Forwarding: Web Server">
 ```routeros
 /ipv6 firewall nat add \
     chain=dstnat \
@@ -834,7 +834,7 @@ Use your server's [EUI-64 address](https://datatracker.ietf.org/doc/html/rfc4291
 </Callout>
 
 <Callout type="note" title="Alternative: Address List">
-If you manage multiple services pointing to the same server, consider maintaining a **firewall address list** with the server's current IPv6. The script updates a single entry in `/ipv6 firewall address-list`, and firewall **filter** rules can reference it via `dst-address-list` — simplifying rule management. Note that dstnat rules require an explicit `to-address`, so those still need individual updates in the script.
+If you manage multiple services pointing to the same server, consider maintaining a **firewall address list** with the server's current IPv6. The script updates a single entry in `/ipv6 firewall address-list`, and firewall **filter** rules can reference it via `dst-address-list`, simplifying rule management. Note that dstnat rules require an explicit `to-address`, so those still need individual updates in the script.
 </Callout>
 
 ### Basic firewall rules

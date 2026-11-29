@@ -1,7 +1,7 @@
 ---
 title: "Unix Timestamp to Date Converter"
 slug: "timestamp-converter"
-description: "A Unix timestamp counts seconds since 1970-01-01 UTC. Convert one to a date and back, seconds or milliseconds, in 11 time zones — all in your browser."
+description: "A Unix timestamp counts seconds since 1970-01-01 UTC. Convert one to a date and back, seconds or milliseconds, in 11 time zones, all in your browser."
 subtitle: "Convert between Unix timestamps, ISO 8601, and human-readable dates with timezone comparison."
 icon: "i-mdi:clock-time-four-outline"
 category: "developer"
@@ -53,36 +53,36 @@ import {
 <h3>Features</h3>
 <ul>
   <li>
-    <strong>Bidirectional sync</strong> — timestamp and date picker stay
+    <strong>Bidirectional sync</strong>: timestamp and date picker stay
     synchronized; editing either updates all outputs instantly
   </li>
   <li>
-    <strong>Auto-detect seconds / milliseconds</strong> — automatically
+    <strong>Auto-detect seconds / milliseconds</strong>: automatically
     determines the unit based on digit count, with manual override
   </li>
   <li>
-    <strong>Multiple output formats</strong> — Local time, UTC (ISO 8601), RFC
+    <strong>Multiple output formats</strong>: Local time, UTC (ISO 8601), RFC
     2822, short date (YYYY-MM-DD), week number, and day of year
   </li>
   <li>
-    <strong>Timezone comparison</strong> — view the same moment across 11 cities
+    <strong>Timezone comparison</strong>: view the same moment across 11 cities
     (New York, Los Angeles, Chicago, London, Berlin, Tokyo, Shanghai, Kolkata,
     Sydney) with your local timezone highlighted
   </li>
   <li>
-    <strong>Live clock</strong> — current Unix timestamp updates every second
+    <strong>Live clock</strong>: current Unix timestamp updates every second
     with a "Now" button to instantly capture it
   </li>
   <li>
-    <strong>Relative time</strong> — human-readable "time ago / from now"
+    <strong>Relative time</strong>: human-readable "time ago / from now"
     display that refreshes automatically
   </li>
   <li>
-    <strong>Shareable links</strong> — timestamps are encoded in the URL (
+    <strong>Shareable links</strong>: timestamps are encoded in the URL (
     <code>?ts=...&amp;unit=...</code>) for easy sharing
   </li>
   <li>
-    <strong>Copy buttons</strong> — one-click copy on every output value
+    <strong>Copy buttons</strong>: one-click copy on every output value
   </li>
 </ul>
 
@@ -93,7 +93,7 @@ import {
     instantly
   </li>
   <li>
-    Or pick a date and time — the timestamp input and all outputs sync
+    Or pick a date and time. The timestamp input and all outputs sync
     automatically
   </li>
   <li>
@@ -134,27 +134,27 @@ import {
 <h3>Output Formats Reference</h3>
 <ul>
   <li>
-    <strong>Local Time</strong> — formatted using your browser's locale and
+    <strong>Local Time</strong>: formatted using your browser's locale and
     timezone (<code>toLocaleString()</code>)
   </li>
   <li>
-    <strong>UTC (ISO 8601)</strong> — <code>2025-01-15T10:30:00.000Z</code>— the
+    <strong>UTC (ISO 8601)</strong>: <code>2025-01-15T10:30:00.000Z</code>, the
     standard for APIs, logs, and data interchange
   </li>
   <li>
-    <strong>RFC 2822</strong> — <code>Wed, 15 Jan 2025 11:30:00 +0100</code>—
+    <strong>RFC 2822</strong>: <code>Wed, 15 Jan 2025 11:30:00 +0100</code>,
     used in email headers and HTTP dates
   </li>
   <li>
-    <strong>Short Date</strong> — <code>2025-01-15</code> — ISO 8601 date-only
+    <strong>Short Date</strong>: <code>2025-01-15</code>: ISO 8601 date-only
     format
   </li>
   <li>
-    <strong>Week Number</strong> — ISO 8601 week number (W01–W53), useful for
+    <strong>Week Number</strong>: ISO 8601 week number (W01-W53), useful for
     sprint planning and reporting
   </li>
   <li>
-    <strong>Day of Year</strong> — ordinal day (1–366) with total days in the
+    <strong>Day of Year</strong>: ordinal day (1-366) with total days in the
     year, useful for Julian date references
   </li>
 </ul>
@@ -174,7 +174,7 @@ import {
         <code>0</code>
       </td>
       <td>1970-01-01 00:00:00</td>
-      <td>Unix Epoch — the origin of Unix time</td>
+      <td>Unix Epoch: the origin of Unix time</td>
     </tr>
     <tr>
       <td>
@@ -188,7 +188,7 @@ import {
         <code>1234567890</code>
       </td>
       <td>2009-02-13 23:31:30</td>
-      <td>Sequential digits — celebrated by developers worldwide</td>
+      <td>Sequential digits, celebrated by developers worldwide</td>
     </tr>
     <tr>
       <td>
@@ -203,7 +203,7 @@ import {
       </td>
       <td>2038-01-19 03:14:07</td>
       <td>
-        <strong>Y2K38</strong> — 32-bit signed integer overflow. Systems storing
+        <strong>Y2K38</strong>: 32-bit signed integer overflow. Systems storing
         timestamps as <code>int32</code> will wrap to negative values.
       </td>
     </tr>

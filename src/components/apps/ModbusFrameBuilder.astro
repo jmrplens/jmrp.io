@@ -204,22 +204,22 @@ const i18n = {
           id={`${uniqueId}-func`}
           class="mbus-select"
         >
-          <option value="01">01 — Read Coils</option>
-          <option value="02">02 — Read Discrete Inputs</option>
+          <option value="01">01: Read Coils</option>
+          <option value="02">02: Read Discrete Inputs</option>
           <option
             value="03"
             selected
           >
-            03 — Read Holding Registers
+            03: Read Holding Registers
           </option>
-          <option value="04">04 — Read Input Registers</option>
-          <option value="05">05 — Write Single Coil</option>
-          <option value="06">06 — Write Single Register</option>
-          <option value="07">07 — Read Exception Status</option>
-          <option value="08">08 — Diagnostics</option>
-          <option value="0F">0F — Write Multiple Coils</option>
-          <option value="10">10 — Write Multiple Registers</option>
-          <option value="17">17 — Read/Write Multiple Registers</option>
+          <option value="04">04: Read Input Registers</option>
+          <option value="05">05: Write Single Coil</option>
+          <option value="06">06: Write Single Register</option>
+          <option value="07">07: Read Exception Status</option>
+          <option value="08">08: Diagnostics</option>
+          <option value="0F">0F: Write Multiple Coils</option>
+          <option value="10">10: Write Multiple Registers</option>
+          <option value="17">17: Read/Write Multiple Registers</option>
         </select>
       </div>
 
@@ -385,13 +385,13 @@ const i18n = {
           id={`${uniqueId}-diag-sub`}
           class="mbus-select"
         >
-          <option value="0000">00 00 — Return Query Data</option>
-          <option value="0001">00 01 — Restart Communications</option>
-          <option value="0002">00 02 — Return Diagnostic Register</option>
-          <option value="000A">00 0A — Clear Counters</option>
-          <option value="000B">00 0B — Return Bus Message Count</option>
-          <option value="000C">00 0C — Return Bus Comm Error Count</option>
-          <option value="000E">00 0E — Return Slave No Response Count</option>
+          <option value="0000">00 00: Return Query Data</option>
+          <option value="0001">00 01: Restart Communications</option>
+          <option value="0002">00 02: Return Diagnostic Register</option>
+          <option value="000A">00 0A: Clear Counters</option>
+          <option value="000B">00 0B: Return Bus Message Count</option>
+          <option value="000C">00 0C: Return Bus Comm Error Count</option>
+          <option value="000E">00 0E: Return Slave No Response Count</option>
         </select>
       </div>
 
@@ -636,19 +636,19 @@ const i18n = {
             id={`${uniqueId}-resp-fc`}
             class="mbus-select"
           >
-            <option value="01">01 — Read Coils</option>
-            <option value="02">02 — Read Discrete Inputs</option>
+            <option value="01">01: Read Coils</option>
+            <option value="02">02: Read Discrete Inputs</option>
             <option
               value="03"
               selected
             >
-              03 — Read Holding Registers
+              03: Read Holding Registers
             </option>
-            <option value="04">04 — Read Input Registers</option>
-            <option value="05">05 — Write Single Coil</option>
-            <option value="06">06 — Write Single Register</option>
-            <option value="0F">0F — Write Multiple Coils</option>
-            <option value="10">10 — Write Multiple Registers</option>
+            <option value="04">04: Read Input Registers</option>
+            <option value="05">05: Write Single Coil</option>
+            <option value="06">06: Write Single Register</option>
+            <option value="0F">0F: Write Multiple Coils</option>
+            <option value="10">10: Write Multiple Registers</option>
             <option value="exception">
               {t("tools.modbusFrameBuilder.exceptionResponse")}
             </option>
@@ -718,15 +718,15 @@ const i18n = {
               id={`${uniqueId}-exc-code`}
               class="mbus-select"
             >
-              <option value="01">01 — Illegal Function</option>
-              <option value="02">02 — Illegal Data Address</option>
-              <option value="03">03 — Illegal Data Value</option>
-              <option value="04">04 — Slave Device Failure</option>
-              <option value="05">05 — Acknowledge</option>
-              <option value="06">06 — Slave Device Busy</option>
-              <option value="08">08 — Memory Parity Error</option>
-              <option value="0A">0A — Gateway Path Unavailable</option>
-              <option value="0B">0B — Gateway Target No Response</option>
+              <option value="01">01: Illegal Function</option>
+              <option value="02">02: Illegal Data Address</option>
+              <option value="03">03: Illegal Data Value</option>
+              <option value="04">04: Slave Device Failure</option>
+              <option value="05">05: Acknowledge</option>
+              <option value="06">06: Slave Device Busy</option>
+              <option value="08">08: Memory Parity Error</option>
+              <option value="0A">0A: Gateway Path Unavailable</option>
+              <option value="0B">0B: Gateway Target No Response</option>
             </select>
           </div>
         </div>
@@ -1223,7 +1223,7 @@ const i18n = {
       pdu.push(fcNum);
 
       if (fc === "07") {
-        // Read Exception Status — no data
+        // Read Exception Status: no data
       } else if (fc === "08") {
         // Diagnostics
         var sub = diagSub.value || "0000";

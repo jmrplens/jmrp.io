@@ -53,52 +53,52 @@ import {
 <h3>Features</h3>
 <ul>
   <li>
-    <strong>Three protocols</strong> — Modbus RTU (CRC-16), Modbus TCP (MBAP
+    <strong>Three protocols</strong>: Modbus RTU (CRC-16), Modbus TCP (MBAP
     header), and Modbus ASCII (LRC)
   </li>
   <li>
-    <strong>11 function codes</strong> — Read Coils (01), Read Discrete Inputs
+    <strong>11 function codes</strong>: Read Coils (01), Read Discrete Inputs
     (02), Read Holding Registers (03), Read Input Registers (04), Write Single
     Coil (05), Write Single Register (06), Read Exception Status (07),
     Diagnostics (08), Write Multiple Coils (0F), Write Multiple Registers (10),
     Read/Write Multiple Registers (17)
   </li>
   <li>
-    <strong>Frame decoder</strong> — paste hex frames to decode with auto-detect
+    <strong>Frame decoder</strong>: paste hex frames to decode with auto-detect
     for RTU/TCP protocol, CRC/LRC validation, and exception response detection
   </li>
   <li>
-    <strong>Data interpretation</strong> — decode register data as Unsigned Int
+    <strong>Data interpretation</strong>: decode register data as Unsigned Int
     16, Signed Int 16, Unsigned Int 32, or Float 32 with byte order selection
     (Big-Endian, Little-Endian, Mid Big-Endian, Mid Little-Endian)
   </li>
   <li>
-    <strong>Response builder</strong> — generate valid response frames for any
+    <strong>Response builder</strong>: generate valid response frames for any
     function code, including exception responses with all standard exception
     codes
   </li>
   <li>
-    <strong>Data format helper</strong> — enter decimal values and convert to
+    <strong>Data format helper</strong>: enter decimal values and convert to
     hex bytes automatically, supporting uint16, int16, uint32, and float32
   </li>
   <li>
-    <strong>Address format toggle</strong> — switch between 0-based, 1-based,
+    <strong>Address format toggle</strong>: switch between 0-based, 1-based,
     and Modicon notation (4xxxx, 3xxxx) with automatic conversion
   </li>
   <li>
-    <strong>Common presets</strong> — 8 quick-load frame examples for instant
+    <strong>Common presets</strong>: 8 quick-load frame examples for instant
     testing
   </li>
   <li>
-    <strong>Copy formats</strong> — copy as hex with spaces, without spaces, C
+    <strong>Copy formats</strong>: copy as hex with spaces, without spaces, C
     array, or Python bytes literal
   </li>
   <li>
-    <strong>Color-coded bytes</strong> — visual breakdown with distinct colors
+    <strong>Color-coded bytes</strong>: visual breakdown with distinct colors
     for slave/unit, function code, data, CRC/LRC, protocol, and error segments
   </li>
   <li>
-    <strong>Share link</strong> — shareable URL encoding the current frame
+    <strong>Share link</strong>: shareable URL encoding the current frame
     configuration
   </li>
 </ul>
@@ -322,35 +322,35 @@ import {
   <tbody>
     <tr>
       <td>
-        <code>00001–09999</code>
+        <code>00001-09999</code>
       </td>
       <td>Coils (discrete output)</td>
       <td>01, 05, 0F</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
     <tr>
       <td>
-        <code>10001–19999</code>
+        <code>10001-19999</code>
       </td>
       <td>Discrete Inputs</td>
       <td>02</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
     <tr>
       <td>
-        <code>30001–39999</code>
+        <code>30001-39999</code>
       </td>
       <td>Input Registers</td>
       <td>04</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
     <tr>
       <td>
-        <code>40001–49999</code>
+        <code>40001-49999</code>
       </td>
       <td>Holding Registers</td>
       <td>03, 06, 10</td>
-      <td>0–9998 (0x0000–0x270E)</td>
+      <td>0-9998 (0x0000-0x270E)</td>
     </tr>
   </tbody>
 </table>

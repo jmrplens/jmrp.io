@@ -200,7 +200,7 @@ const cleanedBibtex = cleanBibtex(pub.bibtex);
     {/* Action chips (WCAG 3.2.5): every external one wraps its existing
         descriptive label in `aria.opensNewTab`, so the name still opens with
         the publication it belongs to and keeps the visible token (PDF, DOI,
-        URL…) inside it — 2.5.3 Label in Name. No ↗ affordance here: these
+        URL…) inside it: 2.5.3 Label in Name. No ↗ affordance here: these
         render as buttons, not prose links.
 
         Slides and Poster are the exception: their visible token is a bare
@@ -283,7 +283,7 @@ const cleanedBibtex = cleanBibtex(pub.bibtex);
           rel="external noopener noreferrer"
           data-astro-prefetch="false"
           aria-label={t("aria.opensNewTab", {
-            text: `${t("pages.publications.slides")} — ${pub.title}`,
+            text: `${t("pages.publications.slides")}: ${pub.title}`,
           })}
         >
           <span class="i-fa-solid:chalkboard-teacher" />{" "}
@@ -298,7 +298,7 @@ const cleanedBibtex = cleanBibtex(pub.bibtex);
           rel="external noopener noreferrer"
           data-astro-prefetch="false"
           aria-label={t("aria.opensNewTab", {
-            text: `${t("pages.publications.poster")} — ${pub.title}`,
+            text: `${t("pages.publications.poster")}: ${pub.title}`,
           })}
         >
           <span class="i-fa-solid:image" /> {t("pages.publications.poster")}
@@ -357,7 +357,7 @@ const cleanedBibtex = cleanBibtex(pub.bibtex);
 <style>
   .publication-item {
     /* Hairline-separated row. The per-item citations column is intentionally
-       omitted until a citation data source exists (a lone "—" reads as broken). */
+       omitted until a citation data source exists (a lone dash reads as broken). */
     padding: var(--space-md-lg) 0;
     border-bottom: 1px solid var(--color-hair);
   }
@@ -548,7 +548,7 @@ const cleanedBibtex = cleanBibtex(pub.bibtex);
     display: none !important;
   }
 
-  /* Co-authors in body-text color with the underline revealed on hover — lowers
+  /* Co-authors in body-text color with the underline revealed on hover: lowers
      the row's chromatic noise. The link stays accessible: underline on hover +
      inherited :focus-visible ring. Emphasis is reserved for the site owner and
      the actions (BibTeX/PDF/DOI). (P5) */

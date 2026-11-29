@@ -10,7 +10,7 @@
  * Pipeline, etc.) share for structural/categorical diagram fills. BarChart
  * plots real statistical data, so its default qualitative palettes
  * (Okabe-Ito, Paul Tol's Bright) are chosen for colorblind-safety and
- * perceptual uniformity on data series — properties `--dg-cat-*` was never
+ * perceptual uniformity on data series, properties that `--dg-cat-*` was never
  * designed to guarantee (it's tuned for a fixed, small set of diagram roles,
  * not for scaling to N arbitrary data categories). Keep the two systems
  * separate: do not migrate BarChart's series colors to `--dg-cat-*`.
@@ -50,8 +50,19 @@ interface Props {
   showPercentage?: boolean;
   /** Show raw value on each bar (default: true) */
   showValue?: boolean;
-  /** Unit suffix for values (e.g., "requests", "connections") */
+  /**
+   * Unit suffix for values (e.g., "requests", "µs"). Surrounding spaces are
+   * trimmed; the chart puts one space between the number and its unit.
+   */
   valueUnit?: string;
+  /**
+   * Whether the bars are parts of one whole, so each value's share of their
+   * sum means something (default: true). Set it to false for a comparison
+   * chart (timings, rates, scores side by side), where that share is noise:
+   * the "% of total" wording, the share column and the printed percentage
+   * all go.
+   */
+  shareOfTotal?: boolean;
   /** Maximum value for scaling (auto-calculated if not provided) */
   maxValue?: number;
   /** Color scheme: qualitative (okabe-ito, tol, colorbrewer), sequential gradients (gradient-*), monochrome, primary, semantic, or custom hex */
@@ -94,6 +105,7 @@ const {
   showPercentage = true,
   showValue = true,
   valueUnit = "",
+  shareOfTotal = true,
   maxValue: providedMax,
   colorScheme = "okabe-ito",
   semanticColors = {},
@@ -116,6 +128,26 @@ const chartId = createHash("sha256")
 // Calculate max value for percentage scaling
 const maxValue = providedMax ?? Math.max(...data.map((d) => d.value));
 const totalValue = data.reduce((sum, d) => sum + d.value, 0);
+
+// One space between a number and its unit, whatever spacing the prop carried
+// (" µs" printed a double space in the aria text and the twin's table).
+const unit = valueUnit.trim();
+const withUnit = (value: string) => (unit ? `${value} ${unit}` : value);
+const showShare = showPercentage && shareOfTotal;
+
+/**
+ * The text a screen reader announces for one bar: its value, plus its share
+ * of the total only when the bars add up to a whole (`shareOfTotal`).
+ *
+ * @param value - The bar's value.
+ * @returns The formatted value, unit and, when meaningful, share.
+ */
+function valueText(value: number): string {
+  const text = withUnit(nf.format(value));
+  if (!shareOfTotal) return text;
+  const share = totalValue > 0 ? (value / totalValue) * 100 : 0;
+  return `${text} (${pf.format(share)}% ${t("components.barChart.ofTotal")})`;
+}
 
 /**
  * Determines the color for a bar based on the current color scheme.
@@ -235,7 +267,7 @@ function getBarColor(index: number, item: BarData): string {
             >
               {item.label}
             </span>
-            {(showValue || showPercentage) && (
+            {(showValue || showShare) && (
               <span
                 class="bar-value"
                 aria-hidden="true"
@@ -243,13 +275,11 @@ function getBarColor(index: number, item: BarData): string {
                 {showValue && (
                   <span class="value">
                     {nf.format(item.value)}
-                    {valueUnit && <span class="unit"> {valueUnit}</span>}
+                    {unit && <span class="unit"> {unit}</span>}
                   </span>
                 )}
-                {showPercentage && showValue && (
-                  <span class="separator"> · </span>
-                )}
-                {showPercentage && (
+                {showShare && showValue && <span class="separator"> · </span>}
+                {showShare && (
                   <span class="percentage">{pf.format(totalPercentage)}%</span>
                 )}
               </span>
@@ -264,10 +294,10 @@ function getBarColor(index: number, item: BarData): string {
               aria-valuenow={item.value}
               aria-valuemin={0}
               aria-valuemax={maxValue}
-              aria-valuetext={`${nf.format(item.value)}${valueUnit ? ` ${valueUnit}` : ""} (${pf.format(totalPercentage)}% ${t("components.barChart.ofTotal")})`}
+              aria-valuetext={valueText(item.value)}
               data-value={item.value}
               data-max={maxValue}
-              title={`${item.label}: ${item.value}${valueUnit ? ` ${valueUnit}` : ""}`}
+              title={`${item.label}: ${withUnit(String(item.value))}`}
             />
           </div>
         </li>
@@ -281,8 +311,8 @@ function getBarColor(index: number, item: BarData): string {
     <thead>
       <tr>
         <th scope="col">Category</th>
-        <th scope="col">Value{valueUnit && ` (${valueUnit})`}</th>
-        <th scope="col">Percentage</th>
+        <th scope="col">Value{unit && ` (${unit})`}</th>
+        {shareOfTotal && <th scope="col">Percentage</th>}
       </tr>
     </thead>
     <tbody>
@@ -293,7 +323,7 @@ function getBarColor(index: number, item: BarData): string {
           <tr>
             <td>{item.label}</td>
             <td>{nf.format(item.value)}</td>
-            <td>{pf.format(totalPercentage)}%</td>
+            {shareOfTotal && <td>{pf.format(totalPercentage)}%</td>}
           </tr>
         );
       })}
@@ -351,8 +381,8 @@ function getBarColor(index: number, item: BarData): string {
     --bar-chart-track-bg: var(--color-surface-2, rgb(255 255 255 / 10%));
     --bar-chart-text: var(--color-text, #e5e7eb);
     --bar-chart-text-muted: var(--color-text-muted, #9ca3af);
-    --bar-height: 0.5rem; /* 8px — mockup */
-    --bar-gap: 0.875rem; /* 14px — mockup */
+    --bar-height: 0.5rem; /* 8px, mockup */
+    --bar-gap: 0.875rem; /* 14px, mockup */
     --bar-radius: 0.3125rem;
 
     /* Okabe-Ito palette (default) - Scientific standard for colorblind accessibility */

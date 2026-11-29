@@ -452,7 +452,7 @@ A hardware register's bit-fields; reserved gaps fill automatically.
   fields={[
     { name: "ENABLE", bits: 0 },
     { name: "MODE", bits: "2:1" },
-    { name: "PRIORITY", bits: "7:4", note: "0–15" },
+    { name: "PRIORITY", bits: "7:4", note: "0-15" },
   ]}
 />
 
@@ -553,7 +553,7 @@ An IEEE 754 decode: sign · exponent · mantissa bar, bit groups and value.
 A WaveDrom-style digital timing diagram rendered as zero-JS SVG.
 
 <TimingDiagram
-  title="SPI mode 0 — single byte"
+  title="SPI mode 0: single byte"
   signals={[
     { name: "CS", wave: "10......1" },
     { name: "SCLK", wave: "0p......0" },
@@ -632,7 +632,7 @@ Call frames with a growth indicator (outermost first).
 A labelled 2-D grid with optional highlighted cells.
 
 <Matrix
-  title="kOffsets — a slice of the table"
+  title="kOffsets: a slice of the table"
   rowHeader="lang"
   cols={["BRAND", "CommonOk", "CommonCancel"]}
   rows={["EN", "ES", "FR"]}
