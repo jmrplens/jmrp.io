@@ -453,23 +453,24 @@ test.describe("References", () => {
 // ─── DeltaCompare ────────────────────────────────────────────────────
 
 test.describe("DeltaCompare", () => {
-  test("badges carry no stray space and values share their decimals", async ({
+  test("badges carry no stray space and a row shares its decimals", async ({
     page,
   }) => {
     await blockCloudflare(page);
-    // Rows 0.83 / 2.84 and 1.5 / 22.4: the second row prints two places too.
+    // Rows 0.83 / 2.84 and 1.5 / 22.4: each row keeps its own places, so the
+    // computed 22.4 does not gain a digit it was never known to.
     await page.goto("/blog/012-device-bound-key-derivation/");
 
     const chart = page.locator(".delta").first();
     const badges = await chart.locator(".delta__badge-abs").allTextContents();
-    expect(badges.map((b) => b.trim())).toEqual(["(+2.01 s)", "(+20.90 s)"]);
+    expect(badges.map((b) => b.trim())).toEqual(["(+2.01 s)", "(+20.9 s)"]);
 
     const values = await chart.locator(".delta__val").allTextContents();
     expect(values.map((v) => v.replaceAll(/\s+/g, " ").trim())).toEqual([
       "0.83 s",
       "2.84 s",
-      "1.50 s",
-      "22.40 s",
+      "1.5 s",
+      "22.4 s",
     ]);
   });
 });

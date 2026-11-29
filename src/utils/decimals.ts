@@ -1,11 +1,10 @@
 /**
- * Decimal places for a set of figures shown side by side.
+ * Decimal places for figures shown side by side.
  *
- * `Intl.NumberFormat` drops trailing zeros, so one chart printed `1.5 s` next
- * to `22.4 s` and `0.83 s`, and a value measured as 2.0 would read `2 s` beside
- * `2.31 s`. Formatting every value of one figure with the same number of
- * places keeps them comparable: the places are those of the most precise value
- * the author wrote, never more than `cap`.
+ * `Intl.NumberFormat` drops trailing zeros, so a value measured as 2.0 read
+ * `2 s` beside `2.31 s`. Formatting a pair with the same number of places
+ * keeps it comparable: the places are those of the more precise value the
+ * author wrote, never more than `cap`.
  */
 
 /** Most places any figure is given by default. */
@@ -35,9 +34,9 @@ export function fractionDigits(value: number, cap = MAX_DECIMALS): number {
 }
 
 /**
- * Places shared by every value of one figure.
+ * Places shared by a set of figures printed together.
  *
- * @param values - Every figure the chart prints.
+ * @param values - The figures, e.g. one row's before and after.
  * @param cap - Most places to use.
  * @returns The places of the most precise value, at most `cap`.
  */

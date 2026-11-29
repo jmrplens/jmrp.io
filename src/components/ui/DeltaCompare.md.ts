@@ -22,9 +22,9 @@ import { markdownFor } from "@utils/llms/mdx/types";
  * Numbers stay in plain ASCII rather than the page's locale formatting: the
  * Spanish rendering of 1,365 is `1.365`, which reads as "one" to a parser.
  * They do take the component's decimal places (its `decimals` prop, else
- * those of the most precise value in the rows), so `1.5` prints as `1.50`
- * beside `0.83` on both surfaces, and a difference of two decimals never
- * leaks floating-point noise such as `-0.5890000000000001`.
+ * per row those of the more precise of `before` and `after`), so `2.0`
+ * prints as `2.00` beside `2.31` on both surfaces, and a difference of two
+ * decimals never leaks floating-point noise such as `-0.5890000000000001`.
  *
  * Dropped on purpose: the bar widths (a per-row rescaling of the same two
  * numbers) and `ariaLabel`, which paraphrases in prose the very rows the
@@ -80,16 +80,13 @@ export default markdownFor({
 
     const head = HEAD[ctx.locale];
     const unit = ctx.attr(node, "unit") ?? "";
-    const places =
-      ctx.expr<number>(node, "decimals") ??
-      sharedDecimals(
-        rows.flatMap((row) => [row?.before ?? 0, row?.after ?? 0]),
-      );
+    const decimals = ctx.expr<number>(node, "decimals");
 
     const body = rows.map((row) => {
       const before = row?.before ?? 0;
       const after = row?.after ?? 0;
       const diff = after - before;
+      const places = decimals ?? sharedDecimals([before, after]);
       const percent = before === 0 ? 0 : (diff / before) * 100;
       const lowerIsBetter = row?.lowerIsBetter ?? true;
       const better = lowerIsBetter ? diff < 0 : diff > 0;
