@@ -298,13 +298,32 @@ $('a[href^="http"], a[href^="//"]').each((_, el) => {
   });
 });
 
-const uniqueUrls = new Set<string>();
-const finalReferences = collectedRefsFromMarkdown.filter((ref) => {
-  if (!uniqueUrls.has(ref.url)) {
-    uniqueUrls.add(ref.url);
-    return true;
+/**
+ * The page a reference cites, for deduplication: the URL resolved against the
+ * site, without its fragment. A post that links three sections of one page
+ * (`/blog/012-…/#a`, `#b`, `#c`, or three `#L…` lines of one source file) cites
+ * that page once, and its first link keeps its text and its fragment.
+ *
+ * @param url - The reference URL as collected.
+ * @returns The deduplication key.
+ */
+const referencePageKey = (url: string): string => {
+  try {
+    const parsed = new URL(url, getSiteUrl());
+    parsed.hash = "";
+    return parsed.href;
+  } catch {
+    // References.astro drops an unparsable URL; keep it distinct until then.
+    return url;
   }
-  return false;
+};
+
+const uniquePages = new Set<string>();
+const finalReferences = collectedRefsFromMarkdown.filter((ref) => {
+  const key = referencePageKey(ref.url);
+  if (uniquePages.has(key)) return false;
+  uniquePages.add(key);
+  return true;
 });
 // --- End of Reference Logic ---
 

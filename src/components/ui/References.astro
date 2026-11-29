@@ -6,7 +6,7 @@
  * one entry per source, showing the cited title and the publisher derived from
  * the host. Previously this was an unnumbered run of bare anchors, which read
  * as a link farm even though the sources are RFCs, IETF drafts, NIST and IACR
- * papers and vendor documentation — naming the publisher is what makes a
+ * papers and vendor documentation: naming the publisher is what makes a
  * bibliography legible to a reader and attributable to a machine.
  *
  * Off-site links open in a new tab; same-site ones (another post, a tool) do
@@ -32,7 +32,7 @@ const t = useTranslations(locale);
 
 // References are collected verbatim from the post body, so a cited source can
 // be site-relative ("/blog/005-…/") just as legitimately as absolute. Parsing
-// those needs a base — without one `new URL()` throws and the reference is
+// those needs a base; without one `new URL()` throws and the reference is
 // dropped from the list entirely.
 const siteUrl = getSiteUrl();
 const siteOrigin = new URL(siteUrl).origin;
@@ -40,7 +40,7 @@ const siteOrigin = new URL(siteUrl).origin;
 /**
  * Human-readable publisher per host, for the sources actually cited across the
  * blog. A host with no entry falls back to the bare hostname, which is still an
- * attribution — the map exists to name the institution behind a domain that
+ * attribution: the map exists to name the institution behind a domain that
  * does not carry it ("csrc.nist.gov" → NIST), not to whitelist anything.
  */
 // cspell:ignore IACR datatracker nvlpubs iacr cisa cheatsheetseries opengroup archlinux
@@ -105,7 +105,15 @@ function publisherFor(url: URL): string {
   return PUBLISHER[host] ?? host;
 }
 
-/** Parsed, validated entries — invalid URLs are dropped, as before. */
+/**
+ * Pages already listed, keyed by the resolved URL without its fragment: a post
+ * that links several sections of one page cites that page once, under its
+ * first link. BlogPost.astro deduplicates the same way before it builds the
+ * `citation` nodes; this keeps the rule for any other caller.
+ */
+const listedPages = new Set<string>();
+
+/** Parsed, validated entries: invalid URLs are dropped, as before. */
 const entries = references
   .map((ref) => {
     let urlObj: URL;
@@ -121,6 +129,11 @@ const entries = references
       );
       return null;
     }
+
+    const pageKey = new URL(urlObj);
+    pageKey.hash = "";
+    if (listedPages.has(pageKey.href)) return null;
+    listedPages.add(pageKey.href);
 
     // Off-site only: a site-relative reference resolves against our own base,
     // so testing the protocol alone would flag it as external and send an

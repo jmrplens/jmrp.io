@@ -18,6 +18,7 @@
  */
 import { defaultLocale, type Locale } from "@i18n/config";
 import { useTranslations } from "@i18n/utils";
+import { sharedDecimals } from "@utils/decimals";
 
 interface Row {
   /** Metric name. */
@@ -41,16 +42,37 @@ interface Props {
   caption?: string;
   /** Accessibility label. */
   ariaLabel?: string;
+  /**
+   * Decimal places for every value of the chart. Defaults to the places of
+   * the most precise `before`/`after` the rows give, at most 3.
+   */
+  decimals?: number;
 }
 
-const { title, rows, unit = "", caption, ariaLabel } = Astro.props;
+const { title, rows, unit = "", caption, ariaLabel, decimals } = Astro.props;
 
 const locale = (Astro.currentLocale ?? defaultLocale) as Locale;
 const t = useTranslations(locale);
+// One number of places for the whole chart, so 1.5 does not print beside
+// 22.45 as if it were less precise, and 2.0 does not lose its zero.
+const places =
+  decimals ?? sharedDecimals(rows.flatMap((r) => [r.before, r.after]));
 // Group thousands even for 4-digit numbers (es CLDR skips them otherwise).
-const nf = new Intl.NumberFormat(locale, { useGrouping: "always" });
+const nf = new Intl.NumberFormat(locale, {
+  useGrouping: "always",
+  minimumFractionDigits: places,
+  maximumFractionDigits: places,
+});
+// The change in the badge: same places, explicit sign, no space after "(".
+const df = new Intl.NumberFormat(locale, {
+  useGrouping: "always",
+  minimumFractionDigits: places,
+  maximumFractionDigits: places,
+  signDisplay: "exceptZero",
+});
 // Locale-aware percentage (decimal separator + sign).
 const pf = new Intl.NumberFormat(locale, {
+  useGrouping: "always",
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
@@ -105,11 +127,7 @@ const summary =
           <span class="delta__label">{r.label}</span>
           <span class={`delta__badge delta__badge--${r.status}`}>
             {r.arrow} {pf.format(r.pct)}%
-            <span class="delta__badge-abs">
-              ({r.diff > 0 ? "+" : ""}
-              {nf.format(r.diff)}
-              {unit})
-            </span>
+            <span class="delta__badge-abs">{`(${df.format(r.diff)}${unit})`}</span>
           </span>
         </div>
         <div class="delta__bars">
@@ -181,7 +199,7 @@ const summary =
 
 <style>
   .delta {
-    /* Semantic, theme-aware tokens — no per-theme overrides needed. before is a
+    /* Semantic, theme-aware tokens, no per-theme overrides needed. before is a
        neutral baseline; after takes the good/bad/neutral status colour. */
     --delta-good: var(--color-success);
     --delta-bad: var(--color-danger);

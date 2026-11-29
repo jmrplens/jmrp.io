@@ -11,6 +11,8 @@
  * - ThemeToggle: persistence, CSS variable update
  * - Mobile menu: open/close, Escape key
  * - CV FAB: open drawer, section navigation
+ * - References: one entry per cited page
+ * - DeltaCompare: badge text and shared decimal places
  */
 
 /* eslint-disable playwright/no-conditional-in-test -- Component checks require conditionals */
@@ -277,8 +279,8 @@ test.describe("Mobile Menu", () => {
     await expect(navLinks).toHaveClass(/open/);
 
     // Close via the drawer's ✕ (the burger sits behind the open drawer).
-    // Two twins share the class — the pointer <label> and the JS <button>
-    // the enhancement script swaps in — so target whichever is visible.
+    // Two twins share the class (the pointer <label> and the JS <button>
+    // the enhancement script swaps in), so target whichever is visible.
     await page.locator(".drawer__close:visible").click();
     await page.waitForTimeout(300);
     await expect(navLinks).not.toHaveClass(/open/);
@@ -407,7 +409,7 @@ test.describe("References", () => {
     await expect(references.first()).toBeVisible();
 
     // The post links to the tarpit post in its prose, so that internal link
-    // belongs in the reference list too — it is a cited source like any other.
+    // belongs in the reference list too: it is a cited source like any other.
     const hrefs = await references.evaluateAll((links) =>
       links.map((l) => l.getAttribute("href")),
     );
@@ -424,5 +426,50 @@ test.describe("References", () => {
     await expect(internal).toHaveCount(1);
     // Only off-site references open in a new tab.
     await expect(internal).not.toHaveAttribute("target", "_blank");
+  });
+
+  test("lists a page once however many of its sections are linked", async ({
+    page,
+  }) => {
+    await blockCloudflare(page);
+    // Post 016 links four sections of the ESP-IDF OTA guide and five lines of
+    // esp_ota_ops.c; each of those pages is one source, not nine.
+    await page.goto("/blog/016-esp32-authenticated-ota-no-downgrade/");
+
+    const pages = await page
+      .locator(".references-list .reference-link")
+      .evaluateAll((links) =>
+        links.map((l) => {
+          const url = new URL(l.getAttribute("href") ?? "", location.href);
+          url.hash = "";
+          return url.href;
+        }),
+      );
+    expect(pages.length).toBeGreaterThan(0);
+    expect(pages.filter((url, i) => pages.indexOf(url) !== i)).toEqual([]);
+  });
+});
+
+// ─── DeltaCompare ────────────────────────────────────────────────────
+
+test.describe("DeltaCompare", () => {
+  test("badges carry no stray space and values share their decimals", async ({
+    page,
+  }) => {
+    await blockCloudflare(page);
+    // Rows 0.83 / 2.84 and 1.5 / 22.4: the second row prints two places too.
+    await page.goto("/blog/012-device-bound-key-derivation/");
+
+    const chart = page.locator(".delta").first();
+    const badges = await chart.locator(".delta__badge-abs").allTextContents();
+    expect(badges.map((b) => b.trim())).toEqual(["(+2.01 s)", "(+20.90 s)"]);
+
+    const values = await chart.locator(".delta__val").allTextContents();
+    expect(values.map((v) => v.replaceAll(/\s+/g, " ").trim())).toEqual([
+      "0.83 s",
+      "2.84 s",
+      "1.50 s",
+      "22.40 s",
+    ]);
   });
 });
