@@ -92,8 +92,50 @@ function isShortToken(inner: string): boolean {
   return text.length > 0 && text.length <= MAX_TOKEN_LENGTH && !/\s/.test(text);
 }
 
+/**
+ * Unit symbols whose case carries their meaning, kept out of the header's
+ * `text-transform: uppercase`.
+ *
+ * Uppercasing the micro sign (U+00B5) or the Greek mu gives a capital mu,
+ * drawn like a Latin M, so "µs/iter" read "MS/ITER": milliseconds. A milli
+ * prefix has the same problem against mega ("mA" read "MA"), so the common
+ * milli units are kept too, but only where no letter touches them. A
+ * unit runs through the expression it opens ("µs/iter", "mW·h"). Kilo,
+ * nano and the rest are left to the style: "KB" or "NS" still reads right.
+ */
+const UNIT_TAIL = String.raw`(?:[/·⋅][\p{L}\p{N}]+)*`;
+const MICRO_UNIT = String.raw`(?:[µμ]|&micro;|&mu;|&#181;|&#x[bB]5;)[\p{L}\p{N}]*`;
+const MILLI_UNIT = String.raw`(?<!\p{L})m(?:s|A|Ah|V|W|Wh|m|g|L|J|Hz|Ω)`;
+const WORD_END = String.raw`(?![\p{L}\p{N}])`;
+const KEEP_CASE_UNIT = new RegExp(
+  `${MICRO_UNIT}${UNIT_TAIL}|${MILLI_UNIT}${UNIT_TAIL}${WORD_END}`,
+  "gu",
+);
+
+/**
+ * Wraps each case-sensitive unit in a header in a span the stylesheet
+ * exempts from uppercasing (see KEEP_CASE_UNIT).
+ *
+ * @param head - The rendered `<thead>` HTML.
+ * @returns The same HTML, with the text between its tags rewritten.
+ */
+function keepUnitCase(head: string): string {
+  return head
+    .split(/(<[^>]*>)/)
+    .map((part) =>
+      part.startsWith("<")
+        ? part
+        : part.replaceAll(
+            KEEP_CASE_UNIT,
+            (unit) => `<span data-keep-case>${unit}</span>`,
+          ),
+    )
+    .join("");
+}
+
 // Wrap status cell content in pill spans (mockup pattern: pill inside td, no td background)
 const processedContent = slotContent
+  .replaceAll(/<thead\b[^>]*>[\s\S]*?<\/thead>/gi, (head) => keepUnitCase(head))
   .replaceAll(
     /(<td\b[^>]*\bdata-status="[^"]*"[^>]*>)([\s\S]*?)(<\/td>)/gi,
     (_match, open, inner, close) =>
@@ -329,6 +371,11 @@ const wrapperClasses = [
     letter-spacing: 0.1em;
     background-color: var(--table-header-bg);
     border-bottom: 1px solid var(--table-hair);
+  }
+
+  /* A unit whose case is its meaning (µs, mA) stays as written. */
+  :global(.table-wrapper thead th [data-keep-case]) {
+    text-transform: none;
   }
 
   /* ===========================================
