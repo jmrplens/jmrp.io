@@ -46,6 +46,11 @@ person:
     # upload carrying a seventh, now-dead keybase.io proof that the current key
     # no longer declares.
     - "https://gitlab.com/jmrp"
+    # GitLab Contributor Platform: the community-contribution profile GitLab
+    # keeps for the same gitlab.com/jmrp account (its public API,
+    # /api/v1/users/jmrp, reports username `jmrp`, contributor level 5 and the
+    # merged merge requests; checked 2026-11-29). Listed at his request.
+    - "https://contributors.gitlab.com/users/jmrp"
     # Package registries where the software in `owns` is published, tying the
     # identity to the artifacts rather than only to their source repos.
     #

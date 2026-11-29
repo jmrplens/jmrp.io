@@ -104,15 +104,15 @@ export default defineConfig({
     // Icons authored as data rather than as a literal class. In both files the
     // consumer builds the class at runtime as `i-${entry.icon}`, so neither
     // the Vite-side extractor nor the `content.filesystem` scan above ever
-    // produces those utilities — the class ships in the HTML and resolves to
+    // produces those utilities: the class ships in the HTML and resolves to
     // nothing. Reading the rosters here keeps a NEW entry's icon working with
     // no hand-maintained list (/cv solves the same problem with a block of
     // literal <span>s).
     //
     // The homelab roster earned its way in: moving those arrays out of
     // `HomelabPage.astro` into a plain `.ts` module silently dropped
-    // `i-simple-icons:torproject` from the generated CSS — the only icon on
-    // that page used nowhere else — and shipped four invisible Tor cards.
+    // `i-simple-icons:torproject` from the generated CSS (the only icon on
+    // that page used nowhere else) and shipped four invisible Tor cards.
     ...authoredIcons("src/content/profile/projects.yaml"),
     ...authoredIcons("src/components/homelab/inventory.ts"),
     // Same problem, third roster: the /projects/ listings popover builds
@@ -125,6 +125,7 @@ export default defineConfig({
     ...authoredIcons("src/utils/project-listings.ts"),
     // Footer custom_social icons (dynamically generated from socials.yaml)
     "i-mdi:key",
+    "i-tabler:award",
     "i-simple-icons:mikrotik",
     "i-mdi:file-outline",
     "i-mdi:file-cog-outline",

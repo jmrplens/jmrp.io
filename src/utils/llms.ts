@@ -208,6 +208,7 @@ const PROFILE_NAMES: Record<string, string> = {
   "mathworks.com": "MATLAB Central",
   "codeberg.org": "Codeberg",
   "gitlab.com": "GitLab",
+  "contributors.gitlab.com": "GitLab Contributor Platform",
   "pypi.org": "PyPI",
   "hub.docker.com": "Docker Hub",
   "keyoxide.org": "Keyoxide",
