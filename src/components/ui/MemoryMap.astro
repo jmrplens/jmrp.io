@@ -9,8 +9,8 @@
  *
  * Two scales:
  *  - "shared" (default): every bar uses the same bytes→width ratio, so a small
- *    region renders as a short bar — good for "X dwarfs Y" comparisons.
- *  - "fill": every bar fills the width and segments are proportional within it —
+ *    region renders as a short bar, good for "X dwarfs Y" comparisons.
+ *  - "fill": every bar fills the width and segments are proportional within it,
  *    good for showing the composition of a single region (e.g. a partition map).
  *
  * @example
@@ -36,7 +36,7 @@ import { useTranslations } from "@i18n/utils";
 interface Segment {
   /** Segment label (e.g. a symbol or region name). */
   label: string;
-  /** Size in bytes — drives the segment's proportional width. */
+  /** Size in bytes; drives the segment's proportional width. */
   bytes: number;
   /** Optional display string for the size (defaults to an auto-formatted value). */
   sizeLabel?: string;
@@ -156,8 +156,10 @@ const summary =
                   style={`background-color:${seg.resolvedColor}`}
                   aria-hidden="true"
                 />
+                {/* A colon, as in the segment tooltip: it reads as "label:
+                    size" aloud and in a copy, where a dash glyph would not. */}
                 <span class="memory-map__legend-text">
-                  {seg.label} — <b>{seg.sizeLabel ?? formatBytes(seg.bytes)}</b>
+                  {seg.label}: <b>{seg.sizeLabel ?? formatBytes(seg.bytes)}</b>
                 </span>
               </li>
             ))}

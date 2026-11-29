@@ -128,7 +128,7 @@ const wrapperClasses = [
      CSS CUSTOM PROPERTIES (Tokens)
      =========================================== */
   .table-wrapper {
-    /* Surface tokens — theme-aware via the global Lab tokens. */
+    /* Surface tokens, theme-aware via the global Lab tokens. */
     --table-bg: var(--color-bg-secondary);
     --table-header-bg: var(--color-surface-2);
     --table-header-text: var(--color-text-heading);
@@ -168,9 +168,13 @@ const wrapperClasses = [
   /* ===========================================
      TABLE BASE STYLES
      =========================================== */
+
+  /* No min-width: a fixed floor (it was 400px) made every table overflow a
+     phone's content box and hid its last column with no sign it scrolls.
+     The table now shrinks to the box and the container scrolls only when the
+     cells' own content (a long code token, many columns) cannot fit. */
   table {
     width: 100%;
-    min-width: 400px;
     font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--table-text);

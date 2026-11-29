@@ -59,14 +59,14 @@ const t = useTranslations(locale);
   }
 
   /* Plain, inline status glyph (distinct shape per state) + label, no chrome.
-     The glyph is absolutely positioned so the label stays normal inline flow —
+     The glyph is absolutely positioned so the label stays normal inline flow;
      otherwise `display:flex` turns every inline child (bold term, <code> chip,
      text run) into its own squeezed flex column and the item breaks apart. */
   .checklist-items :global(li) {
     position: relative;
     padding: 0 0 0 24px;
 
-    /* Spacing comes from the flex gap alone — cancel the .prose li
+    /* Spacing comes from the flex gap alone: cancel the .prose li
        margin-bottom (0.5rem, 0.75rem on mobile) that would stack on top. */
     margin: 0;
   }
@@ -87,15 +87,12 @@ const t = useTranslations(locale);
     content: "✓";
   }
 
-  /* Cross / Not allowed items - danger, struck-through label */
-  .checklist-items :global(li[data-check="cross"]) {
-    color: var(--color-text-muted);
-    text-decoration: line-through;
-  }
-
+  /* Cross / Not allowed items - danger. The red cross is the only signal:
+     a cross item is a true statement of something absent or refused, so the
+     label keeps full text color and is never struck through (a strike reads
+     as "retracted", the opposite of what the author wrote). */
   .checklist-items :global(li[data-check="cross"]::before) {
     color: var(--color-danger);
-    text-decoration: none;
     content: "✕";
   }
 

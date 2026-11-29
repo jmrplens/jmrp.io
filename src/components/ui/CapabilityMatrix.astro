@@ -10,10 +10,10 @@
  *
  * Every visible string is a prop, but the three cell-state labels DEFAULT
  * through `t()` rather than to English literals. They used to be `"Yes"`,
- * `"No"` and `"—"` hardcoded, which made this the one component of its family
- * that ignored the locale: a Spanish usage that omitted the props would have
- * rendered "Yes" to a Spanish reader. Both current Spanish call sites happen
- * to pass explicit labels, so nothing was visibly wrong — which is exactly why
+ * `"No"` and an em dash hardcoded, which made this the one component of its
+ * family that ignored the locale: a Spanish usage that omitted the props
+ * would have rendered "Yes" to a Spanish reader. Both current Spanish call sites happen
+ * to pass explicit labels, so nothing was visibly wrong, which is exactly why
  * it survived.
  *
  * @example
@@ -62,6 +62,7 @@ interface Props {
 
 import { defaultLocale, type Locale } from "@i18n/config";
 import { useTranslations } from "@i18n/utils";
+import { escapeHtml } from "@utils/html";
 
 const locale = (Astro.currentLocale ?? defaultLocale) as Locale;
 const t = useTranslations(locale);
@@ -88,6 +89,20 @@ const cellWord: Record<Cell, string> = {
   no: noLabel,
   na: naLabel,
 };
+
+/**
+ * Escape a row label and add a <wbr> after each underscore so it can wrap
+ * there: an identifier such as SECURE_BOOT_AGGRESSIVE_REVOKE has no space,
+ * and kept whole it pushed the last column out of a phone's width. Built as
+ * one string because JSX children here would emit whitespace text nodes,
+ * which render as visible spaces inside the identifier.
+ */
+function rowLabelHtml(label: string): string {
+  return label
+    .split(/(?<=_)/)
+    .map(escapeHtml)
+    .join("<wbr>");
+}
 ---
 
 <div
@@ -125,7 +140,10 @@ const cellWord: Record<Cell, string> = {
               scope="row"
               class="cap-mx__rowhead"
             >
-              <span class="cap-mx__rowlabel">{row.label}</span>
+              <span
+                class="cap-mx__rowlabel"
+                set:html={rowLabelHtml(row.label)}
+              />
               {row.note && <span class="cap-mx__rownote">{row.note}</span>}
             </th>
             {columns.map((_, c) => {
@@ -190,10 +208,11 @@ const cellWord: Record<Cell, string> = {
     text-align: center;
   }
 
+  /* Row headers wrap (at spaces, and after the underscores marked with
+     <wbr>); overflow-wrap is the last resort for a token with neither. */
   .cap-mx__rowhead {
     padding: 0.45rem 0.7rem;
     text-align: left;
-    white-space: nowrap;
     border-top: var(--border-1);
   }
 
@@ -202,6 +221,7 @@ const cellWord: Record<Cell, string> = {
     font-family: var(--font-mono);
     font-weight: var(--fw-semibold, 600);
     color: var(--color-text-heading);
+    overflow-wrap: anywhere;
   }
 
   .cap-mx__rownote {
@@ -209,7 +229,6 @@ const cellWord: Record<Cell, string> = {
     margin-top: 0.1rem;
     font-size: var(--text-micro);
     color: var(--color-text-muted);
-    white-space: normal;
   }
 
   .cap-mx__cell {
