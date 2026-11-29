@@ -74,7 +74,9 @@ the stored gzip, which gives a client a piece of a compressed stream with a
 `Content-Range` that says nothing about the file. For any type outside
 `RANGE_SAFE_EXTENSIONS`, the Worker does not send the `Range` on, so the client gets
 the whole file with a 200; binaries in the list keep real ranges. The same list exists
-in the other two Workers and in two zone rules (see `../README.md`).
+in the other two Workers, in two zone rules and in jmrp.io's origin
+(`../../nginx/jmrp_binary_ranges.conf`): six copies, compared by guard G1 (see
+`../README.md`).
 
 An invalid range is not sent on either. The edge does not answer some of them as the
 origin would: `bytes=-0,-0` gave a 502 or an empty 206 where GitHub answers 416.

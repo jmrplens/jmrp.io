@@ -19,10 +19,13 @@ Some pieces exist in more than one place and must change together. The tests che
 them.
 
 - **`RANGE_SAFE_EXTENSIONS`**, the binary types whose byte ranges are real. It
-  appears in the three Workers, in the Cache Rule that sends a `Range` on any other
-  type to the origin, and in the response Transform Rule that removes
-  `Accept-Ranges` outside it. A text type in the list would let the edge cut ranges
-  from its compressed copy again.
+  exists six times: in the three Workers, in the Cache Rule that sends a `Range` on
+  any other type to the origin, in the response Transform Rule that removes
+  `Accept-Ranges` outside it, and at the origin as the location regex of
+  `../nginx/jmrp_binary_ranges.conf`, which gives binaries back the byte ranges the
+  jmrp.io server block's `max_ranges 0` takes away (the vhost includes it from the
+  production checkout). A text type in the list would let the edge cut ranges from
+  its compressed copy again.
 - **`prefersMarkdown` and `twinUrl`**, verbatim copies in `edge-nonce/worker.js`,
   `edge-nonce-mcp/worker.js` and `docs-edge/markdown-negotiation.js`.
 - **The record layout**: one Analytics Engine data point per request, with the same
@@ -33,7 +36,8 @@ them.
   pages in the same pull request.**
 
 `docs-edge/worker.test.mjs` holds guard G1, which compares all of the above,
-including the zone rules read from `tools/rules-dump.json`.
+including the origin's nginx copy and the zone rules read from
+`tools/rules-dump.json`.
 
 ## Secrets
 
