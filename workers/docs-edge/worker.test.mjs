@@ -2844,7 +2844,7 @@ describe("G1: one type list and one negotiation across the edge", () => {
       if (alt[i] === "[") {
         const end = alt.indexOf("]", i);
         const body = alt.slice(i + 1, end);
-        if (end < 0 || !/^[a-z0-9]+$/.test(body))
+        if (end === -1 || !/^[a-z0-9]+$/.test(body))
           throw new Error(`unsupported class in "${alt}"`);
         choices = [...body];
         i = end + 1;
@@ -2948,8 +2948,8 @@ describe("G1: one type list and one negotiation across the edge", () => {
       `${ORIGIN_RANGES} repeats an extension`,
     );
     assert.deepEqual(
-      [...origin].sort(),
-      [...reference].sort(),
+      [...origin].sort((x, y) => x.localeCompare(y)),
+      [...reference].sort((x, y) => x.localeCompare(y)),
       `${ORIGIN_RANGES} extension set`,
     );
   });
