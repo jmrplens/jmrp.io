@@ -59,8 +59,9 @@
  * browser family, not a full User-Agent string. `site`, `request_clean` and
  * `ua_class` mirror what the Telegraf starlark processor derives for nginx
  * rows (one dataset per edge worker, see EDGE_SITES in ae-sites.mjs: jmrp.io,
- * mcp.jmrp.io since 2026-09-05, docs.jmrp.io and, since 2026-11-18,
- * phonometry.dev from its own Cloudflare account); `edge=1`, `ssl_protocol` and the GeoIP coordinates come from the
+ * mcp.jmrp.io since 2026-09-05, docs.jmrp.io, phonometry.dev from its own
+ * Cloudflare account since 2026-11-18, and kleidos.dev and api.kleidos.dev
+ * from the Kleidos account since 2026-11-29); `edge=1`, `ssl_protocol` and the GeoIP coordinates come from the
  * worker's own record. `trusted` and `lang` do not exist on edge rows. Since
  * 2026-11-04 they also carry Cloudflare's location in the same cf_* columns
  * Telegraf writes; scripts/ae-edge-row.mjs builds the row and explains them.
@@ -74,6 +75,7 @@
  * `edge_cache=zone`: address, User-Agent, path, query, network, country,
  * status, protocol, TLS and ray id, but no referrer, which the Free plan does
  * not give. Each source keeps its own window end in the state file.
+ * kleidos.dev and api.kleidos.dev (since 2026-11-29) are read the same way.
  *
  * ── Backfill ──────────────────────────────────────────────────────────────
  * `node scripts/ae-to-influx.mjs --backfill-from 2026-08-26T17:00:00Z

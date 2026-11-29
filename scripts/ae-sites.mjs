@@ -14,6 +14,32 @@
 /** The jmrp.io account (Home Servers): jmrp.io, mcp.jmrp.io, docs.jmrp.io. */
 export const DEFAULT_ACCOUNT = "d3604ab61425cd17ccc0c6b2f14ec1dd";
 
+/** The Kleidos account: kleidos.dev and api.kleidos.dev. */
+export const KLEIDOS_ACCOUNT = "2f9553317101da9ffc30c2df87ee808c";
+
+/** The kleidos.dev zone, which serves both Kleidos hosts. */
+const KLEIDOS_ZONE = "3e55b1a9cefd36fa19d673963df0bac6";
+
+/**
+ * The files agents read on a Kleidos host, none of which runs Worker code
+ * or is a page view the beacon counts. The twins are any `.md` (the API
+ * reference names them after its pages, not `index.md`) and the llms files
+ * sit in each section too (`/firmware/llms.txt`). The feeds run the
+ * Worker, which sends a browser to the feed's page with a 302 and writes
+ * nothing, so they are read here as well.
+ */
+const KLEIDOS_AGENT_FILES = Object.freeze([
+  "/robots.txt",
+  "/ai.txt",
+  "/humans.txt",
+  "/ads.txt",
+  "/.well-known/%",
+  "%.md",
+  "%/llms%.txt",
+  "/sitemap%.xml",
+  "%/rss.xml",
+]);
+
 /**
  * Every edge worker that keeps a per-request log with the shared blob
  * layout, and the nginx_access identity its edge-served rows carry.
@@ -61,6 +87,32 @@ export const EDGE_SITES = Object.freeze([
     beacon: true,
     awaitsFirstRow: true,
   },
+  // kleidos.dev and api.kleidos.dev (since 2026-11-29): the Kleidos site and
+  // its API reference, one Worker each in the Kleidos account, both built
+  // from the same visit.mjs as phonometry.dev's beacon and writing its
+  // layout. Each Worker writes a row for the beacon alone (verdicts
+  // `beacon`, `beacon-bot`, `beacon-limited`, `beacon-rejected-*`): pages
+  // and files are static assets, so every row is ingested and the files
+  // agents read come from the zone (ZONE_SOURCES). The preview Worker counts
+  // nothing (its beacon is held to the live host), so it has no entry.
+  {
+    dataset: "kleidos_dev_visits",
+    site: "kleidos-dev",
+    host: "kleidos.dev",
+    account: KLEIDOS_ACCOUNT,
+    ingestAll: true,
+    beacon: true,
+    awaitsFirstRow: true,
+  },
+  {
+    dataset: "api_kleidos_dev_visits",
+    site: "api-kleidos-dev",
+    host: "api.kleidos.dev",
+    account: KLEIDOS_ACCOUNT,
+    ingestAll: true,
+    beacon: true,
+    awaitsFirstRow: true,
+  },
 ]);
 
 /**
@@ -102,6 +154,27 @@ export const ZONE_SOURCES = Object.freeze([
         workerVerdicts: Object.freeze(["asset", "redirect", "not-modified"]),
       }),
     ]),
+  },
+  // kleidos.dev and api.kleidos.dev (since 2026-11-29) share one zone; each
+  // query asks for its own host. No Kleidos Worker has ever logged one of
+  // these files, so a source names no `worker` and its one group is read
+  // in every window. The pages stay out, as on phonometry.dev: a browser's
+  // page view is the beacon's row, and the zone's copy of the same request
+  // would count it twice. preview.kleidos.dev (the author's preview) and
+  // cla.kleidos.dev (GitHub's webhook deliveries) are not site traffic.
+  {
+    dataset: "zone:kleidos.dev",
+    site: "kleidos-dev",
+    host: "kleidos.dev",
+    zone: KLEIDOS_ZONE,
+    groups: Object.freeze([Object.freeze({ patterns: KLEIDOS_AGENT_FILES })]),
+  },
+  {
+    dataset: "zone:api.kleidos.dev",
+    site: "api-kleidos-dev",
+    host: "api.kleidos.dev",
+    zone: KLEIDOS_ZONE,
+    groups: Object.freeze([Object.freeze({ patterns: KLEIDOS_AGENT_FILES })]),
   },
 ]);
 

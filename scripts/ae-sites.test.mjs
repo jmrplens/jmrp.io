@@ -13,8 +13,10 @@ import {
   DEFAULT_ACCOUNT,
   EDGE_SITES,
   firstRowPending,
+  KLEIDOS_ACCOUNT,
   nextState,
   siteWindow,
+  ZONE_SOURCES,
 } from "./ae-sites.mjs";
 
 test("every site names its account; phonometry.dev reads its own", () => {
@@ -36,6 +38,70 @@ test("every site names its account; phonometry.dev reads its own", () => {
     beacon: true,
     awaitsFirstRow: true,
   });
+});
+
+test("kleidos.dev and api.kleidos.dev read their beacon datasets in the Kleidos account", () => {
+  assert.equal(KLEIDOS_ACCOUNT, "2f9553317101da9ffc30c2df87ee808c");
+  const kleidos = EDGE_SITES.filter((s) => s.account === KLEIDOS_ACCOUNT);
+  assert.deepEqual(kleidos, [
+    {
+      dataset: "kleidos_dev_visits",
+      site: "kleidos-dev",
+      host: "kleidos.dev",
+      account: KLEIDOS_ACCOUNT,
+      ingestAll: true,
+      beacon: true,
+      awaitsFirstRow: true,
+    },
+    {
+      dataset: "api_kleidos_dev_visits",
+      site: "api-kleidos-dev",
+      host: "api.kleidos.dev",
+      account: KLEIDOS_ACCOUNT,
+      ingestAll: true,
+      beacon: true,
+      awaitsFirstRow: true,
+    },
+  ]);
+});
+
+test("each Kleidos host reads its agent files from the shared zone, never its pages", () => {
+  const sources = ZONE_SOURCES.filter((s) => s.host.endsWith("kleidos.dev"));
+  assert.deepEqual(
+    sources.map((s) => [s.dataset, s.site, s.host, s.zone]),
+    [
+      [
+        "zone:kleidos.dev",
+        "kleidos-dev",
+        "kleidos.dev",
+        "3e55b1a9cefd36fa19d673963df0bac6",
+      ],
+      [
+        "zone:api.kleidos.dev",
+        "api-kleidos-dev",
+        "api.kleidos.dev",
+        "3e55b1a9cefd36fa19d673963df0bac6",
+      ],
+    ],
+  );
+  for (const source of sources) {
+    // The identity matches the Worker site of the same host.
+    const site = EDGE_SITES.find((s) => s.host === source.host);
+    assert.equal(source.site, site.site);
+    // No Kleidos Worker ever logged these files: nothing to ask it.
+    assert.equal(source.worker, undefined);
+    assert.equal(source.groups.length, 1);
+    const [{ patterns, workerVerdicts }] = source.groups;
+    assert.equal(workerVerdicts, undefined);
+    for (const p of ["%.md", "%/llms%.txt", "/robots.txt", "/.well-known/%"]) {
+      assert.ok(patterns.includes(p), `${source.host}: ${p}`);
+    }
+    // A page is the beacon's row; a pattern that reads pages would count
+    // a browser's view twice.
+    for (const p of patterns) {
+      assert.doesNotMatch(p, /^%$|\/$|^\/%$/u, `${source.host}: ${p}`);
+    }
+  }
 });
 
 test("a site's window starts where it last ended, or at the shared end", () => {
@@ -71,8 +137,12 @@ test("a failed site keeps its end; the others move on", () => {
       mcp_edge_requests: 1300,
       docs_edge_requests: 1300,
       phonometry_dev_requests: 1000,
+      kleidos_dev_visits: 1000,
+      api_kleidos_dev_visits: 1000,
       // A zone source keeps an end of its own, like a site (ZONE_SOURCES).
       "zone:phonometry.dev": 1000,
+      "zone:kleidos.dev": 1000,
+      "zone:api.kleidos.dev": 1000,
     },
     answered: [],
   });
@@ -156,7 +226,13 @@ test("collectSites keeps what the sites that answered returned when one rejects"
     }
     return [`row ${site.site}`];
   });
-  assert.deepEqual(lines, ["row jmrp", "row mcp", "row docs"]);
+  assert.deepEqual(lines, [
+    "row jmrp",
+    "row mcp",
+    "row docs",
+    "row kleidos-dev",
+    "row api-kleidos-dev",
+  ]);
   assert.deepEqual(
     failed.map(({ site, error }) => [site.site, error.message]),
     [["phonometry-dev", "AE 403: Authorization error"]],

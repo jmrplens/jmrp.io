@@ -75,6 +75,13 @@ test("the class of a path, as the row builder reads it", () => {
   assert.equal(pathClass("/llms/llms-signals.txt"), "llms-txt");
   assert.equal(pathClass("/robots.txt"), "other");
   assert.equal(pathClass("/.well-known/security.txt"), "other");
+  // api.kleidos.dev: twins named after their pages, llms files per section.
+  assert.equal(pathClass("/firmware/group__json.md"), "md-twin");
+  assert.equal(pathClass("/firmware/llms.txt"), "llms-txt");
+  assert.equal(pathClass("/meter/llms-full.txt"), "llms-txt");
+  assert.equal(pathClass("/firmware/"), "other");
+  assert.equal(pathClass("/assets/fonts/inter-OFL.txt"), "other");
+  assert.equal(pathClass("/rss.xml"), "other");
 });
 
 test("a zone request becomes the row a Worker would have written, marked as from the zone", () => {
@@ -366,4 +373,37 @@ test("the backfill's notice says where the zone starts, or that it is skipped", 
     zoneBackfillNotice(datasets, edge - 7200, edge, now),
     "zone:phonometry.dev: the zone keeps 31 days; the whole backfill is older, so they are skipped",
   );
+});
+
+test("a source with no Worker asks Analytics Engine nothing and reads every pattern of its host", async () => {
+  const api = ZONE_SOURCES.find((s) => s.dataset === "zone:api.kleidos.dev");
+  const { calls, query } = fakeQueries(
+    ["beacon"],
+    [
+      {
+        ...GPTBOT,
+        clientRequestPath: "/firmware/group__json.md",
+        clientRequestQuery: "",
+      },
+    ],
+  );
+  const lines = await collectZone(1000, 1300, api, query);
+  assert.deepEqual(calls.ae, []);
+  assert.equal(calls.graphql.length, 1);
+  const { query: q } = JSON.parse(calls.graphql[0]);
+  assert.match(q, /zoneTag:"3e55b1a9cefd36fa19d673963df0bac6"/u);
+  assert.match(q, /clientRequestHTTPHost:"api\.kleidos\.dev"/u);
+  for (const pattern of api.groups[0].patterns) {
+    assert.ok(
+      q.includes(`{clientRequestPath_like:${JSON.stringify(pattern)}}`),
+    );
+  }
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^nginx_access,source=edge,/u);
+  assert.match(
+    lines[0],
+    /,server_name=api\.kleidos\.dev,site=api-kleidos-dev,/u,
+  );
+  assert.match(lines[0], /,edge_cache=zone,/u);
+  assert.match(lines[0], /,resp_content_type=text\/markdown/u);
 });

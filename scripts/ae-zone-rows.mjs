@@ -98,14 +98,16 @@ export function zoneQuery(source, patterns, fromS, toS) {
 /**
  * The request class (index1 of a Worker's record) a path belongs to, as far
  * as ae-edge-row.mjs reads it: it names the content type of a copy or an llms
- * file when the row carries none.
+ * file when the row carries none. A copy is any `.md` (api.kleidos.dev names
+ * its twins after their pages, not `index.md`), and an llms file can sit in
+ * a section (`/firmware/llms.txt`).
  *
  * @param {string} path - The request path.
  * @returns {string} `md-twin`, `llms-txt` or `other`.
  */
 export function pathClass(path) {
-  if (path === "/index.md" || path.endsWith("/index.md")) return "md-twin";
-  if (/^\/llms[^?]*\.txt$/u.test(path)) return "llms-txt";
+  if (path.endsWith(".md")) return "md-twin";
+  if (/^\/llms[^?]*\.txt$|\/llms[^/?]*\.txt$/u.test(path)) return "llms-txt";
   return "other";
 }
 
@@ -194,6 +196,8 @@ export async function zoneRequests(source, patterns, fromS, toS, graphql) {
  * The `nginx_access` lines for the requests a zone source read in [fromS,
  * toS). The Worker's verdicts in the window decide which path groups are
  * read (windowPatterns), so a request the Worker logged is not read twice.
+ * A source with no `worker` (one whose Worker never logged these paths)
+ * asks Analytics Engine nothing and reads every group.
  *
  * Each row gets the timestamps ae-to-influx.mjs gives a Worker's row that
  * has no millisecond clock: the second, then a nine-digit sequence within
@@ -208,10 +212,12 @@ export async function zoneRequests(source, patterns, fromS, toS, graphql) {
  * @returns {Promise<string[]>} Line-protocol lines for database `nginx`.
  */
 export async function collectZone(fromS, toS, source, { aeQuery, graphql }) {
-  const seen = await aeQuery(
-    `SELECT blob12 AS v, count() AS n FROM ${source.worker.dataset} WHERE timestamp >= toDateTime(${fromS}) AND timestamp < toDateTime(${toS}) GROUP BY v`,
-    source.worker.account,
-  );
+  const seen = source.worker
+    ? await aeQuery(
+        `SELECT blob12 AS v, count() AS n FROM ${source.worker.dataset} WHERE timestamp >= toDateTime(${fromS}) AND timestamp < toDateTime(${toS}) GROUP BY v`,
+        source.worker.account,
+      )
+    : [];
   const patterns = windowPatterns(source, new Set(seen.map((r) => r.v)));
   if (patterns.length === 0) return [];
   const rows = (await zoneRequests(source, patterns, fromS, toS, graphql)).map(
