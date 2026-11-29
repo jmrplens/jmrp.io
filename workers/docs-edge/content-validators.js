@@ -46,9 +46,13 @@
  * sends If-Modified-Since keeps the copy it has until the page's content
  * changes, which is what the sitemap's lastmod and IndexNow say about it.
  *
+ * Only the part of the body that can state the date is decoded (statedDate,
+ * 2026-11-29): decoding every page whole cost more CPU than hashing it and
+ * pushed the Worker's CPU p99 above the Free plan's 10 ms.
+ *
  * Anything else is left as it came: another status, another type, a body
- * above DIGEST_LIMIT_BYTES (hashed and searched it would cost more CPU than
- * the Free plan's 10 ms; the largest page measured is 720 KB). For those,
+ * above DIGEST_LIMIT_BYTES (hashed it would cost more CPU than the Free
+ * plan's 10 ms; the largest page measured is 816 KB). For those,
  * when the client sent preconditions the Worker took off, it judges them
  * against the origin's own validators instead, so they still mean what they
  * meant at GitHub. Every path that is not a page (assets, images, llms.txt,
@@ -59,11 +63,32 @@
 import { mediaType } from "./markdown-negotiation.js";
 
 /**
- * The largest body the Worker hashes. Hashing and searching 720 KB, the
- * largest page on 2026-11-17, takes about 4 ms; above this the origin's
- * validators stand.
+ * The largest body the Worker hashes; above this the origin's validators
+ * stand. The largest page on 2026-11-29 is 816 KB.
  */
 export const DIGEST_LIMIT_BYTES = 4 * 1024 * 1024;
+
+/**
+ * How much of an HTML page's end is decoded to look for Starlight's footer
+ * (statedDate). On 2026-11-29 the footer started at most 3,775 bytes before
+ * the end on all 598 pages of docs.jmrp.io.
+ *
+ * Decoding is the costly part of the validators, not the hash: in workerd
+ * 2026-11-27, for an 816 KB page, reading the body cost 1.3 ms, the SHA-256
+ * 0.2 ms and decoding it whole 3.2 ms of CPU, and the Workers Logs of
+ * 2026-11-26 to 29 show each 100 KB of page adding about 1 ms (the CPU p99
+ * went from 7.9-9.2 ms to 11-17.5 ms a day once every page was decoded).
+ */
+export const FOOTER_TAIL_BYTES = 32 * 1024;
+
+/**
+ * Enough bytes for the 16,384 UTF-16 code units markdownContentDate reads:
+ * a code unit never takes more than 3 bytes of UTF-8.
+ */
+const MARKDOWN_HEAD_BYTES = 3 * 16_384;
+
+/** The start of Starlight's footer, which holds the page's dates. */
+const FOOTER = '<div class="meta sl-flex';
 
 /** The types whose 200 gets content validators. */
 const VALIDATED_TYPES = new Set(["text/html", "text/markdown"]);
@@ -158,7 +183,7 @@ export function parseStatedDate(value) {
  * @returns {number | null} The date, or null when the page states none.
  */
 export function htmlContentDate(html) {
-  const start = html.lastIndexOf('<div class="meta sl-flex');
+  const start = html.lastIndexOf(FOOTER);
   if (start === -1) return null;
   const end = html.indexOf("</div>", start);
   const footer = html.slice(start, end === -1 ? html.length : end);
@@ -167,6 +192,36 @@ export function htmlContentDate(html) {
     last = match[1];
   }
   return last === null ? null : parseStatedDate(last);
+}
+
+/**
+ * The content date a body states (htmlContentDate, markdownContentDate),
+ * decoding only the part of it that can hold the date: the last
+ * FOOTER_TAIL_BYTES of a page, or the whole page when its footer does not
+ * start there, and the first MARKDOWN_HEAD_BYTES of a copy. The result is the
+ * one the whole decoded body gives: UTF-8 resynchronises at the next
+ * character, so the tail decodes to the same text after its first few
+ * replacement characters, and a footer that starts in the tail is the last
+ * one in the page.
+ *
+ * @param {"text/html" | "text/markdown"} type - The body's media type.
+ * @param {Uint8Array} bytes - The body.
+ * @returns {number | null} The date, or null when the body states none.
+ */
+export function statedDate(type, bytes) {
+  const decoder = new TextDecoder();
+  if (type !== "text/html") {
+    return markdownContentDate(
+      decoder.decode(bytes.subarray(0, MARKDOWN_HEAD_BYTES)),
+    );
+  }
+  if (bytes.byteLength > FOOTER_TAIL_BYTES) {
+    const tail = decoder.decode(
+      bytes.subarray(bytes.byteLength - FOOTER_TAIL_BYTES),
+    );
+    if (tail.includes(FOOTER)) return htmlContentDate(tail);
+  }
+  return htmlContentDate(decoder.decode(bytes));
 }
 
 /**
@@ -337,11 +392,7 @@ export async function withContentValidators(
   if (VALIDATED_TYPES.has(type)) {
     const bytes = await response.clone().arrayBuffer();
     if (bytes.byteLength <= DIGEST_LIMIT_BYTES) {
-      const text = new TextDecoder().decode(bytes);
-      const stated =
-        type === "text/html"
-          ? htmlContentDate(text)
-          : markdownContentDate(text);
+      const stated = statedDate(type, new Uint8Array(bytes));
       etag = `W/"${await contentDigest(bytes)}"`;
       headers = new Headers(response.headers);
       headers.set("etag", etag);

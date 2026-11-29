@@ -9,11 +9,13 @@ import { describe, test } from "node:test";
 import {
   contentDigest,
   DIGEST_LIMIT_BYTES,
+  FOOTER_TAIL_BYTES,
   forValidation,
   htmlContentDate,
   markdownContentDate,
   parseStatedDate,
   preconditionStatus,
+  statedDate,
   validatesContent,
   withContentValidators,
 } from "./content-validators.js";
@@ -101,6 +103,86 @@ describe("htmlContentDate: the last <time> of Starlight's footer", () => {
       htmlContentDate(footer('<p><time datetime="soon">x</time></p>')),
       null,
     );
+  });
+});
+
+describe("statedDate: decoding part of the body gives the date the whole body gives", () => {
+  const encode = (text) => new TextEncoder().encode(text);
+  const whole = (type, text) =>
+    type === "text/html" ? htmlContentDate(text) : markdownContentDate(text);
+  const footer = (date) =>
+    `<div class="meta sl-flex astro-x"><p>Last updated: <time datetime="${date}">x</time></p></div>`;
+  // 2-, 3- and 4-byte characters, so a cut can land inside any of them.
+  const filler = (bytes) => "á€\u{1F600}x".repeat(Math.ceil(bytes / 10));
+
+  test("a page with its footer near the end: only the tail is decoded", () => {
+    for (const shift of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      const page = `<!doctype html>${"x".repeat(shift)}${filler(200_000)}${footer("2026-11-17")}<script>${filler(3000)}</script></html>`;
+      assert.equal(
+        statedDate("text/html", encode(page)),
+        at("2026-11-17T00:00:00Z"),
+        `shift ${shift}`,
+      );
+    }
+  });
+
+  test("a footer that starts before the tail is still found", () => {
+    const page = `<!doctype html>${footer("2026-11-16")}${filler(FOOTER_TAIL_BYTES * 2)}</html>`;
+    assert.equal(
+      statedDate("text/html", encode(page)),
+      at("2026-11-16T00:00:00Z"),
+    );
+  });
+
+  test("two footers, the last in the tail: the last one counts", () => {
+    const page = `${footer("2026-01-01")}${filler(100_000)}${footer("2026-11-15")}`;
+    assert.equal(
+      statedDate("text/html", encode(page)),
+      at("2026-11-15T00:00:00Z"),
+    );
+  });
+
+  test("a footer cut by the start of the tail: the whole page is read", () => {
+    const marker = footer("2026-11-14");
+    for (const cut of [1, 10, marker.length - 1]) {
+      const page = `${filler(100_000)}${marker}${"y".repeat(FOOTER_TAIL_BYTES - marker.length + cut)}`;
+      assert.equal(
+        statedDate("text/html", encode(page)),
+        at("2026-11-14T00:00:00Z"),
+        `cut ${cut}`,
+      );
+    }
+  });
+
+  test("the same date as the whole decoded body, for pages and copies", () => {
+    const cases = [
+      ["text/html", ""],
+      ["text/html", "<p>no footer</p>"],
+      ["text/html", `${filler(FOOTER_TAIL_BYTES)}<p>no footer</p>`],
+      ["text/html", `\u{FEFF}${footer("2026-11-13")}`],
+      ["text/markdown", "# T\nUpdated: 2026-11-17\n---\n"],
+      [
+        "text/markdown",
+        `\u{FEFF}# T\nUpdated: 2026-11-17\n---\n${filler(100_000)}`,
+      ],
+      ["text/markdown", `# ${filler(16_000)}\nUpdated: 2026-11-17\n---\n`],
+      // Either side of the 16,384 code units markdownContentDate reads.
+      ["text/markdown", `# ${"€".repeat(16_350)}\nUpdated: 2026-11-17\n---\n`],
+      ["text/markdown", `# ${"€".repeat(16_400)}\nUpdated: 2026-11-17\n---\n`],
+      [
+        "text/markdown",
+        `# ${"\u{1F600}".repeat(8170)}\nUpdated: 2026-11-17\n---\n`,
+      ],
+    ];
+    for (const [type, text] of cases) {
+      assert.equal(
+        statedDate(type, encode(text)),
+        whole(type, text),
+        `${type} ${text.length}`,
+      );
+    }
+    assert.notEqual(whole(cases[7][0], cases[7][1]), null);
+    assert.equal(whole(cases[8][0], cases[8][1]), null);
   });
 });
 

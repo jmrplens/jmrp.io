@@ -155,8 +155,18 @@ not the content date. A client that sends both validators gets `If-None-Match` j
 first and sees the new bytes; one that sends only `If-Modified-Since` keeps its copy
 until the content changes, which is what the sitemap and IndexNow say about the page.
 
+Only the part of the body that can state the date is decoded: the last 32 KB of a page
+(the footer starts at most 3,775 bytes before the end on all 598 pages, 2026-11-29), or
+the whole page when its footer does not start there, and the first 48 KB of a copy. The
+date is the one the whole body gives. Decoding every page whole was the costly part of
+the validators: for the largest page (816 KB) it took 3.2 ms of CPU in workerd, against
+0.2 ms for the hash, and it put the Worker's CPU p99 at 11 to 17.5 ms a day from
+2026-11-17, above the Free plan's 10 ms. With the tail only, that page costs 2.5 ms
+instead of 6.1 (0.5 ms passed through untouched), and a median page (135 KB) 1.2 ms
+instead of 1.8.
+
 Anything else is passed on as before: another status or type, a body above 4 MB (the
-largest page is 720 KB, and hashing and searching it takes about 4 ms), and every path
+largest page is 816 KB), and every path
 that is not a page, whose preconditions still go to the edge. When the Worker took a
 page path's preconditions off and the answer is not one it validates, it judges them
 against GitHub's own validators instead. If computing the validators throws, the page
