@@ -18,6 +18,7 @@
  */
 import { defaultLocale, type Locale } from "@i18n/config";
 import { useTranslations } from "@i18n/utils";
+import { sharedDecimals } from "@utils/decimals";
 
 interface Row {
   /** Metric name. */
@@ -41,16 +42,45 @@ interface Props {
   caption?: string;
   /** Accessibility label. */
   ariaLabel?: string;
+  /**
+   * Decimal places for every value of the chart. By default each row takes
+   * the places of the more precise of its `before`/`after`, at most 3.
+   */
+  decimals?: number;
 }
 
-const { title, rows, unit = "", caption, ariaLabel } = Astro.props;
+const { title, rows, unit = "", caption, ariaLabel, decimals } = Astro.props;
 
 const locale = (Astro.currentLocale ?? defaultLocale) as Locale;
 const t = useTranslations(locale);
-// Group thousands even for 4-digit numbers (es CLDR skips them otherwise).
-const nf = new Intl.NumberFormat(locale, { useGrouping: "always" });
+/**
+ * Formatters for one row. A row's before and after share the places of the
+ * more precise of the two, so 2.0 does not print as "2" beside 2.31; other
+ * rows keep their own, so a figure known to 22.4 never reads 22.40.
+ * Thousands are grouped even for 4-digit numbers (es CLDR skips them
+ * otherwise).
+ *
+ * @param places - Decimal places for the row.
+ * @returns The value formatter and the signed one for the badge.
+ */
+function rowFormatters(places: number) {
+  const digits = {
+    useGrouping: "always",
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+  } as const;
+  return {
+    value: new Intl.NumberFormat(locale, digits),
+    // The change in the badge: explicit sign, no space after "(".
+    change: new Intl.NumberFormat(locale, {
+      ...digits,
+      signDisplay: "exceptZero",
+    }),
+  };
+}
 // Locale-aware percentage (decimal separator + sign).
 const pf = new Intl.NumberFormat(locale, {
+  useGrouping: "always",
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
@@ -66,10 +96,12 @@ const computed = rows.map((r) => {
   if (!neutral) status = better ? "good" : "bad";
   let arrow = "→";
   if (!neutral) arrow = diff < 0 ? "▼" : "▲";
+  const fmt = rowFormatters(decimals ?? sharedDecimals([r.before, r.after]));
   return {
     label: r.label,
-    before: r.before,
-    after: r.after,
+    before: fmt.value.format(r.before),
+    after: fmt.value.format(r.after),
+    change: fmt.change.format(diff),
     beforePct: (r.before / max) * 100,
     afterPct: (r.after / max) * 100,
     diff,
@@ -105,11 +137,7 @@ const summary =
           <span class="delta__label">{r.label}</span>
           <span class={`delta__badge delta__badge--${r.status}`}>
             {r.arrow} {pf.format(r.pct)}%
-            <span class="delta__badge-abs">
-              ({r.diff > 0 ? "+" : ""}
-              {nf.format(r.diff)}
-              {unit})
-            </span>
+            <span class="delta__badge-abs">{`(${r.change}${unit})`}</span>
           </span>
         </div>
         <div class="delta__bars">
@@ -124,7 +152,7 @@ const summary =
               />
             </div>
             <span class="delta__val delta__val--before">
-              {nf.format(r.before)}
+              {r.before}
               {unit}
             </span>
           </div>
@@ -139,7 +167,7 @@ const summary =
               />
             </div>
             <span class="delta__val delta__val--after">
-              {nf.format(r.after)}
+              {r.after}
               {unit}
             </span>
           </div>
@@ -163,11 +191,11 @@ const summary =
         <tr>
           <td>{r.label}</td>
           <td>
-            {nf.format(r.before)}
+            {r.before}
             {unit}
           </td>
           <td>
-            {nf.format(r.after)}
+            {r.after}
             {unit}
           </td>
           <td>{pf.format(r.pct)}%</td>
@@ -181,7 +209,7 @@ const summary =
 
 <style>
   .delta {
-    /* Semantic, theme-aware tokens — no per-theme overrides needed. before is a
+    /* Semantic, theme-aware tokens, no per-theme overrides needed. before is a
        neutral baseline; after takes the good/bad/neutral status colour. */
     --delta-good: var(--color-success);
     --delta-bad: var(--color-danger);
