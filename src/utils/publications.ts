@@ -37,7 +37,7 @@ export interface PublicationGroup {
 /**
  * Strips trailing whitespace and `. , ;` punctuation from a venue/journal name
  * (BibTeX values often carry them). Implemented without a regex to avoid any
- * backtracking — strictly linear character walk.
+ * backtracking: strictly linear character walk.
  *
  * @param value - The raw string to clean.
  * @returns The string with trailing whitespace/punctuation removed.
@@ -85,6 +85,25 @@ export function getPublicationKind(type: string): PublicationKind {
       return "other";
     }
   }
+}
+
+/**
+ * The publication's note in the given locale: the BibTeX `note` field, or its
+ * Spanish twin `note_es` on Spanish pages (falling back to `note`).
+ *
+ * @param pub - The publication.
+ * @param locale - The page locale.
+ * @returns The note, or undefined when the entry has none.
+ */
+export function publicationNote(
+  pub: PublicationItem,
+  locale: Locale,
+): string | undefined {
+  const localized = locale === "es" ? pub.note_es : undefined;
+  const note = localized ?? pub.note;
+  return typeof note === "string" && note.trim() !== ""
+    ? note.trim()
+    : undefined;
 }
 
 /**
@@ -255,6 +274,8 @@ export async function getPublications(
       item.slides ??= extractCustomField(item.id, "slides");
       item.poster ??= extractCustomField(item.id, "poster");
       item.pdf ??= extractCustomField(item.id, "pdf");
+      // Spanish twin of the standard `note` field, which citation-js drops.
+      item.note_es ??= extractCustomField(item.id, "note_es");
 
       // Extract raw bibtex entry for display/copying
       item.bibtex = extractRawBibtex(item.id);

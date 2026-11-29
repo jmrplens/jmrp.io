@@ -41,6 +41,7 @@ dangerfiles
 defguard
 ecko
 edata
+Escola
 flasheable
 gemnasium
 gitaly

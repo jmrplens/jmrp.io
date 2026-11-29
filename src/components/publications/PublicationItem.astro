@@ -6,6 +6,7 @@ import { sanitize } from "@utils/html";
 import {
   getPublicationKind,
   PUBLICATION_KIND_LABEL_KEY,
+  publicationNote,
 } from "@utils/publications";
 
 const { pub } = Astro.props;
@@ -23,7 +24,8 @@ const chipLabel = t(PUBLICATION_KIND_LABEL_KEY[kind]);
 // Dropped are the file pointers (`pdf`/`slides`/`poster`/`file`), which are
 // mostly paths on this site and meaningless in someone else's bibliography,
 // `url` for the same reason (it too can hold a local PDF path), the render
-// flag, and bulky prose (`abstract`/`keywords`).
+// flag, bulky prose (`abstract`/`keywords`) and `note_es`, the site's own
+// Spanish copy of `note`, which no BibTeX style knows.
 const cleanBibtex = (bibtex: string) => {
   if (!bibtex) return "";
   const lines = bibtex.split("\n");
@@ -37,7 +39,8 @@ const cleanBibtex = (bibtex: string) => {
       !l.startsWith("pdf") &&
       !l.startsWith("slides") &&
       !l.startsWith("poster") &&
-      !l.startsWith("bibtex_show")
+      !l.startsWith("bibtex_show") &&
+      !l.startsWith("note_es")
     );
   });
   return cleaned.join("\n");
@@ -87,6 +90,9 @@ const pdf = pub.pdf || pub.PDF || "";
 const showUrl = Boolean(url) && url !== pdf;
 const slides = pub.slides || "";
 const poster = pub.poster || "";
+// A dating or provenance remark (e.g. a thesis defended in one year whose
+// public PDF was produced later), in the page's locale.
+const note = publicationNote(pub, locale);
 
 // Generate IDs for toggles
 const abstractId = `abstract-${pub.id}`;
@@ -188,6 +194,8 @@ const cleanedBibtex = cleanBibtex(pub.bibtex);
         </details>
       )}
     </div>
+
+    {note && <p class="pub-note">{note}</p>}
 
     {/* Action chips (WCAG 3.2.5): every external one wraps its existing
         descriptive label in `aria.opensNewTab`, so the name still opens with
@@ -413,6 +421,14 @@ const cleanedBibtex = cleanBibtex(pub.bibtex);
     min-height: 1.25em; /* Stabilize for CLS */
     margin-bottom: var(--space-md);
     font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--color-text-muted);
+  }
+
+  /* Dating or provenance remark from the BibTeX `note` field. */
+  .pub-note {
+    margin: 0 0 var(--space-md);
     font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--color-text-muted);
