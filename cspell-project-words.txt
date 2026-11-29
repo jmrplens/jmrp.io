@@ -1499,3 +1499,5 @@ zephyrproject
 zeroize
 zgrab
 zurück
+milli
+uppercasing
