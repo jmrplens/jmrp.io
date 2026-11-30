@@ -67,6 +67,20 @@ export const ZONE_FIELDS = Object.freeze([
   "verifiedBotCategory",
 ]);
 
+/**
+ * The fields asked of the zone for a source: all of ZONE_FIELDS, minus the
+ * client's address when the source does not record it (`recordsClientIp:
+ * false`), so the address is never even fetched.
+ *
+ * @param {{recordsClientIp?: boolean}} source - The zone source.
+ * @returns {readonly string[]} The field names.
+ */
+export function zoneFields(source) {
+  return source.recordsClientIp === false
+    ? ZONE_FIELDS.filter((field) => field !== "clientIP")
+    : ZONE_FIELDS;
+}
+
 /** Escapes a value for a GraphQL string literal. */
 const literal = (value) => JSON.stringify(String(value));
 
@@ -91,7 +105,7 @@ export function zoneQuery(source, patterns, fromS, toS) {
     `requestSource:"eyeball"`,
     `OR:[${any}]`,
   ].join(",");
-  const query = `query{viewer{zones(filter:{zoneTag:${literal(source.zone)}}){httpRequestsAdaptive(limit:${PAGE_SIZE},filter:{${filter}},orderBy:[datetime_ASC,rayName_ASC]){${ZONE_FIELDS.join(" ")}}}}}`;
+  const query = `query{viewer{zones(filter:{zoneTag:${literal(source.zone)}}){httpRequestsAdaptive(limit:${PAGE_SIZE},filter:{${filter}},orderBy:[datetime_ASC,rayName_ASC]){${zoneFields(source).join(" ")}}}}}`;
   return JSON.stringify({ query });
 }
 
