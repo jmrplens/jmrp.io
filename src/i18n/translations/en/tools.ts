@@ -1474,7 +1474,7 @@ export const tools = {
       "This live demo needs a secure context: open it over HTTPS or on localhost to run the in-browser cryptography.",
     rekeyHeading: "PIN change vs re-encryption",
     rekeyNote:
-      "Changing the passphrase rewraps the vault key under a new KEK: one half of meta.bin changes and the records stay as they are. That makes a PIN change cheap, and it is also why a PIN change does not revoke a key someone already captured.",
+      "Changing the passphrase rewraps the vault key under a new KEK: one half of meta.bin changes and the records stay as they are. That step alone is cheap, and alone it would not revoke a key someone already captured, which is why a Kleidos PIN change, since 2026-11-29, follows it with a rotation to a new vault key.",
     newPassLabel: "New passphrase",
     newPassExample: "tr0ub4dor&3",
     btnChangePass: "Change the passphrase (rewrap)",
