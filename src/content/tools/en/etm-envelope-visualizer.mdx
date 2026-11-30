@@ -23,8 +23,8 @@ faq:
     answer: "Checking the tag first means a tampered file never reaches the AES-CBC decrypt path, which closes off padding-oracle attacks. If the tag does not match, the read fails closed and no plaintext is produced."
   - question: "Why use separate keys for encryption and the MAC?"
     answer: "Reusing one key for both AES and HMAC is unsafe. The passphrase only unlocks a random vault key, and the vault key fans out into distinct encKey and macKey sub-keys under different HMAC labels, so the encryption key and the MAC key are never the same value."
-  - question: "Why doesn't changing the passphrase re-encrypt the envelope?"
-    answer: "The passphrase derives a key-encryption key that wraps a random vault key, and the records are keyed to the vault key. Changing the passphrase rewraps that one value, which makes it cheap, but a retired passphrase plus an old copy of meta.bin still unwraps the same vault key. Only re-encrypting under a new vault key revokes it."
+  - question: "Does changing the passphrase re-encrypt the envelope?"
+    answer: "The passphrase derives a key-encryption key that wraps a random vault key, and the records are keyed to the vault key. Rewrapping that one value alone would be cheap, but a retired passphrase plus an old copy of meta.bin would still unwrap the same vault key; only re-encrypting under a new vault key revokes it. So since 2026-11-29 a Kleidos PIN change does both: it rewraps, then rotates every record to a new vault key, which took about 104 s with a full vault on a T-Deck. This visualizer shows the rewrap and the re-encryption as separate steps."
   - question: "What happens when I flip a byte in the envelope?"
     answer: "Flipping any byte changes the data the HMAC covers, so the recomputed tag no longer matches the stored tag. The read fails closed: no decryption runs and no plaintext is returned."
   - question: "Is my secret or passphrase sent anywhere?"
@@ -97,10 +97,11 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
     into distinct <code>encKey</code> and <code>macKey</code> sub-keys.
   </li>
   <li>
-    <strong>What a PIN change costs</strong>: it rewraps the vault key instead of
-    re-encrypting the records, so it is cheap, and a retired passphrase with an
-    old <code>meta.bin</code> still opens the vault. Re-encryption is what
-    revokes.
+    <strong>What a PIN change costs</strong>: rewrapping the vault key alone is
+    cheap, but a retired passphrase with an old <code>meta.bin</code> would still
+    open the vault. Re-encryption is what revokes, so since 2026-11-29 a Kleidos
+    PIN change also rotates the vault key, about 104 s with a full vault on a
+    T-Deck.
   </li>
   <li>
     <strong>Context binding</strong>: the tag covers{" "}

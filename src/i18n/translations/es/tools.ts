@@ -1499,7 +1499,7 @@ export const tools = {
       "Esta demo en vivo necesita un contexto seguro: ábrela por HTTPS o en localhost para ejecutar la criptografía en el navegador.",
     rekeyHeading: "Cambio de PIN frente a recifrado",
     rekeyNote:
-      "Cambiar la frase reenvuelve la clave del llavero bajo una KEK nueva: cambia una mitad de meta.bin y los registros se quedan como están. Eso abarata el cambio de PIN, y también es la razón de que cambiar el PIN no revoque una clave que alguien ya haya capturado.",
+      "Cambiar la frase reenvuelve la clave del llavero bajo una KEK nueva: cambia una mitad de meta.bin y los registros se quedan como están. Ese paso solo es barato, y por sí solo no revocaría una clave que alguien ya haya capturado; por eso un cambio de PIN en Kleidos, desde el 29 de noviembre de 2026, lo sigue con una rotación a una clave del llavero nueva.",
     newPassLabel: "Frase nueva",
     newPassExample: "tr0ub4dor&3",
     btnChangePass: "Cambiar la frase (reenvolver)",
