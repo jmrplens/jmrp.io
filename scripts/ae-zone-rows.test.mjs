@@ -15,6 +15,7 @@ import {
   zoneBackfillCutter,
   zoneBackfillNotice,
   zoneBackfillWindow,
+  zoneFields,
   zoneQuery,
   zoneRequests,
   zoneToEdgeRow,
@@ -119,6 +120,24 @@ test("a zone request becomes the row a Worker would have written, marked as from
     fields.every((f) => !f.startsWith("geoip_lat=")),
     "the zone knows no coordinates",
   );
+});
+
+test("a Kleidos zone source never asks for, nor writes, the client's address", () => {
+  for (const dataset of ["zone:kleidos.dev", "zone:api.kleidos.dev"]) {
+    const kleidos = ZONE_SOURCES.find((s) => s.dataset === dataset);
+    assert.equal(kleidos.recordsClientIp, false, dataset);
+    assert.ok(!zoneFields(kleidos).includes("clientIP"), dataset);
+    const body = JSON.parse(zoneQuery(kleidos, ["/llms.txt"], 0, 60)).query;
+    assert.ok(!body.includes("clientIP"), `${dataset} asks for clientIP`);
+    // Even a row that somehow carries one writes none.
+    const { tags, fields } = edgeRow(zoneToEdgeRow(GPTBOT), kleidos);
+    assert.ok(tags.includes("client_ip=cf-edge"), tags.join(" "));
+    assert.ok(!tags.join(" ").includes("203.0.113.9"));
+    assert.ok(!fields.join(" ").includes("203.0.113.9"));
+    assert.ok(tags.every((t) => !t.startsWith("trusted=")));
+    assert.ok(fields.every((f) => !f.startsWith("trusted=")));
+  }
+  assert.ok(zoneFields(source).includes("clientIP"), "phonometry.dev keeps it");
 });
 
 test("a window in which the Worker still logs the copies reads only the paths it never logged", () => {

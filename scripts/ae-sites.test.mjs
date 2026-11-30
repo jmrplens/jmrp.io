@@ -46,6 +46,7 @@ test("kleidos.dev and api.kleidos.dev read their beacon datasets in the Kleidos 
   assert.deepEqual(kleidos, [
     {
       dataset: "kleidos_dev_visits",
+      recordsClientIp: false,
       site: "kleidos-dev",
       host: "kleidos.dev",
       account: KLEIDOS_ACCOUNT,
@@ -55,6 +56,7 @@ test("kleidos.dev and api.kleidos.dev read their beacon datasets in the Kleidos 
     },
     {
       dataset: "api_kleidos_dev_visits",
+      recordsClientIp: false,
       site: "api-kleidos-dev",
       host: "api.kleidos.dev",
       account: KLEIDOS_ACCOUNT,

@@ -163,16 +163,22 @@ export function miscParts(misc) {
  * Tags and fields of one edge-served request, in nginx_access vocabulary.
  *
  * @param {object} r - One Analytics Engine row.
- * @param {{site: string, host: string}} site - The nginx_access identity.
+ * @param {{site: string, host: string, recordsClientIp?: boolean}} site - The nginx_access identity;
+ *   `recordsClientIp: false` keeps the address out of the point.
  * @returns {{tags: string[], fields: string[]}} Line-protocol pieces.
  */
 export function edgeRow(r, site) {
+  // A site that promises not to keep the visitor's address (kleidos.dev's
+  // footer counts visits "without storing the IP address") has none written,
+  // whatever the row carries: no client_ip and no trusted flag, which would
+  // be derived from it.
+  const ip = site.recordsClientIp === false ? "" : r.ip;
   const path = String(r.p || "/").split("?", 1)[0] || "/";
   const request = r.qs ? `${path}?${r.qs}` : path;
   const misc = miscParts(r.misc);
   const tags = [
     "source=edge",
-    `client_ip=${tagEsc(r.ip || "cf-edge")}`,
+    `client_ip=${tagEsc(ip || "cf-edge")}`,
     `verb=${tagEsc(r.method || "GET")}`,
     `request=${tagEsc(request)}`,
     `request_clean=${tagEsc(path)}`,
@@ -196,7 +202,7 @@ export function edgeRow(r, site) {
   // Tags the worker only sometimes knows: written when present, skipped
   // when empty, so an absent value never becomes a "-" series of its own.
   const optionalTags = [
-    ["trusted", trustedFlag(r.ip)],
+    ["trusted", trustedFlag(ip)],
     ["lang", primaryLanguage(r.lang)],
     ["http_version", httpVersion(r.proto)],
     ["ssl_protocol", r.tls],

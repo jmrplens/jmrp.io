@@ -97,6 +97,7 @@ export const EDGE_SITES = Object.freeze([
   // nothing (its beacon is held to the live host), so it has no entry.
   {
     dataset: "kleidos_dev_visits",
+    recordsClientIp: false,
     site: "kleidos-dev",
     host: "kleidos.dev",
     account: KLEIDOS_ACCOUNT,
@@ -106,6 +107,7 @@ export const EDGE_SITES = Object.freeze([
   },
   {
     dataset: "api_kleidos_dev_visits",
+    recordsClientIp: false,
     site: "api-kleidos-dev",
     host: "api.kleidos.dev",
     account: KLEIDOS_ACCOUNT,
@@ -162,8 +164,15 @@ export const ZONE_SOURCES = Object.freeze([
   // page view is the beacon's row, and the zone's copy of the same request
   // would count it twice. preview.kleidos.dev (the author's preview) and
   // cla.kleidos.dev (GitHub's webhook deliveries) are not site traffic.
+  //
+  // Both Kleidos hosts, here and in EDGE_SITES, set `recordsClientIp: false`:
+  // kleidos.dev's footer counts visits without storing the IP address, a
+  // public commitment, so the zone is not asked for it and no point carries
+  // it (nor a hash of it). Bots are told apart by ASN, country, User-Agent
+  // and Cloudflare's verified-bot category, none of which names a person.
   {
     dataset: "zone:kleidos.dev",
+    recordsClientIp: false,
     site: "kleidos-dev",
     host: "kleidos.dev",
     zone: KLEIDOS_ZONE,
@@ -171,6 +180,7 @@ export const ZONE_SOURCES = Object.freeze([
   },
   {
     dataset: "zone:api.kleidos.dev",
+    recordsClientIp: false,
     site: "api-kleidos-dev",
     host: "api.kleidos.dev",
     zone: KLEIDOS_ZONE,
