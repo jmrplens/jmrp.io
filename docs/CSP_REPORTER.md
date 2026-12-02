@@ -21,9 +21,10 @@ This script is a lightweight Node.js service designed to collect Content Securit
   - **Crawler netblocks:** Google and Yandex crawler ranges, for fetchers that render with a browser user-agent.
   - **Client-side load failures:** `resource-load` reports from the page's SRI listener with no HTTP error: the resource was blocked or never fetched, or its bytes matched the pinned hash. See [SRI and resource-load reports](#sri-and-resource-load-reports).
   - **Unverified SRI reports:** `"SRI check failed"` from the listener's earlier version, which could not tell a mismatch from a blocked request.
+  - **Retired pages:** reports from `docs.jmrp.io/phonometry/`, whose pages moved to phonometry.dev in November 2026. Copies a browser kept still report the redirect their old policy blocks.
 
 - **Rate Limiting:** Notifications are deduplicated by _violation signature_ (`effective-directive` + `blocked-uri`), once every 10 minutes. Neither the client IP nor the document URI is part of the key.
-- **Security Hardened:** Implements request body size limits (32KB) to prevent memory exhaustion (DoS) and escapes HTML input.
+- **Security Hardened:** Limits a request body to 256 KB (a browser batches a page's reports into one POST) and reads at most 250 reports from it, of which at most 5 reach Telegram, to prevent memory exhaustion, log flooding and Telegram flooding, and escapes HTML input.
 - **Zero Dependencies:** Uses native Node.js `http` and `https` modules. Includes a built-in `.env` parser to avoid external dependencies.
 
 ## Setup

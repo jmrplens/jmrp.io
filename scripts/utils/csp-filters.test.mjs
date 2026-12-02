@@ -468,3 +468,30 @@ test("documentLabel: the path for jmrp.io, host and path elsewhere", () => {
   assert.equal(documentLabel(42), "N/A");
   assert.equal(documentLabel("not a url"), "not a url");
 });
+
+test("getNotifySuppressReason: phonometry's retired docs.jmrp.io pages stay quiet, the rest of the host does not", () => {
+  const browser =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+  const from = (documentUri) => ({
+    "csp-report": {
+      "document-uri": documentUri,
+      "effective-directive": "img-src",
+      "blocked-uri": "https://docs.jmrp.io/phonometry/favicon.svg",
+      disposition: "enforce",
+    },
+  });
+  const reason = (documentUri) =>
+    getNotifySuppressReason(from(documentUri), browser, "83.49.10.109");
+
+  assert.equal(
+    reason(
+      "https://docs.jmrp.io/phonometry/reference/api/materials/airflow-resistance/?utm_source=chatgpt.com",
+    ),
+    "retired-page",
+  );
+  assert.equal(reason("https://docs.jmrp.io/phonometry"), "retired-page");
+  assert.equal(reason("https://docs.jmrp.io/cs-routeros-bouncer/"), null);
+  assert.equal(reason("https://docs.jmrp.io/phonometry-other/"), null);
+  assert.equal(reason("https://phonometry.dev/phonometry/"), null);
+  assert.equal(reason("not a url"), null);
+});
