@@ -859,7 +859,7 @@ Esa es la tesis de este artículo en su forma más pequeña. El agente seguro no
 
 Detrás del guardián hay otras capas:
 
-- **Después del primer arranque, el guardián no deja ningún camino.** Su comprobación previa de eFuses rechaza una placa con `SECURE_BOOT_EN` quemado, así que una placa endurecida no puede recibir una segunda subida `_secure` a través de PlatformIO. Y el propio `esptool` se niega a escribir por debajo de `0x8000` en una placa así salvo que se fuerce. La placa de pruebas, ya quemada, se reflashea con `esptool` directamente, fuera del sistema de build, y es la única placa que se trata así: esas escrituras no abren ninguna puerta nueva.
+- **Después del primer arranque, el guardián no deja ningún camino.** Su comprobación previa de eFuses rechaza una placa con `SECURE_BOOT_EN` quemado, así que una placa endurecida no puede recibir una segunda subida `_secure` a través de PlatformIO. Y el esptool 4.x que trae PlatformIO se niega a escribir por debajo de `0x8000` en una placa así salvo que se fuerce; desde la 5.2, esptool solo mantiene esa negativa con Secure Boot V1, así que un esptool 5.2 o posterior lanzado a mano, como el que usa el banco, no frena la escritura en un S3. La placa de pruebas, ya quemada, se reflashea con `esptool` directamente, fuera del sistema de build, y es la única placa que se trata así: esas escrituras no abren ninguna puerta nueva.
 - **El flasheador de QA** que usan las herramientas de prueba rechaza cualquier entorno cuyo nombre contenga `secure`.
 - **En el ESP32 clásico** el guardián no puede leer eFuses, así que el nombre tecleado es la única comprobación, y rechaza de plano una consola de pruebas clásica.
 
