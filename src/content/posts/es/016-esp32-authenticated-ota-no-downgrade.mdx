@@ -4,7 +4,7 @@ slug: "016-esp32-authenticated-ota-no-downgrade"
 lang: "es"
 publishedDate: 2026-11-28
 lastVerified:
-  date: 2026-11-14
+  date: 2026-12-02
   versions:
     - ESP-IDF 6.0.3 (OTA en un M5StickC Plus2 con un build de depuración abierto, por la red del laboratorio)
 description: "OTA autenticada y sin bajada de versión en ESP32 (ESP-IDF 6.0.3): qué frenan las comprobaciones de contraseña, placa, versión, firma y rollback, y qué no."
@@ -36,7 +36,7 @@ faq:
   - question: "¿Cuántas veces se puede subir el suelo anti-rollback SECURE_VERSION en un ESP32-S3?"
     answer: "Dieciséis. ESP-IDF lee la versión de seguridad como el número de bits a 1 del campo eFuse SECURE_VERSION, y en el ESP32-S3 ese campo tiene 16 bits, así que caben 16 incrementos. En el ESP32 clásico el campo tiene 32 bits, así que 32. El contador lo sube el propio ESP-IDF cuando una imagen más nueva se marca como válida; nunca se quema a mano."
   - question: "¿Toca el llavero de contraseñas una actualización OTA de Kleidos?"
-    answer: "No. Una actualización OTA solo escribe el slot de aplicación inactivo y la partición otadata. Nunca escribe el bootloader, la tabla de particiones, NVS ni la partición del llavero, y por eso el llavero sobrevive a una actualización por construcción, y por eso una versión que cambia la tabla de particiones no puede entregarse por el aire."
+    answer: "No. Una actualización OTA solo escribe el slot de aplicación inactivo y la partición otadata. Nunca escribe el bootloader, la tabla de particiones, NVS ni la partición del llavero, y por eso los bytes del llavero sobreviven a una actualización por construcción, y por eso una versión que cambia la tabla de particiones no puede entregarse por el aire. Que la imagen nueva sepa abrirlos es otra cuestión: hasta la primera versión publicada el formato del llavero no tiene migración, así que una actualización que cruza un cambio de formato (los 4 bytes que ganó meta.bin el 29 de noviembre de 2026 fueron uno) deja un llavero que la imagen nueva rechaza; la placa muestra su pantalla de recuperación, y el propietario restaura una copia sellada o empieza de cero."
   - question: "¿Por qué la subida de Kleidos necesita un token de sesión si el token no es secreto?"
     answer: "Porque Basic-Auth es una credencial ambiental: el navegador la vuelve a enviar por su cuenta, así que una página de otro sitio abierta en el mismo navegador podría haber enviado un POST que la llevara. El token de sesión tiene que viajar en una cabecera propia, que otro sitio no puede poner sin un preflight de CORS que el dispositivo nunca aprueba, y que tampoco puede leer, porque el endpoint que lo entrega no envía cabeceras CORS. Demuestra que la petición salió de la propia página del dispositivo. No es una segunda contraseña: cualquier cliente de la red del dispositivo puede pedirlo."
   - question: "¿Por qué fallaba siempre la página mínima /update de Kleidos?"
@@ -69,7 +69,7 @@ Como en el artículo anterior, he conservado las etiquetas de evidencia del banc
 - Una actualización OTA es **solo de aplicación**: escribe el slot de aplicación inactivo y `otadata`, nunca el bootloader, la tabla de particiones, NVS ni el llavero. Entra por **una sola ruta**, `POST /update`, en el punto de acceso del propio dispositivo, tras una **contraseña de subida por sesión** que solo aparece en la pantalla del dispositivo y, desde el 2026-11-20, un **token de sesión** que demuestra que la petición salió de la propia página del dispositivo.
 - Antes de que se mueva el slot de arranque, el firmware compara el descriptor de la candidata con el de la **imagen en ejecución**: primero la **identidad de la placa** (`project_name`), después una **versión estricta `major.minor.patch`** que no puede bajar. En un **build abierto**, ambos campos los escribió quien sube la imagen y nada los firma, así que estas comprobaciones frenan **errores**, no a alguien que ya tiene la contraseña.
 - Solo el build endurecido **`_secure`** verifica una **firma RSA-3072** al cerrar la subida y de nuevo en cada arranque. Su **suelo anti-rollback en eFuse existe pero está fijado en 1**, así que aún no bloquea ninguna bajada de versión; en el S3 puede subirse **16 veces** en toda la vida del chip.
-- El bootloader de ESP-IDF 6.0.3 revierte ante **cualquier reinicio** mientras la imagen nueva no está confirmada: **no hay temporizador**. Kleidos confirma pronto, antes de montar el llavero y antes de que el bucle principal se una al watchdog de tareas, así que un **cuelgue sin pánico** en esa ventana no se revierte solo, y un fallo **después** de la confirmación no se revierte en absoluto.
+- El bootloader de ESP-IDF 6.0.3 revierte ante **cualquier reinicio** mientras la imagen nueva no está confirmada: **no hay temporizador**. Desde el 1 de diciembre de 2026, Kleidos confirma una imagen nueva al final de su primer tick del bucle, tras todo el arranque y su primera pantalla y antes de cualquier desbloqueo, así que un **cuelgue sin pánico** antes de que se arme el watchdog de tareas no se revierte solo, y un fallo **después** de la confirmación no se revierte en absoluto.
 - Medido: **unos 37 s** por actualización (2026-10-06) y **de 58 a 62 s** con un llavero lleno (2026-11-14), ambos en un M5StickC Plus2 con un build de depuración abierto por la red del laboratorio. **No se ha hecho ninguna OTA en un build endurecido, y no se ha medido ninguna a través del punto de acceso del propio dispositivo.**
 </TLDRSummary>
 
@@ -92,7 +92,7 @@ Como en el artículo anterior, he conservado las etiquetas de evidencia del banc
 
 ## ¿Qué sustituye en realidad una actualización OTA en Kleidos?
 
-Menos de lo que la gente espera, y es a propósito. Una actualización OTA en Kleidos escribe el **slot de aplicación inactivo** y **`otadata`**, y nada más. Nunca escribe el bootloader, la tabla de particiones, NVS ni el llavero, que es un sistema de archivos LittleFS en su propia partición. Por eso "el llavero sobrevive a una actualización" es una propiedad de la distribución de la flash y no una promesa del código de actualización: la actualización no tiene ningún camino hasta esos sectores.
+Menos de lo que la gente espera, y es a propósito. Una actualización OTA en Kleidos escribe el **slot de aplicación inactivo** y **`otadata`**, y nada más. Nunca escribe el bootloader, la tabla de particiones, NVS ni el llavero, que es un sistema de archivos LittleFS en su propia partición. Por eso "el llavero sobrevive a una actualización" es una propiedad de la distribución de la flash y no una promesa del código de actualización: la actualización no tiene ningún camino hasta esos sectores. Lo que garantiza la distribución son los bytes, no que la imagen nueva los lea: hasta la primera versión publicada el formato del llavero no tiene migración, así que una actualización que cruza un cambio de formato deja un llavero que la imagen nueva rechaza en su pantalla de recuperación, también en las placas endurecidas.
 
 Esta es la tabla abierta de 8 MB, la que usan el M5StickS3, el Cardputer ADV y el M5StickC Plus2 en sus entornos base y `_release` (y los entornos de depuración del M5StickC Plus2; los demás builds de depuración usan una variante de depuración de ella):
 
@@ -140,17 +140,17 @@ De "solo de aplicación" se siguen dos consecuencias, y las dos son límites, no
 
 ### Las placas de 4 MB no tienen OTA
 
-Tres placas llevan solo 4 MB de flash: el M5StickC Plus 1.1, el M5StickC Plus SE y el M5Stack CoreInk. Se compilan con `NO_OTA=1` y una tabla con un único slot factory de 2.688 KB y un llavero de 1.344 KB: no hay un segundo slot en el que actualizar. `otadata` existe ahí, pero nada lo usa. El portal de administración ni siquiera registra `/update` en esas placas; el comentario del código explica por qué: si no, el propietario subiría una imagen entera solo para recibir un 500. Se actualizan reflasheando la imagen completa por USB, y el llavero sobrevive a eso mientras la distribución no cambie. Un instalador desde el navegador está aparcado hasta que haya versiones públicas; hoy se flashean con PlatformIO o `esptool`.
+Tres placas llevan solo 4 MB de flash: el M5StickC Plus 1.1, el M5StickC Plus SE y el M5Stack CoreInk. Se compilan con `NO_OTA=1` y una tabla con un único slot factory de 2.688 KB y un llavero de 1.344 KB: no hay un segundo slot en el que actualizar. `otadata` existe ahí, pero nada lo usa. El portal de administración ni siquiera registra `/update` en esas placas; el comentario del código explica por qué: si no, el propietario subiría una imagen entera solo para recibir un 500. Se actualizan reflasheando la imagen completa por USB, y el llavero sobrevive a eso mientras no cambien ni la distribución de particiones ni el formato del llavero. Un instalador desde el navegador está aparcado hasta que haya versiones públicas; hoy se flashean con PlatformIO o `esptool`.
 
 ---
 
 ## ¿Cómo llega una imagen desde el navegador hasta el slot inactivo?
 
-Trece pasos, desde que el propietario desbloquea el dispositivo hasta que la imagen nueva decide si está sana. Los pasos 5 a 10 son donde viven todas las comprobaciones, y cualquier fallo en ellos aborta la sesión de escritura y deja el slot de arranque donde estaba.
+Catorce pasos, desde que el propietario desbloquea el dispositivo hasta que la imagen nueva se confirma a sí misma. Los pasos 5 a 10 son donde viven todas las comprobaciones, y cualquier fallo en ellos aborta la sesión de escritura y deja el slot de arranque donde estaba.
 
 <Pipeline
   title="Una actualización OTA en Kleidos, ESP-IDF 6.0.3"
-  ariaLabel="Trece etapas en orden. 1, el propietario desbloquea con el PIN y entra en el modo admin, que levanta el punto de acceso y el portal del dispositivo. 2, se deriva una contraseña de subida por sesión y se muestra en la pantalla. 3, el navegador carga la página de actualización con Basic-Auth y obtiene el token de sesión. 4, el handler rechaza si el Bluetooth no está apagado, si el cuerpo está vacío o si es mayor que el slot. 5, se abre una sesión de actualización en el slot inactivo con borrado secuencial, y ESP-IDF rechaza si la imagen en ejecución sigue sin confirmar. 6, el cuerpo fluye al slot en bloques de 4 KB, y ESP-IDF rechaza un primer bloque que no empiece por 0xE9. 7, esp_ota_end verifica la estructura y el hash de la imagen, más la firma en los builds secure. 8, la identidad de la placa debe coincidir con la de la imagen en ejecución. 9, la versión no debe ser inferior a la de la imagen en ejecución. 10, esp_ota_set_boot_partition verifica de nuevo y, en RELEASE, comprueba la versión de seguridad del eFuse. 11, el dispositivo responde 200, guarda marcadores de rollback en NVS y reinicia. 12, el bootloader marca el slot nuevo como PENDING_VERIFY y lo arranca. 13, al principio de setup el firmware confirma la imagen, la rechaza o informa de un rollback."
+  ariaLabel="Catorce etapas en orden. 1, el propietario desbloquea con el PIN y entra en el modo admin, que levanta el punto de acceso y el portal del dispositivo. 2, se deriva una contraseña de subida por sesión y se muestra en la pantalla. 3, el navegador carga la página de actualización con Basic-Auth y obtiene el token de sesión. 4, el handler rechaza si el Bluetooth no está apagado, si el cuerpo está vacío o si es mayor que el slot. 5, se abre una sesión de actualización en el slot inactivo con borrado secuencial, y ESP-IDF rechaza si la imagen en ejecución sigue sin confirmar. 6, el cuerpo fluye al slot en bloques de 4 KB, y ESP-IDF rechaza un primer bloque que no empiece por 0xE9. 7, esp_ota_end verifica la estructura y el hash de la imagen, más la firma en los builds secure. 8, la identidad de la placa debe coincidir con la de la imagen en ejecución. 9, la versión no debe ser inferior a la de la imagen en ejecución. 10, esp_ota_set_boot_partition verifica de nuevo y, en RELEASE, comprueba la versión de seguridad del eFuse. 11, el dispositivo responde 200, guarda marcadores de rollback en NVS y reinicia. 12, el bootloader marca el slot nuevo como PENDING_VERIFY y lo arranca. 13, al principio de setup, antes de montar el llavero por primera vez, el firmware toma su veredicto: revierte una imagen cuya ruta de lectura rechazaría el llavero, registra un rollback para el aviso o deja pendiente la imagen nueva. 14, al final del primer tick del bucle, cuando setup ha ejecutado todas sus etapas y el tick ha leído la entrada y dibujado la pantalla de entrada, el firmware marca como válida una imagen pendiente; un sueño o un reinicio que la imagen elige antes la marcan primero."
   caption="Cualquier fallo en los pasos 5 a 10 aborta la sesión con esp_ota_abort, limpia la barra de progreso y responde 500 OTA failed. El slot de arranque no se mueve."
   stages={[
     { name: "1. Desbloqueo, modo admin", note: "PIN, luego el punto de acceso y el portal del dispositivo" },
@@ -165,7 +165,8 @@ Trece pasos, desde que el propietario desbloquea el dispositivo hasta que la ima
     { name: "10. Fijar slot de arranque", note: "verificar de nuevo; suelo eFuse en RELEASE", via: "set_boot_partition()" },
     { name: "11. Reinicio", note: "200, marcadores en NVS, 2 s en pantalla, claves borradas", via: "esp_restart()" },
     { name: "12. Bootloader", note: "NEW pasa a PENDING_VERIFY, arranca una vez", via: "siguiente arranque" },
-    { name: "13. Decidir", note: "confirmar, rechazar o informar de un rollback", via: "setup()" },
+    { name: "13. Veredicto", note: "rechazar, informar de un rollback o dejarla pendiente", via: "setup()" },
+    { name: "14. Confirmar", note: "al final del primer tick del bucle, o antes de un sueño o un reinicio elegidos", via: "loop()" },
   ]}
 />
 
@@ -213,7 +214,7 @@ if (esp_ota_get_state_partition(running_partition,
 ```
 </Code>
 
-En Kleidos solo te encontrarías ese error si la confirmación hubiera fallado, porque el firmware confirma una imagen nueva en los primeros momentos de su primer arranque.
+En Kleidos solo te encontrarías ese error si la confirmación hubiera fallado, porque el firmware confirma una imagen nueva al final de su primer tick del bucle, a los pocos segundos de su primer arranque y antes de cualquier desbloqueo.
 
 **Paso 6: el cuerpo nunca se guarda entero.** La ruta `/update` se registra sin buffer para el cuerpo, y el handler lee la petición en bloques de 4 KB en un buffer del heap (reservado sin excepciones y puesto a cero al final) y escribe cada bloque directamente en el slot. Ocho timeouts de recepción consecutivos abortan la subida. En el primer bloque, ESP-IDF comprueba un byte:
 
@@ -234,7 +235,7 @@ Ten presente esa comprobación; explica un bug más abajo.
 
 **Pasos 7 a 10: las comprobaciones.** [`esp_ota_end()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L593) verifica la imagen (su estructura y su hash, más la firma en un build endurecido). Después se ejecutan las dos comprobaciones propias del firmware, identidad de placa y versión, y solo si pasan las dos llama a [`esp_ota_set_boot_partition()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L790), que vuelve a verificar la imagen y, en un build RELEASE, compara su versión de seguridad con el eFuse. Desde el 2026-11-21, estas llamadas se ejecutan bajo el lock que usa el firmware para el hardware criptográfico. Cada comprobación tiene su propia sección más abajo.
 
-**Pasos 11 a 13: el reinicio y la decisión.** El dispositivo responde 200, guarda dos marcadores en NVS (`attempted = true` y la versión que ejecuta ahora), muestra el resultado durante 2 segundos y reinicia: el portal se cae, las claves se borran y se ejecuta `esp_restart()`. El bootloader pasa el slot nuevo de `NEW` a `PENDING_VERIFY` y lo arranca una vez. Al principio de `setup()`, `markFirmwareValid()` decide qué significa ese arranque. Esa decisión es el tema de la sección del rollback.
+**Pasos 11 a 14: el reinicio, el veredicto y la confirmación.** El dispositivo responde 200, guarda dos marcadores en NVS (`attempted = true` y la versión que ejecuta ahora), muestra el resultado durante 2 segundos y reinicia: el portal se cae, las claves se borran y se ejecuta `esp_restart()`. El bootloader pasa el slot nuevo de `NEW` a `PENDING_VERIFY` y lo arranca una vez. Al principio de `setup()`, antes de montar el llavero por primera vez, `decideFirmwareOnBoot()` toma el veredicto sobre ese arranque; desde el 1 de diciembre de 2026, la confirmación propiamente dicha espera al final del primer tick del bucle, en `markPendingImageValid()`. Las dos cosas son el tema de la sección del rollback.
 
 ---
 
@@ -589,16 +590,16 @@ Es la tercera comprobación, y la que más a menudo se describe a la ligera. El 
 
 <Mermaid
   caption="Estados de una imagen OTA nueva con el rollback activado, ESP-IDF 6.0.3"
-  ariaLabel="Diagrama de estados. Tras una subida correcta, esp_ota_set_boot_partition marca el slot nuevo como NEW. En el siguiente arranque, el bootloader cambia NEW a PENDING_VERIFY y arranca la imagen una vez. Si el firmware la confirma, la imagen pasa a VALID. Si antes ocurre cualquier reinicio, por un pánico, un reinicio por watchdog, un corte de corriente, el botón de reset o esp_restart, el bootloader la marca como ABORTED y arranca la imagen anterior. Si el firmware la rechaza, un camino probado solo en el host, pasa a INVALID y arranca la imagen anterior. Una imagen VALID que falla más tarde no se revierte."
+  ariaLabel="Diagrama de estados. Tras una subida correcta, esp_ota_set_boot_partition marca el slot nuevo como NEW. En el siguiente arranque, el bootloader cambia NEW a PENDING_VERIFY y arranca la imagen una vez. Si el firmware la confirma, al final de su primer tick del bucle o antes de un sueño o un reinicio que elige, la imagen pasa a VALID. Si antes ocurre cualquier otro reinicio, por un pánico, un reinicio por watchdog, un corte de corriente, el botón de reset o esp_restart, el bootloader la marca como ABORTED y arranca la imagen anterior. Si el firmware la rechaza en su veredicto, un camino probado solo en el host, pasa a INVALID y arranca la imagen anterior. Una imagen VALID que falla más tarde no se revierte."
   maxWidth="560px"
 >
 ```mermaid-render
 flowchart TD
     U["La subida pasa los pasos 5 a 10"] --> N["NEW"]
     N -->|"siguiente arranque: bootloader"| P["PENDING_VERIFY<br/>arranca una vez"]
-    P -->|"markFirmwareValid()<br/>confirma"| V["VALID"]:::success
+    P -->|"final del primer tick:<br/>markPendingImageValid()"| V["VALID"]:::success
     P -->|"antes, cualquier<br/>reinicio"| A["ABORTED<br/>arranca la imagen anterior"]:::warning
-    P -->|"RejectImage<br/>(probado en el host)"| I["INVALID<br/>arranca la imagen anterior"]:::warning
+    P -->|"RejectImage en el veredicto<br/>(probado en el host)"| I["INVALID<br/>arranca la imagen anterior"]:::warning
     V -->|"fallo más tarde"| L["Sigue VALID<br/>sin rollback"]:::danger
 ```
 </Mermaid>
@@ -629,47 +630,51 @@ Así que "el dispositivo revierte si el firmware nuevo no confirma dentro del ti
 
 ### Cuándo confirma Kleidos
 
-El `setup()` del firmware se ejecuta en este orden:
+Desde el 1 de diciembre de 2026, el veredicto y la confirmación son dos puntos del arranque. El `setup()` del firmware se ejecuta en este orden:
 
 1. `beginBeforeHal()`
 2. `beginHal()`, que ejecuta `hal::begin()`: pantalla, botones, alimentación
 3. `beginServices()`
-4. `markFirmwareValid()`: la decisión
+4. `decideFirmwareOnBoot()`: el veredicto, antes de montar el llavero por primera vez
 5. `offerSdFirmware()` (la ruta de la tarjeta, abajo)
-6. todo lo demás, incluido el montaje del llavero; el bucle principal se suscribe al watchdog de tareas (5 s) solo a partir de este punto, y el watchdog arranca sin vigilar las tareas idle
+6. la batería, los ajustes, la pantalla y los hooks de ejecución, entre ellos la confirmación antes de un sueño
+7. `configureApplicationWatchdog()`: la tarea del bucle se une al watchdog de tareas (5 s, pánico al vencer); las tareas idle siguen sin vigilar
+8. la consola de depuración, el aviso de rollback, un borrado interrumpido, la pantalla de recuperación y el paso a la primera pantalla
 
-Así que una imagen nueva se confirma **muy pronto**: después de que se levanten el hardware y los servicios, antes de montar el llavero y antes de que se vigile el bucle. Eso tiene tres consecuencias, y prefiero enunciar las tres en lugar de solo la cómoda:
+Después, el primer tick de `loop()` lee la entrada, ejecuta la pantalla de entrada (la del PIN o la de la primera configuración) y dibuja su primer fotograma. Su último paso llama a `markPendingImageValid()`, el único sitio donde la imagen se marca como válida; en un build endurecido, es también cuando sube el eFuse de anti-rollback. Un sueño o un reinicio que la imagen elige antes de ese punto (el sueño de producción, el reinicio de un borrado, una imagen de la tarjeta aceptada) la confirman primero: una imagen pendiente se revierte ante cualquier reinicio, y en las placas cuyo sueño de producción las reinicia, una confirmación que esperase al desbloqueo revertiría una imagen buena en su primer sueño.
 
-- **Una imagen que falla o se reinicia mientras levanta el hardware y los servicios se revierte.** Ese es el caso que cubre el rollback.
-- **Una imagen que se cuelga sin entrar en pánico en esa ventana no se reinicia sola**, porque aún no la vigila nada. Se revierte en el siguiente reset manual o corte de corriente, porque sigue en `PENDING_VERIFY`, pero hasta que alguien pulsa un botón se queda ahí sin más.
-- **Un fallo después de la confirmación no se revierte.** La introducción del PIN, la pantalla de inicio y el Bluetooth se ejecutan todos después de `markFirmwareValid()`. Una imagen que rompe cualquiera de ellos ya es `VALID`.
+Así que una imagen nueva se confirma **en pocos segundos, tras todo su arranque y su primera pantalla, y antes de cualquier desbloqueo**. Eso tiene tres consecuencias, y prefiero enunciar las tres en lugar de solo la cómoda:
 
-El propio consejo de Espressif apunta en la misma dirección desde el otro lado, hacer el autotest lo antes posible para evitar un rollback por pérdida de alimentación: "Perform the self-test procedure as quickly as possible, to prevent rollback due to power loss." Confirmar pronto protege una imagen buena de un corte de corriente inoportuno. El precio es una lista corta de lo que demuestra la confirmación.
+- **Una imagen que falla o se reinicia en cualquier punto de `setup()` o de su primer tick se revierte.** Ese es el caso que cubre el rollback. En el banco, el 30 de noviembre de 2026, una imagen abierta de Core2 v1.3 con un `abort()` plantado tras su veredicto se revirtió en su primer arranque, y la imagen anterior mostró el aviso de rollback; con la confirmación donde estaba antes, dentro de `setup()`, el mismo fallo quedó marcado como válido y entró en un bucle de 16 reinicios.
+- **Una imagen que se cuelga sin entrar en pánico antes de que se arme el watchdog** (pasos 1 a 6) no se reinicia sola. Se revierte en el siguiente reset manual o corte de corriente, porque sigue en `PENDING_VERIFY`. A partir del paso 7, un cuelgue de más de 5 s provoca un pánico, y la imagen se revierte.
+- **Un fallo después de la confirmación no se revierte.** La introducción del PIN, la pantalla de inicio y el Bluetooth se ejecutan después del primer tick. Una imagen que rompe cualquiera de ellos ya es `VALID`.
+
+El propio consejo de Espressif apunta en la misma dirección desde el otro lado, hacer el autotest lo antes posible para evitar un rollback por pérdida de alimentación: "Perform the self-test procedure as quickly as possible, to prevent rollback due to power loss." Una confirmación a los pocos segundos sigue protegiendo una imagen buena de un corte de corriente inoportuno. Lo que demuestra ahora es todo el arranque y la primera pantalla, pero no un desbloqueo.
 
 ### Qué puede ser la decisión
 
-`markFirmwareValid()` tiene cuatro resultados: confirmar la imagen, rechazarla, informar de un rollback o no hacer nada (un arranque normal).
+`decideFirmwareOnBoot()` tiene cuatro resultados: dejar la imagen nueva pendiente de su confirmación, rechazarla, informar de un rollback o no hacer nada (un arranque normal).
 
-**El rechazo** se añadió el 2026-11-07, para un caso concreto. Antes de confirmar, el firmware pregunta si la ruta de lectura del llavero rechazaría el llavero: un mapeo de memoria que no cabe, o cifrado de flash sobre una partición que no tiene el flag para ello. Si lo rechazaría, la decisión se convierte en un rechazo, y el firmware marca la imagen en ejecución como inválida bajo el lock criptográfico y reinicia, así que arranca la imagen anterior. No monta nada para averiguarlo. Este camino está **probado solo en el host**: las pruebas nativas son la única evidencia, y no se ha ejecutado en ninguna placa.
+**El rechazo** se añadió el 2026-11-07, para un caso concreto. En el veredicto, antes de montar el llavero por primera vez, el firmware pregunta si la ruta de lectura del llavero rechazaría el llavero: un mapeo de memoria que no cabe, o cifrado de flash sobre una partición que no tiene el flag para ello. Si lo rechazaría, la decisión se convierte en un rechazo, y el firmware marca la imagen en ejecución como inválida bajo el lock criptográfico y reinicia, así que arranca la imagen anterior. No monta nada para averiguarlo. Este camino está **probado solo en el host**: las pruebas nativas son la única evidencia, y no se ha ejecutado en ninguna placa. La imagen rechazada conserva los marcadores de rollback, así que la imagen a la que vuelve muestra el aviso.
 
-**Informar de un rollback** usa los dos marcadores de NVS del paso 11. Si los marcadores dicen que se intentó una actualización y la versión en ejecución es igual a la registrada antes de la actualización, la actualización no prendió, y el dispositivo muestra un aviso bloqueante. Los marcadores se borran siempre después de la decisión. Solo los escriben la actualización del portal y la actualización por tarjeta del portal, lo que importa en la siguiente sección.
+**Informar de un rollback** usa los dos marcadores de NVS del paso 11. Si los marcadores dicen que se intentó una actualización y la versión en ejecución es igual a la registrada antes de la actualización, la actualización no prendió, y el dispositivo muestra un aviso bloqueante. Desde el 1 de diciembre de 2026, los marcadores se borran cuando el resultado es definitivo: en el veredicto tras un rollback o un arranque normal, tras una confirmación que prenda en una imagen nueva, y nunca en una rechazada. En el banco, el 30 de noviembre de 2026, una imagen nueva que los borraba en `setup()` y luego fallaba se revirtió sin aviso; por eso ahora esperan a la confirmación. Solo los escriben la actualización del portal y la actualización por tarjeta del portal, lo que importa en la siguiente sección.
 
 ---
 
 ## ¿Hay otra entrada? La tarjeta SD
 
-En las cuatro placas con ranura de tarjeta (CoreS3 SE, Cardputer ADV, Core2 v1.3 y T-Deck), una imagen también puede llegar en una tarjeta microSD, por dos caminos. Los dos usan la misma sesión de actualización que el portal, así que ejecutan las mismas comprobaciones de identidad y de versión y, en `_secure`, la misma comprobación de firma.
+En las cuatro placas con ranura de tarjeta (CoreS3 SE, Cardputer ADV, Core2 v1.3 y T-Deck), una imagen también puede llegar en una tarjeta microSD a través del portal, y en dos de ellas el código tiene un segundo camino en el arranque. Los dos usan la misma sesión de actualización que el portal, así que ejecutan las mismas comprobaciones de identidad y de versión y, en `_secure`, la misma comprobación de firma.
 
 - **Desde el portal**, ya autenticado, con una prueba nueva del secreto de desbloqueo que cuenta para el mismo límite de intentos fallidos. Este camino escribe los marcadores de rollback.
-- **En el arranque, antes del PIN.** Si hay un `firmware.bin` en la tarjeta, el dispositivo lo ofrece, y la oferta se acepta manteniendo pulsado el botón `GPIO0` durante 3 segundos dentro de una ventana de 5 segundos. El archivo tiene que medir entre 1 KB y 4 MB antes de que se aplique el límite propio del slot. Este camino **no escribe los marcadores de rollback**, así que si una imagen instalada así se revierte, el dispositivo no lo anuncia.
+- **En el arranque, antes del PIN**, solo en el Cardputer ADV y el T-Deck, las dos placas con tarjeta que tienen una tecla en `GPIO0` (la tecla lateral G0 y la pulsación del trackball). Desde el 30 de noviembre de 2026, el Core2 v1.3 y el CoreS3 SE, donde `GPIO0` es una línea de audio, solo registran que hay una imagen en la tarjeta. Si hay un `firmware.bin` en una tarjeta ya montada, el dispositivo lo ofrece, y la oferta se acepta manteniendo pulsada esa tecla durante 3 segundos dentro de una ventana de 5 segundos; una imagen aceptada confirma antes la que estaba pendiente, para que una imagen de la tarjeta que falle tenga a cuál volver. Tal como está el código, la oferta nunca aparece: el arranque inicializa la tarjeta sin montarla, así que ninguna placa tiene una tarjeta montada en ese punto (una prueba de banco del 30 de noviembre de 2026: 16 arranques con `firmware.bin` en la tarjeta, ninguna oferta). El archivo tiene que medir entre 1 KB y 4 MB antes de que se aplique el límite propio del slot. Este camino **no escribe los marcadores de rollback**, así que si una imagen instalada así se revirtiera, el dispositivo no lo anunciaría.
 
-La oferta en el arranque merece una valoración sin adornos, porque "instala firmware antes del PIN" suena peor de lo que es. Necesita a alguien con el dispositivo en la mano, con una tarjeta dentro, pulsando un botón durante tres segundos. En `_secure`, la imagen sigue teniendo que llevar la firma correcta. En un build abierto, acepta cualquier imagen con el nombre de placa correcto y una versión que no baje, y eso no añade ningún poder más allá del que ya le da el puerto USB a esa misma persona: en un build abierto, cualquiera que tenga el dispositivo en la mano puede reflashearlo por cable sin ninguna comprobación. La ruta de la tarjeta es la más cómoda de dos puertas que ya estaban abiertas; no es una puerta nueva.
+La oferta en el arranque, si apareciera, merece una valoración sin adornos, porque "instala firmware antes del PIN" suena peor de lo que es. Necesita a alguien con el dispositivo en la mano, con una tarjeta dentro, pulsando un botón durante tres segundos. En `_secure`, la imagen sigue teniendo que llevar la firma correcta. En un build abierto, acepta cualquier imagen con el nombre de placa correcto y una versión que no baje, y eso no añade ningún poder más allá del que ya le da el puerto USB a esa misma persona: en un build abierto, cualquiera que tenga el dispositivo en la mano puede reflashearlo por cable sin ninguna comprobación. La ruta de la tarjeta es la más cómoda de dos puertas que ya estaban abiertas; no es una puerta nueva.
 
 ---
 
 ## ¿Qué se ha medido de verdad?
 
-Todos los tiempos de esta sección salen del mismo modelo de placa, con el mismo tipo de imagen, por la misma red. Es una base estrecha, y prefiero enseñar sus bordes.
+Todos los tiempos de esta sección salen del mismo modelo de placa, con el mismo tipo de imagen, por la misma red; las filas fechadas sobre la confirmación (2026-11-30 y 2026-12-01) no son tiempos de actualización. Es una base estrecha, y prefiero enseñar sus bordes.
 
 <Table title="Resultados OTA medidos (ESP-IDF 6.0.3)">
   <thead>
@@ -695,10 +700,22 @@ Todos los tiempos de esta sección salen del mismo modelo de placa, con el mismo
       <td>**2026-11-14**<br />M5StickC Plus2, build de depuración abierto, red del laboratorio</td>
       <td>De 58 a 62 s por actualización, cuatro actualizaciones con un llavero de 90 credenciales y 40 entradas de doble factor montado, dos en cada una de dos rutas de lectura del llavero (mapeada en memoria, y una caché de 16 páginas); todas verificadas y arrancadas, slots alternándose, el llavero desbloqueado y los 90 registros leídos sin errores</td>
     </tr>
+    <tr>
+      <td>**2026-11-30**<br />Core2 v1.3, build abierto de depuración, subida por el portal</td>
+      <td>Una imagen con un `abort()` plantado tras su veredicto se revirtió en su primer arranque, y la imagen anterior mostró el aviso de rollback; el mismo fallo con el punto de confirmación antiguo, dentro de `setup()`, quedó marcado como válido y entró en un bucle de 16 reinicios</td>
+    </tr>
+    <tr>
+      <td>**2026-11-30**<br />StickS3, build abierto de estrés</td>
+      <td>Una imagen confirmada en su primer tick, puesta después en el sueño profundo de producción antes de cualquier desbloqueo, se despertó ejecutándola todavía, `VALID`</td>
+    </tr>
+    <tr>
+      <td>**2026-12-01**<br />StickS3, build abierto de depuración, imagen preparada por USB como imagen OTA nueva</td>
+      <td>Marcada como válida 28 ms después de entrar en la pantalla del PIN, al final del primer tick del bucle</td>
+    </tr>
   </tbody>
 </Table>
 
-Dos cosas sobre esa base. Primero, la red del laboratorio no es el camino que sigue un usuario. En esas pruebas, un build de depuración se unía al Wi-Fi del laboratorio para que las herramientas de prueba pudieran llegar a él, y eso no es el punto de acceso del propio dispositivo. Segundo, el M5StickC Plus2 es una placa con ESP32 clásico, no un S3. Así que la lectura honesta de la tabla es: la ruta de actualización funciona en un build abierto de una placa clásica, por una red que el producto no usa, a cerca de un minuto por actualización con el llavero lleno.
+Dos cosas sobre esa base. Primero, la red del laboratorio no es el camino que sigue un usuario. En esas pruebas, un build de depuración se unía al Wi-Fi del laboratorio para que las herramientas de prueba pudieran llegar a él, y eso no es el punto de acceso del propio dispositivo. Segundo, el M5StickC Plus2 es una placa con ESP32 clásico, no un S3. Así que la lectura honesta de los tiempos de actualización es: la ruta de actualización funciona en un build abierto de una placa clásica, por una red que el producto no usa, a cerca de un minuto por actualización con el llavero lleno. Las filas de la confirmación son aparte: prueban dónde se marca como válida una imagen nueva, en un Core2 v1.3 y un StickS3, no cuánto tarda una actualización.
 
 <CheckList title="Aún no observado, por nadie">
 <li data-check="optional">Una **actualización OTA en un build endurecido**, en cualquier placa.</li>
@@ -729,6 +746,8 @@ Los primeros artículos de esta serie se publicaron en junio de 2026. Ninguno af
     { date: "2026-11-14", title: "Techos de cuerpo por ruta en el portal" },
     { date: "2026-11-20", title: "Token de sesión en POST /update; la página envía el binario crudo", type: "milestone" },
     { date: "2026-11-21", title: "Lock del hardware criptográfico alrededor de las llamadas OTA", description: "Ampliado el 2026-11-22." },
+    { date: "2026-11-30", title: "La oferta de la tarjeta solo pregunta en las placas con tecla en GPIO0", description: "Cardputer ADV y T-Deck. La oferta solo lee una tarjeta ya montada, y ningún arranque la monta en ese punto." },
+    { date: "2026-12-01", title: "La confirmación pasa al final del primer tick del bucle", description: "El veredicto sigue al principio de setup(); los marcadores de rollback esperan a la confirmación.", type: "milestone" },
   ]}
 />
 
@@ -743,10 +762,10 @@ Lee las fechas a la luz de la tesis. Antes del 2026-07-04, una subida que llegar
 <li data-check="warning">**El suelo del eFuse aún no bloquea nada.** Todos los builds llevan la versión de seguridad 1, y en el S3 el suelo solo puede subirse 16 veces en toda la vida del chip.</li>
 <li data-check="warning">**La evidencia de la ruta endurecida es código, no hardware.** Ninguna OTA en un build endurecido, ningún arranque RELEASE, y las pruebas endurecidas preparadas no tienen resultado registrado.</li>
 <li data-check="warning">**No se ha medido ninguna OTA a través del punto de acceso del propio dispositivo**, y todos los tiempos salen de una sola placa clásica por la red del laboratorio.</li>
-<li data-check="warning">**El rollback solo cubre los primeros momentos del primer arranque.** Un cuelgue sin pánico antes de la confirmación espera a un reset manual, y un fallo después de la confirmación no se revierte.</li>
-<li data-check="warning">**Se predice que un fallo después de la confirmación se convierta en un bucle de reinicios.** Leyendo el código, una imagen que ya es `VALID` y falla en cada arranque sigue arrancando y fallando, porque nada revierte una imagen válida. En el banco eso se recupera por USB; una placa RELEASE, con el modo de descarga cerrado, no podría recuperarse. Esto está **predicho, leído en el código, no observado**.</li>
+<li data-check="warning">**El rollback cubre el primer arranque hasta su primera pantalla.** Un cuelgue sin pánico antes de que se arme el watchdog de tareas espera a un reset manual, y un fallo después del primer tick del bucle (la introducción del PIN, la pantalla de inicio, el Bluetooth) no se revierte.</li>
+<li data-check="warning">**Un fallo después de la confirmación se convierte en un bucle de reinicios.** Una imagen que ya es `VALID` y falla en cada arranque sigue arrancando y fallando, porque nada revierte una imagen válida. Se vio en el banco el 30 de noviembre de 2026, con la confirmación donde estaba antes (16 arranques en un Core2 v1.3 abierto); con la confirmación al final del primer tick, el fallo tiene que llegar después de ese punto. En el banco eso se recupera por USB; una placa RELEASE, con el modo de descarga cerrado, no podría recuperarse, y eso está leído en el código.</li>
 <li data-check="warning">**El token de sesión no es un secreto** frente a nadie de la red del dispositivo: es una prueba de mismo origen, y la contraseña de subida es el único secreto.</li>
-<li data-check="warning">**Un rollback tras la oferta de la tarjeta en el arranque no se anuncia**, porque ese camino no escribe marcadores.</li>
+<li data-check="warning">**La oferta de la tarjeta en el arranque no aparece hoy**, y si apareciera, un rollback tras ella no se anunciaría, porque ese camino no escribe marcadores.</li>
 <li data-check="warning">**El cable se salta todo en un build abierto**: un reflasheo por USB escribe cualquier imagen, y las comprobaciones OTA nunca lo ven.</li>
 <li data-check="warning">**Algunas actualizaciones no pueden ir por el aire**: un cambio de tabla de particiones, la primera imagen con identidad estampada en una placa antigua, y cualquier cosa en las tres placas de 4 MB.</li>
 <li data-check="check">**La actualización no puede tocar el llavero**, por construcción, y todo fallo antes de que se mueva el slot de arranque deja la imagen en ejecución como estaba.</li>
@@ -756,14 +775,14 @@ Lee las fechas a la luz de la tesis. Antes del 2026-07-04, una subida que llegar
 
 ## Cierre: tres comprobaciones, tres fallos distintos
 
-Pon las comprobaciones una al lado de otra y cada una responde a una pregunta distinta. La contraseña de subida y el token de sesión responden a **quién pregunta**, y desde el 2026-11-20 también a **desde qué página**. La identidad de placa y el suelo de versión en software responden a **es esta la imagen que querías**, y en un build abierto eso es todo lo que pueden responder, porque el descriptor que leen lo escribió quien sube la imagen. La firma responde a **quién compiló esta imagen**, y solo el build endurecido lo pregunta. El suelo del eFuse responde a **es esta más antigua que cualquier cosa que este chip haya aceptado**, y hoy la respuesta es siempre que no, porque el suelo es 1. El rollback del bootloader responde a **sobrevivió la imagen nueva a sus primeros momentos**, y a nada después de eso.
+Pon las comprobaciones una al lado de otra y cada una responde a una pregunta distinta. La contraseña de subida y el token de sesión responden a **quién pregunta**, y desde el 2026-11-20 también a **desde qué página**. La identidad de placa y el suelo de versión en software responden a **es esta la imagen que querías**, y en un build abierto eso es todo lo que pueden responder, porque el descriptor que leen lo escribió quien sube la imagen. La firma responde a **quién compiló esta imagen**, y solo el build endurecido lo pregunta. El suelo del eFuse responde a **es esta más antigua que cualquier cosa que este chip haya aceptado**, y hoy la respuesta es siempre que no, porque el suelo es 1. El rollback del bootloader responde a **sobrevivió la imagen nueva a su primer arranque hasta su primera pantalla**, y a nada después de eso.
 
 Esa es la tesis en su forma práctica. Una ruta OTA es tan fuerte como la comprobación más débil que aún puede decir que no, y cuál es esa comprobación depende de la situación. Frente a un despiste, el build abierto está en buena forma. Frente a alguien que tiene la contraseña, tiene una capa, la contraseña, y el build endurecido tiene una segunda, la firma, que aún no ha puesto a prueba ninguna actualización. Los dos huecos que puedo nombrar son el suelo que no bloquea nada y la ventana tras la confirmación que el rollback no cubre. Ninguno está oculto, y ninguno está cerrado todavía.
 
 <SecurityRating
   rating="C"
   title="Actualizaciones OTA de Kleidos, tal como se han probado"
-  description="Una ruta de actualización solo de aplicación que no puede llegar al llavero, una contraseña de subida por sesión que solo aparece en el dispositivo, un token de mismo origen contra las subidas entre sitios, comprobaciones de placa y de semver estricto contra la imagen en ejecución que fallan en cerrado, borrado secuencial y rollback del bootloader en todos los builds. Lo que frena la nota es lo que aún puede decirle que no a un atacante: en los builds abiertos nada firma la imagen, el suelo del eFuse está fijado en 1, el rollback termina en una confirmación temprana y la ruta firmada nunca ha hecho una actualización en hardware."
+  description="Una ruta de actualización solo de aplicación que no puede llegar al llavero, una contraseña de subida por sesión que solo aparece en el dispositivo, un token de mismo origen contra las subidas entre sitios, comprobaciones de placa y de semver estricto contra la imagen en ejecución que fallan en cerrado, borrado secuencial y rollback del bootloader en todos los builds. Lo que frena la nota es lo que aún puede decirle que no a un atacante: en los builds abiertos nada firma la imagen, el suelo del eFuse está fijado en 1, el rollback termina en la confirmación tras el primer tick del bucle y la ruta firmada nunca ha hecho una actualización en hardware."
 />
 
 El [siguiente artículo](/es/blog/017-pbkdf2-esp32-s3-sha-engine/) vuelve al interior del chip: lo que cuesta una iteración de PBKDF2 en el motor SHA del S3 y cómo demuestra el build el recuento que aplica. La pregunta que esta serie guarda para el final sigue en la frontera: qué puede recuperar del dispositivo alguien con acceso físico y un laboratorio, actualizaciones firmadas incluidas.

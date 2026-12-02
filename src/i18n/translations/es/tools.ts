@@ -1499,7 +1499,7 @@ export const tools = {
       "Esta demo en vivo necesita un contexto seguro: ábrela por HTTPS o en localhost para ejecutar la criptografía en el navegador.",
     rekeyHeading: "Cambio de PIN frente a recifrado",
     rekeyNote:
-      "Cambiar la frase reenvuelve la clave del llavero bajo una KEK nueva: cambia una mitad de meta.bin y los registros se quedan como están. Ese paso solo es barato, y por sí solo no revocaría una clave que alguien ya haya capturado; por eso un cambio de PIN en Kleidos, desde el 29 de noviembre de 2026, lo sigue con una rotación a una clave del llavero nueva.",
+      "Reenvolver vuelve a sellar la clave del llavero bajo una KEK nueva: cambia una mitad de meta.bin y los registros se quedan como están. Es barato y no revoca nada que un meta.bin viejo pueda seguir desenvolviendo; así era un cambio de PIN en Kleidos hasta el 28 de noviembre de 2026. Desde el 29 de noviembre de 2026, un cambio de PIN en Kleidos genera una clave del llavero nueva en la misma escritura de meta.bin y después recifra con ella todos los registros; aquí los dos pasos son botones separados.",
     newPassLabel: "Frase nueva",
     newPassExample: "tr0ub4dor&3",
     btnChangePass: "Cambiar la frase (reenvolver)",
@@ -1512,7 +1512,7 @@ export const tools = {
     rekeyRotated:
       "Llavero recifrado bajo una nueva clave del llavero: el sobre se ha vuelto a sellar con IV, cifrado y tag nuevos.",
     retiredOpened:
-      "Abierto. La frase retirada vuelve a derivar la KEK vieja, el tag y el verificador de la mitad vieja cuadran, el envoltorio se abre y vkCheck nombra la clave del llavero actual. El sobre se descifra como “{plain}”. Cambiar el PIN no revoca una clave capturada.",
+      "Abierto. La frase retirada vuelve a derivar la KEK vieja, el tag y el verificador de la mitad vieja cuadran, el envoltorio se abre y vkCheck nombra la clave del llavero actual. El sobre se descifra como “{plain}”. Reenvolver por sí solo no revoca una clave capturada.",
     retiredRevoked:
       "La frase retirada todavía abre el meta.bin viejo, pero este envuelve la clave del llavero anterior, y el tag del sobre actual no verifica con ella. Lo que revoca es el recifrado.",
     needNewPass: "Escribe una frase nueva distinta de la actual.",

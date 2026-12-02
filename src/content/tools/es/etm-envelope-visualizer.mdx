@@ -6,7 +6,7 @@ subtitle: "Demo interactiva de [ver][iv][hmacTag][cipher] con AES-256-CBC + HMAC
 icon: "i-mdi:lock-check-outline"
 category: "security"
 publishedDate: 2026-06-22
-updatedDate: 2026-06-23
+updatedDate: 2026-12-02
 tags: ["security", "cryptography", "encrypt-then-mac", "aes", "hmac", "firmware"]
 features:
   - "Sellado de sobre AES-256-CBC + HMAC-SHA256 en vivo"
@@ -25,7 +25,7 @@ faq:
   - question: "¿Por qué usar claves distintas para el cifrado y el MAC?"
     answer: "Reutilizar una misma clave para AES y HMAC es inseguro. La frase de paso solo desbloquea una clave del llavero aleatoria, y la clave del llavero se abre en subclaves encKey y macKey distintas con etiquetas HMAC diferentes, así que la clave de cifrado y la de MAC nunca son el mismo valor."
   - question: "¿Cambiar la frase de paso vuelve a cifrar el sobre?"
-    answer: "La frase deriva una clave de cifrado de clave que envuelve una clave del llavero aleatoria, y los registros están ligados a la clave del llavero. Reenvolver ese único valor sería barato, pero una frase retirada más una copia antigua de meta.bin seguirían desenvolviendo la misma clave del llavero; solo recifrar con una nueva clave del llavero la revoca. Por eso, desde el 29 de noviembre de 2026, un cambio de PIN en Kleidos hace las dos cosas: reenvuelve y después rota todos los registros a una clave del llavero nueva, lo que tardó unos 104 s con el llavero lleno en una T-Deck. Este visualizador muestra por separado los dos pasos: reenvolver y recifrar."
+    answer: "La frase deriva una clave de cifrado de clave que envuelve una clave del llavero aleatoria, y los registros están ligados a la clave del llavero. Reenvolver ese único valor sería barato, pero una frase retirada más una copia antigua de meta.bin seguirían desenvolviendo la misma clave del llavero; solo recifrar con una nueva clave del llavero la revoca. Por eso, desde el 29 de noviembre de 2026, un cambio de PIN en Kleidos ya no reenvuelve: una única escritura de meta.bin genera una clave del llavero nueva envuelta con el PIN nuevo, guarda sellada la antigua para el recorrido y avanza una época del secreto que también guarda la NVS; después el dispositivo recifra todos los registros con la clave nueva. En una T-Deck eso tardó entre 5 y 9 s con 30 + 10 entradas y entre 104 y 117 s con el llavero lleno (500 + 50), con una imagen de depuración cuya derivación de clave usa una sola iteración. Este visualizador muestra por separado los dos pasos: reenvolver (lo que hacía un cambio de PIN antes) y recifrar."
   - question: "¿Qué ocurre cuando altero un byte del sobre?"
     answer: "Alterar cualquier byte cambia los datos que cubre el HMAC, así que el tag recalculado deja de coincidir con el tag almacenado. La lectura se bloquea ante el fallo: no se descifra nada y no se devuelve texto plano."
   - question: "¿Se envía mi secreto o frase de paso a algún sitio?"
@@ -90,7 +90,9 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
     sobre no se mueve y sigue verificando. Luego abre el llavero con la{" "}
     <strong>frase retirada y el meta.bin viejo</strong>, y comprueba que
     funciona, hasta que <strong>recifras el llavero</strong> con una nueva clave del
-    llavero.
+    llavero. En el dispositivo, volver a escribir ese meta.bin viejo también se
+    rechaza, por la época del secreto; la demo modela una copia abierta fuera
+    del dispositivo.
   </li>
 </ol>
 
@@ -106,8 +108,12 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
     <strong>Lo que cuesta un cambio de PIN</strong>: reenvolver la clave del
     llavero es barato, pero una frase retirada con un <code>meta.bin</code> viejo
     seguiría abriendo el llavero. Lo que revoca es el recifrado, así que desde el
-    29 de noviembre de 2026 un cambio de PIN en Kleidos también rota la clave del
-    llavero, unos 104 s con el llavero lleno en una T-Deck.
+    29 de noviembre de 2026 un cambio de PIN en Kleidos genera una clave del
+    llavero nueva en la misma escritura de <code>meta.bin</code> y recifra con
+    ella todos los registros: entre 104 y 117 s con el llavero lleno en una
+    T-Deck. Además, una época del secreto, guardada en <code>meta.bin</code> y en
+    la NVS, hace que el dispositivo rechace un <code>meta.bin</code> antiguo
+    reescrito, antes de derivar ninguna clave.
   </li>
   <li>
     <strong>Ligado al contexto</strong>: el tag cubre{" "}

@@ -4,7 +4,7 @@ slug: "015-esp32-secure-boot-flash-encryption"
 lang: "es"
 publishedDate: 2026-11-27
 lastVerified:
-  date: 2026-11-14
+  date: 2026-12-02
   versions:
     - ESP-IDF 6.0.3
     - PlatformIO espressif32 7.0.1
@@ -189,7 +189,7 @@ Esa rutina es donde están la mayoría de las puertas:
 - `DIS_DIRECT_BOOT`, para que el chip no pueda saltarse el bootloader.
 - Modo de descarga: desactivado del todo si está activada `CONFIG_SECURE_DISABLE_ROM_DL_MODE` (el build RELEASE de Kleidos), cambiado a modo de descarga seguro si está activada `CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE`, y en otro caso abierto, con un aviso en el log.
 - JTAG: `DIS_USB_JTAG`, `HARD_DIS_JTAG` y todos los bits de `SOFT_DIS_JTAG`, salvo que esté activada `CONFIG_SECURE_BOOT_ALLOW_JTAG`.
-- `SECURE_BOOT_AGGRESSIVE_REVOKE`, solo si está configurado (el build RELEASE de Kleidos).
+- `SECURE_BOOT_AGGRESSIVE_REVOKE`, solo si está configurado; el build RELEASE de Kleidos lo deja desactivado desde el 1 de diciembre de 2026, mientras haya una sola clave de firma.
 - `SECURE_BOOT_EN`.
 - `WR_DIS.RD_DIS`, pero solo si el cifrado de flash **ya** está activado. En un primer arranque no lo está, así que este bit espera.
 
@@ -331,7 +331,7 @@ Esta es la lista completa para un build de Kleidos en el S3, sacada del código 
   yesLabel="Quemado"
   noLabel="No"
   caption="DEV es DEVELOPMENT (comprobado en la placa de pruebas); RELEASE está leído en el código. Las tres filas marcadas como Kleidos _secure vienen de la propia configuración RELEASE de Kleidos y no del modo en sí."
-  ariaLabel="eFuses de seguridad en los que difieren los dos modos de cifrado de flash en un ESP32-S3 de Kleidos. DIS_DOWNLOAD_MANUAL_ENCRYPT, que impide al modo de descarga cifrar mientras escribe, se quema en el paso 2 solo en RELEASE. El bit 2 de WR_DIS, que protege contra escritura el grupo DIS_ICACHE (DIS_ICACHE, DIS_DCACHE, los bits DIS_DOWNLOAD, DIS_PAD_JTAG, DIS_USB_JTAG, DIS_USB_SERIAL_JTAG y otros), se quema en el paso 2 solo en RELEASE. SPI_BOOT_CRYPT_CNT, de 3 bits, con el cifrado activo cuando hay 1 o 3 bits puestos, se escribe en el paso 4 en los dos modos: 0b001 en DEVELOPMENT, 0b111 en RELEASE. DIS_DOWNLOAD_MODE, que cierra el modo de descarga de la ROM por UART y por USB, se quema en el paso 1 solo en el build _secure RELEASE de Kleidos. SECURE_BOOT_AGGRESSIVE_REVOKE, que revoca una clave en cuanto falla una verificación con ella, se quema en el paso 1 solo en el build _secure de Kleidos. SECURE_VERSION, el suelo anti-rollback de 16 bits que solo sube, que escribe el bootloader cuando carga una aplicación y la aplicación cuando se marca como válida, no se usa en DEVELOPMENT y queda en suelo 1 en el build _secure de Kleidos. ENABLE_SECURITY_DOWNLOAD, el modo de descarga seguro, nunca se quema en Kleidos. UART_PRINT_CONTROL, que silencia el banner de arranque de la ROM, nunca se quema en ningún build de Kleidos."
+  ariaLabel="eFuses de seguridad en los que difieren los dos modos de cifrado de flash en un ESP32-S3 de Kleidos. DIS_DOWNLOAD_MANUAL_ENCRYPT, que impide al modo de descarga cifrar mientras escribe, se quema en el paso 2 solo en RELEASE. El bit 2 de WR_DIS, que protege contra escritura el grupo DIS_ICACHE (DIS_ICACHE, DIS_DCACHE, los bits DIS_DOWNLOAD, DIS_PAD_JTAG, DIS_USB_JTAG, DIS_USB_SERIAL_JTAG y otros), se quema en el paso 2 solo en RELEASE. SPI_BOOT_CRYPT_CNT, de 3 bits, con el cifrado activo cuando hay 1 o 3 bits puestos, se escribe en el paso 4 en los dos modos: 0b001 en DEVELOPMENT, 0b111 en RELEASE. DIS_DOWNLOAD_MODE, que cierra el modo de descarga de la ROM por UART y por USB, se quema en el paso 1 solo en el build _secure RELEASE de Kleidos. SECURE_BOOT_AGGRESSIVE_REVOKE, que revoca una clave en cuanto falla una verificación con ella, no se quema en ninguno de los dos modos: el build _secure de Kleidos lo deja desactivado mientras haya una sola clave de firma. SECURE_VERSION, el suelo anti-rollback de 16 bits que solo sube, que escribe el bootloader cuando carga una aplicación y la aplicación cuando se marca como válida, no se usa en DEVELOPMENT y queda en suelo 1 en el build _secure de Kleidos. ENABLE_SECURITY_DOWNLOAD, el modo de descarga seguro, nunca se quema en Kleidos. UART_PRINT_CONTROL, que silencia el banner de arranque de la ROM, nunca se quema en ningún build de Kleidos."
   columns={["DEV", "RELEASE"]}
   rows={[
     {
@@ -356,8 +356,8 @@ Esta es la lista completa para un build de Kleidos en el S3, sacada del código 
     },
     {
       label: "SECURE_BOOT_AGGRESSIVE_REVOKE",
-      note: "Revocar una clave en cuanto falla una verificación con ella; paso 1, Kleidos _secure",
-      cells: ["no", "yes"],
+      note: "Revocar una clave en cuanto falla una verificación con ella; desactivado en Kleidos _secure mientras haya una sola clave de firma (desde el 1 de diciembre de 2026)",
+      cells: ["no", "no"],
     },
     {
       label: "SECURE_VERSION",
@@ -533,7 +533,7 @@ El firmware se compila con PlatformIO, y cada placa tiene varios entornos que en
     </tr>
     <tr>
       <td>`sticks3_secure`</td>
-      <td>Secure Boot v2 + cifrado de flash en **RELEASE** + NVS cifrado + modo de descarga cerrado + anti-rollback + revocación agresiva; tabla de particiones segura; subida vigilada por el guardián<br />Fragmentos: `sdkconfig.release.defaults.opt-in`, `sdkconfig.secure.prod.opt-in`, `sdkconfig.silent.defaults`</td>
+      <td>Secure Boot v2 + cifrado de flash en **RELEASE** + NVS cifrado + modo de descarga cerrado + anti-rollback + protector de pila; revocación agresiva de claves desactivada mientras haya una sola clave de firma; tabla de particiones segura; postura comprobada sobre la imagen compilada; subida vigilada por el guardián<br />Fragmentos: `sdkconfig.release.defaults.opt-in`, `sdkconfig.secure.prod.opt-in`, `sdkconfig.silent.defaults`</td>
     </tr>
     <tr>
       <td>`sticks3_secure_dev`</td>
@@ -569,7 +569,7 @@ El fragmento de producción es el que convierte DEVELOPMENT en RELEASE y añade 
 ```ini
 CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
 CONFIG_SECURE_DISABLE_ROM_DL_MODE=y
-CONFIG_SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE=y
+# CONFIG_SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE is not set
 CONFIG_ESP_CONSOLE_NONE=y
 CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y
 CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
@@ -818,11 +818,12 @@ Una regla en un fichero de texto es una petición. Así que el build la hace cum
 
 <Gauntlet
   title="Lo que hace el guardián de subida antes de escribir nada"
-  caption="El único objetivo libre es erase, que no escribe ninguna imagen y pasa sin estas comprobaciones. En un ESP32 clásico se omiten los controles del puerto y de los eFuses, porque allí el guardián no lee eFuses."
-  ariaLabel="El guardián de subida segura como una serie de controles, cada uno de los cuales tiene que superarse antes del siguiente. Primero, el objetivo tiene que ser uno de los 14 objetivos de subida conocidos: pio debug, o un objetivo desconocido con upload en su nombre, se rechaza; erase pasa sin ninguna comprobación porque no escribe ninguna imagen. Segundo, en un ESP32-S3 el puerto tiene que ser explícito. Tercero, en un ESP32-S3 los eFuses tienen que mostrar la clave de vinculación en KEY0, ningún arranque endurecido todavía y dos bloques de clave libres; un ESP32 clásico se salta la lectura de eFuses. Cuarto, tiene que haber un terminal interactivo en /dev/tty. Quinto, la respuesta tecleada tiene que ser igual al nombre del entorno. Si falla cualquier control, la subida se rechaza o aborta sin flashear nada. Solo cuando se superan los cinco escribe esptool la imagen."
+  caption="El único objetivo libre es erase, que no escribe ninguna imagen y pasa sin estas comprobaciones. La comprobación de la postura solo se aplica a los entornos _secure que se distribuyen; los de banco funcionan en modo DEVELOPMENT a propósito. En un ESP32 clásico se omiten los controles del puerto y de los eFuses, porque allí el guardián no lee eFuses."
+  ariaLabel="El guardián de subida segura como una serie de controles, cada uno de los cuales tiene que superarse antes del siguiente. Primero, el objetivo tiene que ser uno de los 14 objetivos de subida conocidos: pio debug, o un objetivo desconocido con upload en su nombre, se rechaza; erase pasa sin ninguna comprobación porque no escribe ninguna imagen. Segundo, en un entorno _secure que se distribuye, la configuración resuelta del propio build tiene que cumplir toda la postura endurecida; los entornos de banco se saltan este control. Tercero, en un ESP32-S3 el puerto tiene que ser explícito. Cuarto, en un ESP32-S3 los eFuses tienen que mostrar la clave de vinculación en KEY0, ningún arranque endurecido todavía y dos bloques de clave libres; un ESP32 clásico se salta la lectura de eFuses. Quinto, tiene que haber un terminal interactivo en /dev/tty. Sexto, la respuesta tecleada tiene que ser igual al nombre del entorno. Si falla cualquier control, la subida se rechaza o aborta sin flashear nada. Solo cuando se superan los seis escribe esptool la imagen."
   rejectTag="falla cualquier control"
   steps={[
     { label: "Objetivo de subida conocido", detail: "uno de los 14; ni pio debug ni un objetivo desconocido con upload en su nombre" },
+    { label: "Postura endurecida", detail: "entorno _secure que se distribuye: la configuración resuelta de la imagen la cumple" },
     { label: "Puerto explícito", detail: "ESP32-S3" },
     { label: "Comprobación previa de eFuses", detail: "ESP32-S3: KEY0 tiene la clave, ningún arranque endurecido todavía, dos bloques libres" },
     { label: "Terminal interactivo", detail: "/dev/tty" },
@@ -832,7 +833,7 @@ Una regla en un fichero de texto es una petición. Así que el build la hace cum
   pass={{ label: "esptool escribe la imagen" }}
 />
 
-El guardián cubre 14 objetivos de subida, los tres con nombre más once objetivos auxiliares `__upload-*`, metiéndose en `$UPLOADCMD`. Rechaza `pio debug` y cualquier objetivo que no conozca cuyo nombre contenga "upload". El único objetivo libre es `erase`, que no escribe ninguna imagen ni abre ninguna puerta. En un S3 lee los eFuses antes de preguntar nada y exige un puerto explícito, para comprobar la placa que está realmente conectada y no la que adivinen las herramientas. Para la imagen de consola de pruebas comprueba además que habla con la placa esperada y que el digest quemado en ella no es el de la clave de producción, comparando digests de Secure Boot.
+El guardián cubre 14 objetivos de subida, los tres con nombre más once objetivos auxiliares `__upload-*`, metiéndose en `$UPLOADCMD`. Rechaza `pio debug` y cualquier objetivo que no conozca cuyo nombre contenga "upload". El único objetivo libre es `erase`, que no escribe ninguna imagen ni abre ninguna puerta. En un S3 lee los eFuses antes de preguntar nada y exige un puerto explícito, para comprobar la placa que está realmente conectada y no la que adivinen las herramientas. Para la imagen de consola de pruebas comprueba además que habla con la placa esperada y que el digest quemado en ella no es el de la clave de producción, comparando digests de Secure Boot. Desde el 1 de diciembre de 2026, en un entorno `_secure` que se distribuye, primero lee la configuración resuelta del propio build y se niega a seguir si no cumple toda la postura endurecida (cifrado de flash en RELEASE, modo de descarga cerrado, anti-rollback, el build silencioso, el protector de pila, la revocación agresiva desactivada y más), así que una copia local obsoleta de `sdkconfig` o un fragmento que no se aplicó nunca llegan a un chip.
 
 Después pregunta. Este es el núcleo, sacado del propio guardián:
 
@@ -888,7 +889,7 @@ Pon todo el artículo junto y las puertas se reparten en dos listas.
 <li data-check="warning">Un ciclo de reflasheo en claro, que pierde el llavero.</li>
 </CheckList>
 
-La revocación agresiva del build RELEASE va en la primera lista, con una advertencia añadida. Con una sola clave y las otras dos ranuras revocadas, revocar esa clave ante una verificación fallida no deja nada con lo que arrancar. La página de Secure Boot v2 de Espressif lo dice en un párrafo sencillo: "esto también podría inutilizar el dispositivo de forma permanente si todas las claves quedan revocadas por un fallo de verificación de firma". La misma página presenta la función como una fuerte resistencia a los ataques físicos; esa frase es su precio.
+La revocación agresiva estuvo en esa primera lista hasta el 1 de diciembre de 2026, y ahora está desactivada. Con una sola clave y las otras dos ranuras revocadas, revocar esa clave ante una verificación fallida no deja nada con lo que arrancar. La página de Secure Boot v2 de Espressif lo dice en un párrafo sencillo: "esto también podría inutilizar el dispositivo de forma permanente si todas las claves quedan revocadas por un fallo de verificación de firma". La misma página presenta la función como una fuerte resistencia a los ataques físicos. Con una sola clave no aporta nada: quien puede corromper el bootloader de una placa RELEASE la inutiliza con la opción o sin ella, y un fallo de lectura transitorio la inutilizaría sin ganar nada. Por eso la opción sigue desactivada hasta que se aprovisione una segunda clave de firma, y para eso no hay fecha. Las dos ranuras de digest sin usar se siguen revocando en el primer arranque: eso lo hace el bootloader sin la opción.
 
 ---
 
@@ -899,10 +900,11 @@ Los tres primeros artículos de esta serie se publicaron en junio de 2026, sobre
 **Cambiado después de junio** (cierto cuando se escribió, distinto ahora):
 
 - `_secure` era un build DEVELOPMENT en junio. El 2026-07-04 pasó a RELEASE, con el modo de descarga cerrado, anti-rollback, revocación agresiva y una consola y un pánico silenciosos; `_secure_dev` se creó ese mismo día para conservar una variante DEVELOPMENT. El fragmento de silencio compartido llegó el 2026-08-21.
+- La revocación agresiva de claves, activa desde el 2026-07-04, se desactivó el 2026-12-01 mientras haya una sola clave de firma. El mismo cambio añadió un protector de pila a todos los builds que se distribuyen y una comprobación de que la imagen `_secure` compilada cumple toda la postura endurecida, que ejecutan la CI y el guardián de subida.
 - El aprovisionamiento de la vinculación al dispositivo no existía: llegó el 2026-10-25 y se demostró en silicio el 2026-11-02. `sticks3_bound_debug` es del 2026-10-25; `sticks3_secure_debug` y el fragmento de pruebas, del 2026-11-02.
 - La tabla segura cambió el 2026-08-19: las aplicaciones pasaron de `0x300000` a `0x2C0000`, y el llavero de `0x620000` con `0x1E0000` a `0x5A0000` con `0x260000`.
 - El llavero no tenía el flag `encrypted` en junio; lo tiene desde el 2026-11-03.
-- El guardián de subida solo pedía el nombre del entorno en junio. Empezó a leer eFuses el 2026-10-25 y cubrió los 14 objetivos de subida el 2026-11-02.
+- El guardián de subida solo pedía el nombre del entorno en junio. Empezó a leer eFuses el 2026-10-25 y cubrió los 14 objetivos de subida el 2026-11-02, y el 2026-12-01 empezó a comprobar la postura endurecida de la imagen compilada antes que nada.
 - La toolchain pasó de ESP-IDF 6.0.1 con Mbed TLS 4.0.0 a 6.0.2 el 2026-07-06, y a 6.0.3 con Mbed TLS 4.1.1 y TF-PSA-Crypto 1.1.1 el 2026-09-22. Elegí 6.0.3 antes que v6.1 porque la etiqueta v6.1 (2026-08-27) es anterior a 6.0.3 (2026-09-02) y le faltan las correcciones de julio y agosto que trae 6.0.3.
 - Un M5Stack Gray tenía un entorno `_secure` en junio; el Gray salió de la flota el 2026-07-18.
 
@@ -919,9 +921,9 @@ Ninguno de los dos primeros llegó a una placa: los dos se corrigieron el 2026-1
 ## Los costes y límites honestos
 
 <CheckList title="Lo que aceptas con este diseño">
-<li data-check="warning">**La evidencia es una placa, en DEVELOPMENT.** Todo lo específico de RELEASE en este artículo (`DIS_DOWNLOAD_MODE`, `DIS_DOWNLOAD_MANUAL_ENCRYPT`, el bit 2 de `WR_DIS`, el contador saturado, el anti-rollback, la revocación agresiva, la consola silenciosa) está leído en el código. No ha arrancado ninguna imagen RELEASE.</li>
+<li data-check="warning">**La evidencia es una placa, en DEVELOPMENT.** Todo lo específico de RELEASE en este artículo (`DIS_DOWNLOAD_MODE`, `DIS_DOWNLOAD_MANUAL_ENCRYPT`, el bit 2 de `WR_DIS`, el contador saturado, el anti-rollback, la consola silenciosa) está leído en el código. No ha arrancado ninguna imagen RELEASE.</li>
 <li data-check="warning">**No ha arrancado nada endurecido en un ESP32 clásico**, ni nada con la tabla de 16 MB.</li>
-<li data-check="warning">**Perder la clave de firma congela la placa.** Con un solo digest y dos ranuras revocadas no hay una segunda clave a la que recurrir, y la revocación agresiva puede convertir una verificación fallida en una placa inservible.</li>
+<li data-check="warning">**Perder la clave de firma congela la placa.** Con un solo digest y dos ranuras revocadas no hay una segunda clave a la que recurrir. La revocación agresiva, que convertiría una sola verificación fallida en una placa inservible, sigue desactivada hasta que haya una segunda clave.</li>
 <li data-check="warning">**El anti-rollback todavía no bloquea nada**: la versión de seguridad es 1 en toda la flota hasta que una release de seguridad la suba.</li>
 <li data-check="warning">**Un volcado sigue mostrando la disposición**: qué bloques del llavero se escribieron y cuánto están llenos.</li>
 <li data-check="warning">**El banner de la ROM sigue visible** incluso en RELEASE; silenciarlo sería otro eFuse irreversible en el S3, y la decisión sigue abierta.</li>

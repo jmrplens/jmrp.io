@@ -3,7 +3,7 @@ title: "Secure boot on ESP32-S3: which eFuses burn, and in what order?"
 slug: "015-esp32-secure-boot-flash-encryption"
 publishedDate: 2026-11-27
 lastVerified:
-  date: 2026-11-14
+  date: 2026-12-02
   versions:
     - ESP-IDF 6.0.3
     - PlatformIO espressif32 7.0.1
@@ -188,7 +188,7 @@ That routine is where most of the doors are:
 - `DIS_DIRECT_BOOT`, so the chip can't skip the bootloader.
 - Download mode: disabled entirely if `CONFIG_SECURE_DISABLE_ROM_DL_MODE` is set (Kleidos's RELEASE build), switched to secure download mode if `CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE` is set, and otherwise left open with a warning in the log.
 - JTAG: `DIS_USB_JTAG`, `HARD_DIS_JTAG` and every bit of `SOFT_DIS_JTAG`, unless `CONFIG_SECURE_BOOT_ALLOW_JTAG` is set.
-- `SECURE_BOOT_AGGRESSIVE_REVOKE`, only if configured (Kleidos's RELEASE build).
+- `SECURE_BOOT_AGGRESSIVE_REVOKE`, only if configured; Kleidos's RELEASE build has left it off since 2026-12-01, while there is one signing key.
 - `SECURE_BOOT_EN`.
 - `WR_DIS.RD_DIS`, but only if flash encryption is **already** enabled. On a first boot it is not, so this bit waits.
 
@@ -330,7 +330,7 @@ This is the full list for a Kleidos S3 build, from the ESP-IDF 6.0.3 code and th
   yesLabel="Burned"
   noLabel="No"
   caption="DEV is DEVELOPMENT (checked on the bench board); RELEASE is read from code. The three rows marked Kleidos _secure come from Kleidos's own RELEASE configuration rather than from the mode itself."
-  ariaLabel="Security eFuses where the two flash encryption modes differ on a Kleidos ESP32-S3. DIS_DOWNLOAD_MANUAL_ENCRYPT, which stops download mode from encrypting while writing, burns in step 2 in RELEASE only. WR_DIS bit 2, which write-protects the DIS_ICACHE group (DIS_ICACHE, DIS_DCACHE, the DIS_DOWNLOAD bits, DIS_PAD_JTAG, DIS_USB_JTAG, DIS_USB_SERIAL_JTAG and others), burns in step 2 in RELEASE only. SPI_BOOT_CRYPT_CNT, 3 bits, encryption on with 1 or 3 bits set, is written in step 4 in both modes: 0b001 in DEVELOPMENT, 0b111 in RELEASE. DIS_DOWNLOAD_MODE, which closes ROM download mode over UART and USB, burns in step 1 in Kleidos's _secure RELEASE build only. SECURE_BOOT_AGGRESSIVE_REVOKE, which revokes a key as soon as a verification with it fails, burns in step 1 in Kleidos's _secure build only. SECURE_VERSION, the 16-bit anti-rollback floor that only goes up, written by the bootloader when it loads an app and by the app when it is marked valid, is not used in DEVELOPMENT and set to floor 1 in Kleidos's _secure build. ENABLE_SECURITY_DOWNLOAD, secure download mode, is never burned in Kleidos. UART_PRINT_CONTROL, which silences the ROM boot banner, is never burned in any Kleidos build."
+  ariaLabel="Security eFuses where the two flash encryption modes differ on a Kleidos ESP32-S3. DIS_DOWNLOAD_MANUAL_ENCRYPT, which stops download mode from encrypting while writing, burns in step 2 in RELEASE only. WR_DIS bit 2, which write-protects the DIS_ICACHE group (DIS_ICACHE, DIS_DCACHE, the DIS_DOWNLOAD bits, DIS_PAD_JTAG, DIS_USB_JTAG, DIS_USB_SERIAL_JTAG and others), burns in step 2 in RELEASE only. SPI_BOOT_CRYPT_CNT, 3 bits, encryption on with 1 or 3 bits set, is written in step 4 in both modes: 0b001 in DEVELOPMENT, 0b111 in RELEASE. DIS_DOWNLOAD_MODE, which closes ROM download mode over UART and USB, burns in step 1 in Kleidos's _secure RELEASE build only. SECURE_BOOT_AGGRESSIVE_REVOKE, which revokes a key as soon as a verification with it fails, is burned in neither mode: Kleidos's _secure build leaves it off while there is one signing key. SECURE_VERSION, the 16-bit anti-rollback floor that only goes up, written by the bootloader when it loads an app and by the app when it is marked valid, is not used in DEVELOPMENT and set to floor 1 in Kleidos's _secure build. ENABLE_SECURITY_DOWNLOAD, secure download mode, is never burned in Kleidos. UART_PRINT_CONTROL, which silences the ROM boot banner, is never burned in any Kleidos build."
   columns={["DEV", "RELEASE"]}
   rows={[
     {
@@ -355,8 +355,8 @@ This is the full list for a Kleidos S3 build, from the ESP-IDF 6.0.3 code and th
     },
     {
       label: "SECURE_BOOT_AGGRESSIVE_REVOKE",
-      note: "Revoke a key as soon as a verification with it fails; step 1, Kleidos _secure",
-      cells: ["no", "yes"],
+      note: "Revoke a key as soon as a verification with it fails; off in Kleidos _secure while there is one signing key (since 2026-12-01)",
+      cells: ["no", "no"],
     },
     {
       label: "SECURE_VERSION",
@@ -532,7 +532,7 @@ The firmware is built with PlatformIO, and each board has several environments t
     </tr>
     <tr>
       <td>`sticks3_secure`</td>
-      <td>Secure Boot v2 + flash encryption in **RELEASE** + encrypted NVS + download mode closed + anti-rollback + aggressive revocation; secure partition table; guarded upload<br />Fragments: `sdkconfig.release.defaults.opt-in`, `sdkconfig.secure.prod.opt-in`, `sdkconfig.silent.defaults`</td>
+      <td>Secure Boot v2 + flash encryption in **RELEASE** + encrypted NVS + download mode closed + anti-rollback + stack protector; aggressive key revocation off while there is one signing key; secure partition table; posture checked on the built image; guarded upload<br />Fragments: `sdkconfig.release.defaults.opt-in`, `sdkconfig.secure.prod.opt-in`, `sdkconfig.silent.defaults`</td>
     </tr>
     <tr>
       <td>`sticks3_secure_dev`</td>
@@ -568,7 +568,7 @@ The production fragment is what turns DEVELOPMENT into RELEASE and adds the door
 ```ini
 CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
 CONFIG_SECURE_DISABLE_ROM_DL_MODE=y
-CONFIG_SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE=y
+# CONFIG_SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE is not set
 CONFIG_ESP_CONSOLE_NONE=y
 CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y
 CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
@@ -817,11 +817,12 @@ A rule in a text file is a request. So the build enforces it with `scripts/secur
 
 <Gauntlet
   title="What the upload guard does before anything is written"
-  caption="The only free target is erase, which writes no image and passes without these checks. On a classic ESP32 the port and eFuse gates are skipped, because the guard does not read eFuses there."
-  ariaLabel="The secure upload guard as a series of gates, each of which must pass before the next. First, the target must be one of the 14 known upload targets: pio debug, or an unknown target with upload in its name, is refused; erase passes without any check because it writes no image. Second, on an ESP32-S3 the port must be explicit. Third, on an ESP32-S3 the eFuses must show the binding key in KEY0, no hardened boot yet and two free key blocks; a classic ESP32 skips the eFuse read. Fourth, there must be an interactive terminal at /dev/tty. Fifth, the typed answer must equal the environment name. Failing any gate refuses or aborts the upload with nothing flashed. Only when all five pass does esptool write the image."
+  caption="The only free target is erase, which writes no image and passes without these checks. The posture check runs on the shipping _secure envs only; the bench envs run DEVELOPMENT mode by design. On a classic ESP32 the port and eFuse gates are skipped, because the guard does not read eFuses there."
+  ariaLabel="The secure upload guard as a series of gates, each of which must pass before the next. First, the target must be one of the 14 known upload targets: pio debug, or an unknown target with upload in its name, is refused; erase passes without any check because it writes no image. Second, for a shipping _secure environment, the build's own resolved configuration must hold the whole hardened posture; the bench environments skip this gate. Third, on an ESP32-S3 the port must be explicit. Fourth, on an ESP32-S3 the eFuses must show the binding key in KEY0, no hardened boot yet and two free key blocks; a classic ESP32 skips the eFuse read. Fifth, there must be an interactive terminal at /dev/tty. Sixth, the typed answer must equal the environment name. Failing any gate refuses or aborts the upload with nothing flashed. Only when all six pass does esptool write the image."
   rejectTag="any gate fails"
   steps={[
     { label: "Known upload target", detail: "one of the 14; not pio debug, not an unknown target with upload in its name" },
+    { label: "Hardened posture", detail: "shipping _secure env: the built image's resolved configuration holds it" },
     { label: "Explicit port", detail: "ESP32-S3" },
     { label: "eFuse preflight", detail: "ESP32-S3: KEY0 has the key, no hardened boot yet, two free blocks" },
     { label: "Interactive terminal", detail: "/dev/tty" },
@@ -831,7 +832,7 @@ A rule in a text file is a request. So the build enforces it with `scripts/secur
   pass={{ label: "esptool writes the image" }}
 />
 
-The guard covers 14 upload targets: the three named ones plus eleven auxiliary `__upload-*` targets, by putting itself into `$UPLOADCMD`. It refuses `pio debug` and any target it doesn't know whose name contains "upload". The only free target is `erase`, which writes no image and opens no door. On an S3 it reads the eFuses before it asks anything and requires an explicit port, so it is checking the board that is actually plugged in rather than whichever one the tooling guesses. For the bench console image it also checks that it is talking to the expected board and that the digest burned on it is not the production key's, by comparing Secure Boot digests.
+The guard covers 14 upload targets: the three named ones plus eleven auxiliary `__upload-*` targets, by putting itself into `$UPLOADCMD`. It refuses `pio debug` and any target it doesn't know whose name contains "upload". The only free target is `erase`, which writes no image and opens no door. On an S3 it reads the eFuses before it asks anything and requires an explicit port, so it is checking the board that is actually plugged in rather than whichever one the tooling guesses. For the bench console image it also checks that it is talking to the expected board and that the digest burned on it is not the production key's, by comparing Secure Boot digests. Since 2026-12-01, for a shipping `_secure` environment, it first reads the build's own resolved configuration and refuses unless that holds the whole hardened posture (RELEASE flash encryption, download mode closed, anti-rollback, the silent build, the stack protector, aggressive revocation off and more), so a stale local `sdkconfig` snapshot or a fragment that did not apply never reaches a chip.
 
 Then it asks. This is the core of it, from the guard itself:
 
@@ -887,7 +888,7 @@ Put the whole post side by side and the doors sort into two lists.
 <li data-check="warning">One plaintext reflash cycle, which loses the vault.</li>
 </CheckList>
 
-The aggressive revocation in the RELEASE build belongs on the first list with a warning attached. With one key and the other two slots revoked, revoking that key on a failed verification leaves nothing to boot with. Espressif's Secure Boot v2 page says it in a plain paragraph: "this could also brick the device permanently if all the keys are revoked because of signature verification failure." The same page presents the feature as strong resistance to physical attacks; that sentence is its price.
+Aggressive revocation was on that first list until 2026-12-01, and it is off now. With one key and the other two slots revoked, revoking that key on a failed verification leaves nothing to boot with. Espressif's Secure Boot v2 page says it in a plain paragraph: "this could also brick the device permanently if all the keys are revoked because of signature verification failure." The same page presents the feature as strong resistance to physical attacks. With a single key it buys nothing: whoever can corrupt the bootloader of a RELEASE board bricks it with or without the option, and a transient read fault would brick it for no gain. So the option stays off until a second signing key is provisioned, and no date is set for that. The two unused digest slots are still revoked on the first boot; the bootloader does that without the option.
 
 ---
 
@@ -898,10 +899,11 @@ The first three posts in this series were published in June 2026, against the fi
 **Changed after June** (true when written, different now):
 
 - `_secure` was a DEVELOPMENT build in June. On 2026-07-04 it became RELEASE, with download mode closed, anti-rollback, aggressive revocation and a silent console and panic; `_secure_dev` was created the same day to keep a DEVELOPMENT variant. The shared silence fragment arrived on 2026-08-21.
+- Aggressive key revocation, on since 2026-07-04, was switched off on 2026-12-01 while there is one signing key. The same change added a stack protector to every shipping build, and a check that the built `_secure` image holds the whole hardened posture, which CI and the upload guard run.
 - The device-binding provisioning did not exist: it arrived on 2026-10-25 and was proven on silicon on 2026-11-02. `sticks3_bound_debug` dates from 2026-10-25; `sticks3_secure_debug` and the bench fragment from 2026-11-02.
 - The secure table changed on 2026-08-19: apps went from `0x300000` to `0x2C0000`, and the vault from `0x620000` with `0x1E0000` to `0x5A0000` with `0x260000`.
 - The vault had no `encrypted` flag in June; it has had it since 2026-11-03.
-- The upload guard only asked for the environment name in June. It started reading eFuses on 2026-10-25 and covered all 14 upload targets on 2026-11-02.
+- The upload guard only asked for the environment name in June. It started reading eFuses on 2026-10-25 and covered all 14 upload targets on 2026-11-02, and on 2026-12-01 it started checking the built image's hardened posture before anything else.
 - The toolchain moved from ESP-IDF 6.0.1 with Mbed TLS 4.0.0 to 6.0.2 on 2026-07-06, and to 6.0.3 with Mbed TLS 4.1.1 and TF-PSA-Crypto 1.1.1 on 2026-09-22. I chose 6.0.3 over v6.1 because the v6.1 tag (2026-08-27) predates 6.0.3 (2026-09-02) and lacks the July and August fixes 6.0.3 carries.
 - An M5Stack Gray had a `_secure` environment in June; the Gray left the fleet on 2026-07-18.
 
@@ -918,9 +920,9 @@ Neither of the first two reached a board: both were fixed on 2026-11-02, while p
 ## The honest costs and limits
 
 <CheckList title="What you accept with this design">
-<li data-check="warning">**The evidence is one board, in DEVELOPMENT.** Everything RELEASE-specific in this post (`DIS_DOWNLOAD_MODE`, `DIS_DOWNLOAD_MANUAL_ENCRYPT`, `WR_DIS` bit 2, the saturated counter, anti-rollback, aggressive revocation, the silent console) is read from code. No RELEASE image has booted.</li>
+<li data-check="warning">**The evidence is one board, in DEVELOPMENT.** Everything RELEASE-specific in this post (`DIS_DOWNLOAD_MODE`, `DIS_DOWNLOAD_MANUAL_ENCRYPT`, `WR_DIS` bit 2, the saturated counter, anti-rollback, the silent console) is read from code. No RELEASE image has booted.</li>
 <li data-check="warning">**Nothing hardened has booted on a classic ESP32**, and nothing on the 16 MB table.</li>
-<li data-check="warning">**Losing the signing key freezes the board.** With one digest and two revoked slots there's no second key to fall back on, and aggressive revocation can turn a bad verification into a brick.</li>
+<li data-check="warning">**Losing the signing key freezes the board.** With one digest and two revoked slots there's no second key to fall back on. Aggressive revocation, which would turn one bad verification into a brick, stays off until there is a second key.</li>
 <li data-check="warning">**Anti-rollback blocks nothing yet**: the security version is 1 across the fleet until a security release raises it.</li>
 <li data-check="warning">**A dump still shows the layout**: which vault blocks were written and how full they are.</li>
 <li data-check="warning">**The ROM banner stays visible** even in RELEASE; silencing it would be another irreversible eFuse on the S3, and the decision is still open.</li>
