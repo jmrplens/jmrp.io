@@ -3,7 +3,7 @@ title: "Authenticated OTA on ESP32: which check can still say no?"
 slug: "016-esp32-authenticated-ota-no-downgrade"
 publishedDate: 2026-11-28
 lastVerified:
-  date: 2026-11-14
+  date: 2026-12-02
   versions:
     - ESP-IDF 6.0.3 (OTA on an M5StickC Plus2 with an open debug build, over the lab network)
 description: "Authenticated, no-downgrade OTA on ESP32 with ESP-IDF 6.0.3: what the password, board, version, signature and rollback checks stop, and what they don't."
@@ -68,7 +68,7 @@ As in the last post, I've kept the evidence labels from the bench. Some figures 
 - An OTA update is **app-only**: it writes the inactive app slot and `otadata`, never the bootloader, the partition table, NVS or the vault. It enters through **one route**, `POST /update`, on the device's own access point, behind a **per-session upload password** shown only on the device's screen and, since 2026-11-20, a **session token** that proves the request came from the device's own page.
 - Before the boot slot moves, the firmware compares the candidate's descriptor with the **running image's**: first the **board identity** (`project_name`), then a **strict `major.minor.patch` version** that may not go down. On an **open build** the uploader wrote both fields and nothing signs them, so these checks stop **mistakes**, not someone who already has the password.
 - Only the hardened **`_secure`** build verifies an **RSA-3072 signature** when the upload closes and again on every boot. Its eFuse **anti-rollback floor exists but is fixed at 1**, so it blocks no downgrade yet; on the S3 it can be raised **16 times** in the chip's life.
-- The ESP-IDF 6.0.3 bootloader rolls back on **any reboot** while the new image is unconfirmed: **there is no timer**. Kleidos confirms early, before the vault is mounted and before the main loop joins the task watchdog, so a **hang without a panic** in that window does not revert by itself, and a failure **after** confirmation does not revert at all.
+- The ESP-IDF 6.0.3 bootloader rolls back on **any reboot** while the new image is unconfirmed: **there is no timer**. Since 2026-12-01 Kleidos confirms a new image at the end of its first loop tick, after the whole boot and its first screen and before any unlock, so a **hang without a panic** before the task watchdog is armed does not revert by itself, and a failure **after** confirmation does not revert at all.
 - Measured: **about 37 s** per update (2026-10-06) and **58 to 62 s** with a full vault (2026-11-14), both on an M5StickC Plus2 with an open debug build over the lab network. **No OTA has run on a hardened build, and none has been measured over the device's own access point.**
 </TLDRSummary>
 
@@ -145,11 +145,11 @@ Three boards carry only 4 MB of flash: the M5StickC Plus 1.1, the M5StickC Plus 
 
 ## How does an image get from the browser into the inactive slot?
 
-Thirteen steps, from the owner unlocking the device to the new image deciding whether it is healthy. Steps 5 to 10 are where every check lives, and any failure in them aborts the write session and leaves the boot slot where it was.
+Fourteen steps, from the owner unlocking the device to the new image confirming itself. Steps 5 to 10 are where every check lives, and any failure in them aborts the write session and leaves the boot slot where it was.
 
 <Pipeline
   title="One OTA update on Kleidos, ESP-IDF 6.0.3"
-  ariaLabel="Thirteen stages in order. 1, the owner unlocks with the PIN and enters admin mode, which brings up the device's access point and portal. 2, a per-session upload password is derived and shown on the screen. 3, the browser loads the update page with Basic-Auth and fetches the session token. 4, the handler refuses if Bluetooth is not off, if the body is empty or if it is larger than the slot. 5, an update session opens on the inactive slot with sequential erase, and ESP-IDF refuses if the running image is still unconfirmed. 6, the body streams to the slot in 4 KB chunks, and ESP-IDF rejects a first chunk that does not start with 0xE9. 7, esp_ota_end verifies the image's structure and hash, plus the signature on secure builds. 8, the board identity must match the running image. 9, the version must not be lower than the running image's. 10, esp_ota_set_boot_partition verifies again and, on RELEASE, checks the eFuse security version. 11, the device answers 200, stores rollback markers in NVS and reboots. 12, the bootloader marks the new slot PENDING_VERIFY and boots it. 13, early in setup the firmware confirms the image, rejects it, or reports a rollback."
+  ariaLabel="Fourteen stages in order. 1, the owner unlocks with the PIN and enters admin mode, which brings up the device's access point and portal. 2, a per-session upload password is derived and shown on the screen. 3, the browser loads the update page with Basic-Auth and fetches the session token. 4, the handler refuses if Bluetooth is not off, if the body is empty or if it is larger than the slot. 5, an update session opens on the inactive slot with sequential erase, and ESP-IDF refuses if the running image is still unconfirmed. 6, the body streams to the slot in 4 KB chunks, and ESP-IDF rejects a first chunk that does not start with 0xE9. 7, esp_ota_end verifies the image's structure and hash, plus the signature on secure builds. 8, the board identity must match the running image. 9, the version must not be lower than the running image's. 10, esp_ota_set_boot_partition verifies again and, on RELEASE, checks the eFuse security version. 11, the device answers 200, stores rollback markers in NVS and reboots. 12, the bootloader marks the new slot PENDING_VERIFY and boots it. 13, early in setup, before the vault is first mounted, the firmware takes its verdict: it rolls back an image whose vault read path would refuse the vault, records a rollback for the alert, or leaves the new image pending. 14, at the end of the first loop tick, once setup has run every stage and the tick has polled the input and drawn the entry screen, the firmware marks a pending image valid; a sleep or a restart the image chooses earlier marks it first."
   caption="Any failure in steps 5 to 10 aborts the session with esp_ota_abort, clears the progress bar and answers 500 OTA failed. The boot slot doesn't move."
   stages={[
     { name: "1. Unlock, admin mode", note: "PIN, then the device's access point and portal" },
@@ -164,7 +164,8 @@ Thirteen steps, from the owner unlocking the device to the new image deciding wh
     { name: "10. Set boot slot", note: "verify again; eFuse floor on RELEASE", via: "set_boot_partition()" },
     { name: "11. Reboot", note: "200, NVS markers, 2 s on screen, keys wiped", via: "esp_restart()" },
     { name: "12. Bootloader", note: "NEW becomes PENDING_VERIFY, boots once", via: "next boot" },
-    { name: "13. Decide", note: "confirm, reject, or report a rollback", via: "setup()" },
+    { name: "13. Verdict", note: "reject, report a rollback, or leave it pending", via: "setup()" },
+    { name: "14. Confirm", note: "end of the first loop tick, or before a chosen sleep or restart", via: "loop()" },
   ]}
 />
 
@@ -212,7 +213,7 @@ if (esp_ota_get_state_partition(running_partition,
 ```
 </Code>
 
-In Kleidos you would only meet that error if confirmation had failed, because the firmware confirms a new image within the first moments of its first boot.
+In Kleidos you would only meet that error if confirmation had failed, because the firmware confirms a new image at the end of its first loop tick, seconds into its first boot and before any unlock.
 
 **Step 6: the body is never stored whole.** The `/update` route is registered without a body buffer, and the handler reads the request in 4 KB chunks into a heap buffer (allocated without exceptions, zeroed at the end) and writes each chunk straight to the slot. Eight consecutive receive timeouts abort the upload. On the very first chunk, ESP-IDF checks one byte:
 
@@ -233,7 +234,7 @@ Keep that check in mind; it explains a bug further down.
 
 **Steps 7 to 10: the checks.** [`esp_ota_end()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L593) verifies the image (its structure and its hash, plus the signature on a hardened build). Then the firmware's own two checks run, board identity and version, and only if both pass does it call [`esp_ota_set_boot_partition()`](https://github.com/espressif/esp-idf/blob/v6.0.3/components/app_update/esp_ota_ops.c#L790), which verifies the image again and, on a RELEASE build, compares its security version with the eFuse. Since 2026-11-21 these calls run under the lock the firmware uses for the crypto hardware. Each check gets its own section below.
 
-**Steps 11 to 13: the reboot and the decision.** The device answers 200, stores two markers in NVS (`attempted = true` and the version it is running now), shows the result for 2 seconds and reboots: the portal goes down, keys are wiped and `esp_restart()` runs. The bootloader moves the new slot from `NEW` to `PENDING_VERIFY` and boots it once. Early in `setup()`, `markFirmwareValid()` decides what that boot means. That decision is the subject of the rollback section.
+**Steps 11 to 14: the reboot, the verdict and the confirmation.** The device answers 200, stores two markers in NVS (`attempted = true` and the version it is running now), shows the result for 2 seconds and reboots: the portal goes down, keys are wiped and `esp_restart()` runs. The bootloader moves the new slot from `NEW` to `PENDING_VERIFY` and boots it once. Early in `setup()`, before the vault is first mounted, `decideFirmwareOnBoot()` takes the verdict on that boot; since 2026-12-01 the confirmation itself waits for the end of the first loop tick, in `markPendingImageValid()`. Both are the subject of the rollback section.
 
 ---
 
@@ -588,16 +589,16 @@ This is the third check, and the one that gets described loosely most often. Boo
 
 <Mermaid
   caption="States of a new OTA image with rollback enabled, ESP-IDF 6.0.3"
-  ariaLabel="State diagram. After a successful upload, esp_ota_set_boot_partition marks the new slot NEW. On the next boot the bootloader changes NEW to PENDING_VERIFY and boots the image once. If the firmware confirms it, the image becomes VALID. If any reboot happens first, from a panic, a watchdog reset, a power cut, a reset button or esp_restart, the bootloader marks it ABORTED and boots the previous image. If the firmware rejects it, a path tested only on the host, it becomes INVALID and the previous image boots. A VALID image that crashes later is not rolled back."
+  ariaLabel="State diagram. After a successful upload, esp_ota_set_boot_partition marks the new slot NEW. On the next boot the bootloader changes NEW to PENDING_VERIFY and boots the image once. If the firmware confirms it, at the end of its first loop tick or before a sleep or restart it chooses, the image becomes VALID. If any other reboot happens first, from a panic, a watchdog reset, a power cut, a reset button or esp_restart, the bootloader marks it ABORTED and boots the previous image. If the firmware rejects it at its verdict, a path tested only on the host, it becomes INVALID and the previous image boots. A VALID image that crashes later is not rolled back."
   maxWidth="560px"
 >
 ```mermaid-render
 flowchart TD
     U["Upload passes steps 5 to 10"] --> N["NEW"]
     N -->|"next boot: bootloader"| P["PENDING_VERIFY<br/>boots once"]
-    P -->|"markFirmwareValid()<br/>confirms"| V["VALID"]:::success
+    P -->|"end of first loop tick:<br/>markPendingImageValid()"| V["VALID"]:::success
     P -->|"any reboot<br/>first"| A["ABORTED<br/>previous image boots"]:::warning
-    P -->|"RejectImage<br/>(host-tested)"| I["INVALID<br/>previous image boots"]:::warning
+    P -->|"RejectImage at the verdict<br/>(host-tested)"| I["INVALID<br/>previous image boots"]:::warning
     V -->|"crash later"| L["Stays VALID<br/>no rollback"]:::danger
 ```
 </Mermaid>
@@ -628,47 +629,51 @@ So "the device rolls back if the new firmware doesn't confirm within the watchdo
 
 ### When Kleidos confirms
 
-The firmware's `setup()` runs in this order:
+Since 2026-12-01 the verdict and the confirmation are two points of the boot. The firmware's `setup()` runs in this order:
 
 1. `beginBeforeHal()`
 2. `beginHal()`, which runs `hal::begin()`: display, buttons, power
 3. `beginServices()`
-4. `markFirmwareValid()`: the decision
+4. `decideFirmwareOnBoot()`: the verdict, before the vault is first mounted
 5. `offerSdFirmware()` (the card path, below)
-6. everything else, including mounting the vault; the main loop subscribes to the task watchdog (5 s) only after this point, and the watchdog starts without watching the idle tasks
+6. the battery, the settings, the display and the runtime hooks, among them the confirmation before a sleep
+7. `configureApplicationWatchdog()`: the loop task joins the task watchdog (5 s, a panic when it expires); the idle tasks stay unwatched
+8. the debug console, the rollback alert, an interrupted wipe, the recovery prompt, and the routing into the first screen
 
-So a new image is confirmed **very early**: after the hardware and the services come up, before the vault is mounted, and before the loop is watched. That has three consequences, and I'd rather state all three than only the comfortable one:
+Then the first tick of `loop()` polls the input, runs the entry screen (PIN entry, or first-run setup) and draws its first frame. Its last step calls `markPendingImageValid()`, the only place the image is marked valid; on a hardened build that is also when the anti-rollback eFuse is raised. A sleep or a restart the image chooses before that point (the production sleep, a wipe's restart, an accepted card image) confirms it first: a pending image is rolled back on any reset, and on the boards whose production sleep resets them, a confirmation that waited for an unlock would roll a good image back on its first sleep.
 
-- **An image that crashes or reboots while bringing up hardware and services is rolled back.** That is the case rollback covers.
-- **An image that hangs without panicking in that window does not reboot by itself**, because nothing is watching it yet. It rolls back on the next manual reset or power cut, since it is still `PENDING_VERIFY`, but until someone presses a button it just sits there.
-- **A failure after confirmation is not rolled back.** PIN entry, the home screen and Bluetooth all run after `markFirmwareValid()`. An image that breaks any of them is already `VALID`.
+So a new image is confirmed **within seconds, after its whole boot and its first screen, and before any unlock**. That has three consequences, and I'd rather state all three than only the comfortable one:
 
-Espressif's own advice points the same way from the other side: "Perform the self-test procedure as quickly as possible, to prevent rollback due to power loss." Confirming early protects a good image from an unlucky power cut. The price is a short list of what the confirmation proves.
+- **An image that crashes or reboots anywhere in `setup()` or in its first tick is rolled back.** That is the case rollback covers. On the bench on 2026-11-30, an open Core2 v1.3 image with an `abort()` planted after its verdict was rolled back on its first boot, and the previous image showed the rollback alert; with the confirmation where it used to be, inside `setup()`, the same fault was marked valid and then boot-looped 16 times.
+- **An image that hangs without panicking before the watchdog is armed** (steps 1 to 6) does not reboot by itself. It rolls back on the next manual reset or power cut, since it is still `PENDING_VERIFY`. From step 7 on, a hang of more than 5 s panics, and the image rolls back.
+- **A failure after confirmation is not rolled back.** Entering the PIN, the home screen and Bluetooth all run after the first tick. An image that breaks any of them is already `VALID`.
+
+Espressif's own advice points the same way from the other side: "Perform the self-test procedure as quickly as possible, to prevent rollback due to power loss." A confirmation a few seconds in still protects a good image from an unlucky power cut. What it proves is now the whole boot and the first screen, but not an unlock.
 
 ### What the decision can be
 
-`markFirmwareValid()` has four outcomes: confirm the image, reject it, report a rollback, or do nothing (an ordinary boot).
+`decideFirmwareOnBoot()` has four outcomes: leave the new image pending for its confirmation, reject it, report a rollback, or do nothing (an ordinary boot).
 
-**Rejecting** was added on 2026-11-07, for one specific case. Before confirming, the firmware asks whether the vault's read path would refuse the vault: a memory map that doesn't fit, or flash encryption over a partition that isn't flagged for it. If it would, the decision turns into a rejection, and the firmware marks the running image invalid under the crypto lock and restarts, so the previous image boots. It mounts nothing to find out. This path is **host-tested only**: native tests are the only evidence, and it hasn't run on any board.
+**Rejecting** was added on 2026-11-07, for one specific case. At the verdict, before the vault is first mounted, the firmware asks whether the vault's read path would refuse the vault: a memory map that doesn't fit, or flash encryption over a partition that isn't flagged for it. If it would, the decision turns into a rejection, and the firmware marks the running image invalid under the crypto lock and restarts, so the previous image boots. It mounts nothing to find out. This path is **host-tested only**: native tests are the only evidence, and it hasn't run on any board. The rejected image keeps the rollback markers, so the image it returns to shows the rollback alert.
 
-**Reporting a rollback** uses the two NVS markers from step 11. If the markers say an update was attempted and the running version equals the version recorded before the update, the update didn't stick, and the device shows a blocking notice. The markers are always cleared after the decision. Only the portal update and the portal's card update write them, which matters in the next section.
+**Reporting a rollback** uses the two NVS markers from step 11. If the markers say an update was attempted and the running version equals the version recorded before the update, the update didn't stick, and the device shows a blocking notice. Since 2026-12-01 the markers are cleared once the outcome is final: at the verdict after a rollback or an ordinary boot, after a confirmation that took for a new image, and never by a rejected one. A new image that cleared them in `setup()` and then faulted was rolled back with no alert on the bench on 2026-11-30, which is why they now wait for the confirmation. Only the portal update and the portal's card update write them, which matters in the next section.
 
 ---
 
 ## Is there another way in? The SD card
 
-On the four boards with a card slot (CoreS3 SE, Cardputer ADV, Core2 v1.3 and T-Deck), an image can also arrive on a microSD card, through two paths. Both use the same update session as the portal, so they run the same identity and version checks and, on `_secure`, the same signature check.
+On the four boards with a card slot (CoreS3 SE, Cardputer ADV, Core2 v1.3 and T-Deck), an image can also arrive on a microSD card through the portal, and on two of them the code has a second path at boot. Both use the same update session as the portal, so they run the same identity and version checks and, on `_secure`, the same signature check.
 
 - **From the portal**, already authenticated, with a fresh proof of the unlock secret that counts toward the same failed-attempt limit. This path writes the rollback markers.
-- **At boot, before the PIN.** If `firmware.bin` is on the card, the device offers it, and the offer is accepted by holding the `GPIO0` button for 3 seconds within a 5-second window. The file has to be between 1 KB and 4 MB before the slot's own limit applies. This path **doesn't write the rollback markers**, so if an image installed this way rolls back, the device doesn't announce it.
+- **At boot, before the PIN**, on the Cardputer ADV and the T-Deck only, the two card boards with a key on `GPIO0` (the side key G0 and the trackball press). Since 2026-11-30 the Core2 v1.3 and the CoreS3 SE, where `GPIO0` is an audio line, only log that an image is on the card. If `firmware.bin` is on a card that is already mounted, the device offers it, and the offer is accepted by holding that key for 3 seconds within a 5-second window; an accepted image first confirms a pending one, so a card image that faults has it to come back to. As the code stands, the offer never appears: the boot initializes the card without mounting it, so no board has a mounted card at that point (a bench run on 2026-11-30: 16 boots with `firmware.bin` on the card, no offer). The file has to be between 1 KB and 4 MB before the slot's own limit applies. This path **doesn't write the rollback markers**, so if an image installed this way rolled back, the device wouldn't announce it.
 
-The boot-time offer deserves a plain assessment, because "installs firmware before the PIN" sounds worse than it is. It needs someone holding the device, with a card in it, pressing a button for three seconds. On `_secure`, the image still has to carry the right signature. On an open build, it accepts any image with the right board name and a version that doesn't go down, and that adds no power beyond what the USB port already gives the same person: on an open build, anyone holding the device can reflash it over the cable with no check at all. The card path is the more convenient of two doors that were both open; it is not a new one.
+The boot-time offer, if it fired, deserves a plain assessment, because "installs firmware before the PIN" sounds worse than it is. It needs someone holding the device, with a card in it, pressing a button for three seconds. On `_secure`, the image still has to carry the right signature. On an open build, it accepts any image with the right board name and a version that doesn't go down, and that adds no power beyond what the USB port already gives the same person: on an open build, anyone holding the device can reflash it over the cable with no check at all. The card path is the more convenient of two doors that were both open; it is not a new one.
 
 ---
 
 ## What has actually been measured?
 
-Every timing in this section comes from the same model of board, with the same kind of image, over the same network. That is a narrow base, and I'd rather show its edges.
+Every timing in this section comes from the same model of board, with the same kind of image, over the same network; the dated rows about confirmation (2026-11-30 and 2026-12-01) are not update timings. That is a narrow base, and I'd rather show its edges.
 
 <Table title="Measured OTA results (ESP-IDF 6.0.3)">
   <thead>
@@ -693,6 +698,18 @@ Every timing in this section comes from the same model of board, with the same k
     <tr>
       <td>**2026-11-14**<br />M5StickC Plus2, open debug build, lab network</td>
       <td>58 to 62 s per update, four updates with a vault of 90 credentials and 40 two-factor entries mounted, two on each of two vault read paths (memory-mapped, and a 16-page cache); all verified and booted, slots alternating, the vault unlocked and all 90 records read without errors</td>
+    </tr>
+    <tr>
+      <td>**2026-11-30**<br />Core2 v1.3, open debug build, portal upload</td>
+      <td>An image with an `abort()` planted after its verdict was rolled back on its first boot, and the previous image showed the rollback alert; the same fault with the old confirmation point, inside `setup()`, was marked valid and boot-looped 16 times</td>
+    </tr>
+    <tr>
+      <td>**2026-11-30**<br />StickS3, open stress build</td>
+      <td>An image confirmed at its first tick, then put into the production deep sleep before any unlock, woke still running it, `VALID`</td>
+    </tr>
+    <tr>
+      <td>**2026-12-01**<br />StickS3, open debug build, image staged as a fresh OTA image over USB</td>
+      <td>Marked valid 28 ms after the PIN screen was entered, at the end of the first loop tick</td>
     </tr>
   </tbody>
 </Table>
@@ -728,6 +745,8 @@ The first posts in this series were published in June 2026. None of them claimed
     { date: "2026-11-14", title: "Per-route body ceilings on the portal" },
     { date: "2026-11-20", title: "Session token on POST /update; the page sends the raw binary", type: "milestone" },
     { date: "2026-11-21", title: "Crypto hardware lock around the OTA calls", description: "Extended on 2026-11-22." },
+    { date: "2026-11-30", title: "The card offer asks only the boards with a key on GPIO0", description: "Cardputer ADV and T-Deck. The offer reads only a card already mounted, and no boot mounts one there." },
+    { date: "2026-12-01", title: "Confirmation moves to the end of the first loop tick", description: "The verdict stays early in setup(); the rollback markers wait for the confirmation.", type: "milestone" },
   ]}
 />
 
@@ -742,10 +761,10 @@ Read the dates against the thesis. Before 2026-07-04, an upload that reached `/u
 <li data-check="warning">**The eFuse floor blocks nothing yet.** Every build carries security version 1, and on the S3 the floor can be raised only 16 times in the chip's life.</li>
 <li data-check="warning">**The evidence for the hardened path is code, not hardware.** No OTA on a hardened build, no RELEASE boot, and the prepared hardened tests have no recorded result.</li>
 <li data-check="warning">**No OTA over the device's own access point has been measured**, and every timing comes from one classic board over the lab network.</li>
-<li data-check="warning">**Rollback covers only the first moments of the first boot.** A hang without a panic before confirmation waits for a manual reset, and a failure after confirmation is not rolled back.</li>
-<li data-check="warning">**A crash after confirmation is predicted to become a reboot loop.** Reading the code, an image that is already `VALID` and crashes on every boot keeps booting and crashing, because nothing rolls back a valid image. On the bench that is recoverable over USB; a RELEASE board, with download mode closed, could not be recovered. This is **predicted, read from code, not observed**.</li>
+<li data-check="warning">**Rollback covers the first boot up to its first screen.** A hang without a panic before the task watchdog is armed waits for a manual reset, and a failure after the first loop tick (entering the PIN, the home screen, Bluetooth) is not rolled back.</li>
+<li data-check="warning">**A crash after confirmation becomes a reboot loop.** An image that is already `VALID` and crashes on every boot keeps booting and crashing, because nothing rolls back a valid image. It was seen on the bench on 2026-11-30, with the confirmation where it used to be (16 boots on an open Core2 v1.3); with the confirmation at the end of the first tick, the crash has to come after that point. On the bench that is recoverable over USB; a RELEASE board, with download mode closed, could not be recovered, and that part is read from code.</li>
 <li data-check="warning">**The session token is not a secret** against anyone on the device's network: it is a same-origin proof, and the upload password is the only secret.</li>
-<li data-check="warning">**A rollback after the boot-time card offer is not announced**, because that path writes no markers.</li>
+<li data-check="warning">**The boot-time card offer doesn't fire today**, and if it did, a rollback after it would not be announced, because that path writes no markers.</li>
 <li data-check="warning">**The cable bypasses everything on an open build**: a USB reflash writes any image, and the OTA checks never see it.</li>
 <li data-check="warning">**Some updates can't go over the air**: a partition table change, the first identity-stamped image on an old board, and anything at all on the three 4 MB boards.</li>
 <li data-check="check">**The update can't touch the vault**, by construction, and every failure before the boot slot moves leaves the running image as it was.</li>
@@ -762,7 +781,7 @@ That is the thesis in its working form. An OTA path is only as strong as the wea
 <SecurityRating
   rating="C"
   title="Kleidos OTA updates, as tested"
-  description="An app-only update path that can't reach the vault, a per-session upload password shown only on the device, a same-origin token against cross-site uploads, fail-closed board and strict-semver checks against the running image, sequential erase and bootloader rollback in every build. The rating is held back by what can still say no to an attacker: on open builds nothing signs the image, the eFuse floor is fixed at 1, rollback ends at an early confirmation, and the signed path has never run an update on hardware."
+  description="An app-only update path that can't reach the vault, a per-session upload password shown only on the device, a same-origin token against cross-site uploads, fail-closed board and strict-semver checks against the running image, sequential erase and bootloader rollback in every build. The rating is held back by what can still say no to an attacker: on open builds nothing signs the image, the eFuse floor is fixed at 1, rollback ends at the confirmation after the first loop tick, and the signed path has never run an update on hardware."
 />
 
 The [next article](/blog/017-pbkdf2-esp32-s3-sha-engine/) goes back inside the chip, to what one PBKDF2 iteration costs on the S3's SHA engine and how the build proves the count it applies. The question this series keeps for last is still at the boundary: what someone with physical access and a laboratory can recover from the device, signed updates and all.
