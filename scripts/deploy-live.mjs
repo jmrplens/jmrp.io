@@ -91,6 +91,7 @@ import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
+import { cvPdfEntries } from "./cv-pdf-entries.mjs";
 import {
   detectUncommittedDeployFiles,
   formatDeployNotice,
@@ -1726,21 +1727,39 @@ async function timed(label, fn) {
 }
 
 /**
- * Reads the built sitemaps and works out which URLs still need announcing.
+ * Reads the built sitemaps (plus the CV PDFs) and works out which URLs still need announcing.
  *
  * Extracted from `runPublishNotifications` so that function stays under the
  * cognitive-complexity budget: the branching here is all about *diagnosing*
  * the sitemap, which is a separate concern from orchestrating the publish
  * steps.
  *
- * @returns {{urlList: string[], sitemapEntries: Map<string, string>, sitemapComplete: boolean}}
+ * @returns {Promise<{urlList: string[], sitemapEntries: Map<string, string>, sitemapComplete: boolean}>}
  *   The URLs to announce, the full loc → lastmod map, and whether every
  *   sitemap listed in the index was read (only then may the ledger be written).
  */
-function resolveUrlsToAnnounce() {
+async function resolveUrlsToAnnounce() {
   const startedAt = performance.now();
   try {
     const { entries, complete } = collectSitemapEntries(DIST_DIR);
+    // The sitemaps list pages only; the CV PDFs join the ledger keyed by a
+    // hash of their text (cv-pdf-entries.mjs), so a PDF is announced when
+    // what it says changes. A PDF that cannot be read costs only the PDFs.
+    if (complete) {
+      try {
+        const siteUrl = (
+          process.env.PUBLIC_SITE_URL || "https://jmrp.io"
+        ).replace(/\/$/, "");
+        for (const [loc, lastmod] of await cvPdfEntries(DIST_DIR, siteUrl)) {
+          entries.set(loc, lastmod);
+        }
+      } catch (error) {
+        console.warn(
+          "deploy-live: could not read the CV PDFs; announcing the pages only.",
+        );
+        console.warn(error instanceof Error ? error.message : String(error));
+      }
+    }
     const { changed, total, isBootstrap } = selectChangedUrls(entries);
 
     if (!complete) {
@@ -1804,7 +1823,7 @@ async function runPublishNotifications() {
     Boolean(process.env.BING_WEBMASTER_API_KEY);
 
   const { urlList, sitemapEntries, sitemapComplete } = needsSitemap
-    ? resolveUrlsToAnnounce()
+    ? await resolveUrlsToAnnounce()
     : { urlList: [], sitemapEntries: new Map(), sitemapComplete: true };
 
   const [purge, indexNow, bing] = await Promise.allSettled([
