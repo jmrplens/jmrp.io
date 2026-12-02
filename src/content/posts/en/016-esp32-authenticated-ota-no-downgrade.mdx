@@ -35,7 +35,7 @@ faq:
   - question: "How many times can the SECURE_VERSION anti-rollback floor be raised on an ESP32-S3?"
     answer: "Sixteen. ESP-IDF reads the security version as the number of bits set in the SECURE_VERSION eFuse field, and on the ESP32-S3 that field is 16 bits wide, so it fits 16 increments. On the classic ESP32 the field is 32 bits, so 32. The counter is raised by ESP-IDF itself when a newer image is marked valid, never burned by hand."
   - question: "Does a Kleidos OTA update touch the password vault?"
-    answer: "No. An OTA update writes only the inactive app slot and the otadata partition. It never writes the bootloader, the partition table, NVS or the vault partition, which is why the vault survives an update by construction, and why a release that changes the partition table cannot be delivered over the air."
+    answer: "No. An OTA update writes only the inactive app slot and the otadata partition. It never writes the bootloader, the partition table, NVS or the vault partition, which is why the vault's bytes survive an update by construction, and why a release that changes the partition table cannot be delivered over the air. Whether the new image can open them is a separate question: before the first release the vault format has no migration, so an update across a format change (the 4 bytes meta.bin gained on 2026-11-29 were one) leaves a vault the new image refuses; the board shows its recovery prompt, and the owner restores a sealed backup or starts over."
   - question: "Why does the Kleidos upload need a session token if the token is not secret?"
     answer: "Because Basic-Auth is an ambient credential: a browser sends it again on its own, so a page from another site open in the same browser could have sent a POST that carried it. The session token must travel in a custom header, which another site cannot set without a CORS preflight the device never approves, and cannot read because the endpoint that hands it out sends no CORS headers. It proves the request came from the device's own page. It is not a second password: any client on the device's network can ask for it."
   - question: "Why did the minimal Kleidos /update page always fail?"
@@ -91,7 +91,7 @@ As in the last post, I've kept the evidence labels from the bench. Some figures 
 
 ## What does an OTA update on Kleidos actually replace?
 
-Less than people expect, and that is deliberate. An OTA update in Kleidos writes the **inactive app slot** and **`otadata`**, and nothing else. It never writes the bootloader, the partition table, NVS or the vault, which is a LittleFS filesystem in its own partition. That is also why "the vault survives an update" is a property of the layout rather than a promise of the update code: the update has no path to those sectors.
+Less than people expect, and that is deliberate. An OTA update in Kleidos writes the **inactive app slot** and **`otadata`**, and nothing else. It never writes the bootloader, the partition table, NVS or the vault, which is a LittleFS filesystem in its own partition. That is also why "the vault survives an update" is a property of the layout rather than a promise of the update code: the update has no path to those sectors. What the layout guarantees is the bytes, not that the new image reads them: the vault format has no migration before the first release, so an update across a format change leaves a vault the new image refuses at its recovery prompt, hardened boards included.
 
 This is the open 8 MB table, used by the M5StickS3, the Cardputer ADV and the M5StickC Plus2 in their base and `_release` environments (and by the M5StickC Plus2's debug environments; the other debug builds use a debug variant of it):
 
@@ -139,7 +139,7 @@ Two consequences follow from "app-only", and both are limits rather than feature
 
 ### The 4 MB boards have no OTA at all
 
-Three boards carry only 4 MB of flash: the M5StickC Plus 1.1, the M5StickC Plus SE and the M5Stack CoreInk. They build with `NO_OTA=1` and a table with a single factory slot of 2,688 KB and a 1,344 KB vault: there is no second slot to update into. `otadata` exists there but nothing uses it. The admin portal doesn't even register `/update` on those boards; the comment in the code explains why: otherwise the owner would upload a whole image only to get a 500. They are updated by reflashing the full image over USB, and the vault survives that as long as the layout doesn't change. A browser-based installer is parked until there are public releases; today they are flashed with PlatformIO or `esptool`.
+Three boards carry only 4 MB of flash: the M5StickC Plus 1.1, the M5StickC Plus SE and the M5Stack CoreInk. They build with `NO_OTA=1` and a table with a single factory slot of 2,688 KB and a 1,344 KB vault: there is no second slot to update into. `otadata` exists there but nothing uses it. The admin portal doesn't even register `/update` on those boards; the comment in the code explains why: otherwise the owner would upload a whole image only to get a 500. They are updated by reflashing the full image over USB, and the vault survives that as long as neither the partition layout nor the vault format changes. A browser-based installer is parked until there are public releases; today they are flashed with PlatformIO or `esptool`.
 
 ---
 

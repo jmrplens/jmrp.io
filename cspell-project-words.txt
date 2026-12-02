@@ -38,9 +38,11 @@ amazonbot
 blockedbyclient
 braveway
 cardputer
+csprng
 dangerfiles
 dcache
 defguard
+DRBG
 ecko
 edata
 espefuse
@@ -75,11 +77,13 @@ pixelfed
 projbuild
 PSRAM
 reanudable
+reaprovisionamiento
 recifra
 recifrada
 recifrado
 recifrar
 recifras
+recifró
 reenvolver
 reenvuelve
 reflash
@@ -87,6 +91,7 @@ reflashable
 reflashed
 reflashes
 reflashing
+reprovision
 scrood
 sdist
 sdkconfig

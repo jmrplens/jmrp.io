@@ -6,7 +6,7 @@ subtitle: "An interactive [ver][iv][hmacTag][cipher] demo with real AES-256-CBC 
 icon: "i-mdi:lock-check-outline"
 category: "security"
 publishedDate: 2026-06-22
-updatedDate: 2026-06-23
+updatedDate: 2026-12-02
 tags: ["security", "cryptography", "encrypt-then-mac", "aes", "hmac", "firmware"]
 features:
   - "Live AES-256-CBC + HMAC-SHA256 envelope sealing"
@@ -24,7 +24,7 @@ faq:
   - question: "Why use separate keys for encryption and the MAC?"
     answer: "Reusing one key for both AES and HMAC is unsafe. The passphrase only unlocks a random vault key, and the vault key fans out into distinct encKey and macKey sub-keys under different HMAC labels, so the encryption key and the MAC key are never the same value."
   - question: "Does changing the passphrase re-encrypt the envelope?"
-    answer: "The passphrase derives a key-encryption key that wraps a random vault key, and the records are keyed to the vault key. Rewrapping that one value alone would be cheap, but a retired passphrase plus an old copy of meta.bin would still unwrap the same vault key; only re-encrypting under a new vault key revokes it. So since 2026-11-29 a Kleidos PIN change does both: it rewraps, then rotates every record to a new vault key, which took about 104 s with a full vault on a T-Deck. This visualizer shows the rewrap and the re-encryption as separate steps."
+    answer: "The passphrase derives a key-encryption key that wraps a random vault key, and the records are keyed to the vault key. Rewrapping that one value would be cheap, but a retired passphrase plus an old copy of meta.bin would still unwrap the same vault key; only re-encrypting under a new vault key revokes it. So since 2026-11-29 a Kleidos PIN change no longer rewraps: one meta.bin write mints a new vault key wrapped under the new PIN, seals the old key for the walk and moves a secret epoch that NVS also keeps, and the device then re-encrypts every record under the new key. On a T-Deck that took 5 to 9 s with 30 + 10 entries and 104 to 117 s with a full vault (500 + 50), on a debug image whose key derivation runs one iteration. This visualizer shows the rewrap (what a PIN change did before) and the re-encryption as separate steps."
   - question: "What happens when I flip a byte in the envelope?"
     answer: "Flipping any byte changes the data the HMAC covers, so the recomputed tag no longer matches the stored tag. The read fails closed: no decryption runs and no plaintext is returned."
   - question: "Is my secret or passphrase sent anywhere?"
@@ -86,6 +86,8 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
     envelope does not move and still verifies. Then open the vault with the{" "}
     <strong>retired passphrase and the old meta.bin</strong>, and see that it
     works, until you <strong>re-encrypt the vault</strong> under a new vault key.
+    On the device, writing that old meta.bin back is refused too, by the secret
+    epoch; the demo models a copy opened off the device.
   </li>
 </ol>
 
@@ -100,8 +102,11 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
     <strong>What a PIN change costs</strong>: rewrapping the vault key alone is
     cheap, but a retired passphrase with an old <code>meta.bin</code> would still
     open the vault. Re-encryption is what revokes, so since 2026-11-29 a Kleidos
-    PIN change also rotates the vault key, about 104 s with a full vault on a
-    T-Deck.
+    PIN change mints a new vault key in the same <code>meta.bin</code> write and
+    re-encrypts every record under it: 104 to 117 s with a full vault on a
+    T-Deck. A secret epoch, kept in <code>meta.bin</code> and in NVS, also makes
+    the device refuse an older <code>meta.bin</code> written back, before any key
+    derivation.
   </li>
   <li>
     <strong>Context binding</strong>: the tag covers{" "}

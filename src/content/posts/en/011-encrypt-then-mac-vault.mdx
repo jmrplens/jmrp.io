@@ -3,7 +3,7 @@ title: "A Vault File That Fails Closed: Encrypt-then-MAC on an MCU"
 slug: "011-encrypt-then-mac-vault"
 publishedDate: 2026-06-16
 lastVerified:
-  date: 2026-10-24
+  date: 2026-12-02
   versions:
     - ESP-IDF 6.0.3
     - Mbed TLS 4.1.1
@@ -471,18 +471,19 @@ The reason for two halves is that the PIN does not produce the record keys direc
   ]}
 />
 
-The second half is what any unlocked session may rewrite, which is what lets an ordinary save bump a generation counter without asking for the PIN again: the HMAC salt, the state of a key rotation, and a **per-slot generation table** for credentials and for TOTP entries, sealed by a tag under a key derived from the vault key.
+The second half is what any unlocked session may rewrite, which is what lets an ordinary save bump a generation counter without asking for the PIN again: the HMAC salt, the state of a key rotation, a **per-slot generation table** for credentials and for TOTP entries and, since 2026-11-29, a 4-byte **secret epoch**, all sealed by a tag under a key derived from the vault key.
 
 <ByteFrame
   title="meta.bin, VK half: from byte 154, scales with capacity"
-  ariaLabel="A byte layout of the second half of meta.bin, with offsets counted from byte 154 of the file: a 16-byte HMAC salt, a 67-byte rotation state, a variable skip bitmap with one bit per rotation step, a variable table of one uint32 generation per credential slot, a variable table of one uint32 generation per TOTP slot, and a trailing 32-byte meta tag."
-  caption="Offsets count from the start of this half and are shown for the default capacity of 50 credentials and 20 TOTP entries (credGen at 93, totpGen at 293, metaTag at 373); from rotSkip on they move with the board's capacity. meta.bin is never rebuilt from the record files: it is the root of trust. metaTag covers everything from wrapTag on, so it also commits to the KEK half and the two halves cannot be spliced apart."
+  ariaLabel="A byte layout of the second half of meta.bin, with offsets counted from byte 154 of the file: a 16-byte HMAC salt, a 67-byte rotation state, a variable skip bitmap with one bit per rotation step, a variable table of one uint32 generation per credential slot, a variable table of one uint32 generation per TOTP slot, a 4-byte secret epoch, and a trailing 32-byte meta tag."
+  caption="Offsets count from the start of this half and are shown for the default capacity of 50 credentials and 20 TOTP entries (credGen at 93, totpGen at 293, secretEpoch at 373, metaTag at 377); from rotSkip on they move with the board's capacity. meta.bin is never rebuilt from the record files: it is the root of trust. metaTag covers everything from wrapTag on, so it also commits to the KEK half and the two halves cannot be spliced apart."
   fields={[
     { label: "hmacSalt", bytes: 16 },
     { label: "rotation", bytes: 67, note: "key-rotation state" },
     { label: "rotSkip", bytes: 10, variable: true, note: "1 bit / rotation step" },
     { label: "credGen", bytes: 200, variable: true, note: "u32 / credential slot" },
     { label: "totpGen", bytes: 80, variable: true, note: "u32 / TOTP slot" },
+    { label: "secretEpoch", bytes: 4, note: "u32 LE · vs NVS counter" },
     { label: "metaTag", bytes: 32, note: "HMAC, last" },
   ]}
 />
@@ -493,10 +494,11 @@ The unlock sequence becomes a careful ladder: nothing in the file is trusted unt
 
 <Pipeline
   title="Unlock: trust nothing until the tag verifies"
-  caption="A wrong PIN derives a different KEK, so the wrap tag and the PIN verifier both mismatch: unlock fails closed before the vault key is unwrapped or the generation table is trusted."
-  ariaLabel="A six-stage fail-closed unlock pipeline. One: parse meta.bin's magic, version, length and work-factor range, trusting nothing yet. Two: derive the key-encryption key with PBKDF2 from the PIN, the KDF salt and the stored iteration count. Three: verify the wrap tag over the first half in constant time, the first gate. Four: compare the PIN verifier in constant time, the second gate. Five: unwrap the vault key and check it against vkCheck. Six: derive the session keys from the vault key and verify the meta tag before the generation table is trusted."
+  caption="A wrong PIN derives a different KEK, so the wrap tag and the PIN verifier both mismatch: unlock fails closed before the vault key is unwrapped or the generation table is trusted. Before any of that, a meta.bin older than the NVS counter is refused without weighing the PIN."
+  ariaLabel="A seven-stage fail-closed unlock pipeline. One: parse meta.bin's magic, version, length and work-factor range, trusting nothing yet. Two: compare meta.bin's secret epoch with the counter kept in NVS; a record below the counter, or one with no counter beside it, is refused as rolled back before any key derivation, and the refusal does not count as a failed attempt. Three: derive the key-encryption key with PBKDF2 from the PIN, the KDF salt and the stored iteration count. Four: verify the wrap tag over the first half in constant time, the first gate. Five: compare the PIN verifier in constant time, the second gate. Six: unwrap the vault key and check it against vkCheck. Seven: derive the session keys from the vault key and verify the meta tag before the generation table is trusted."
   stages={[
     { name: "parse meta.bin", note: "magic · ver · KDF range" },
+    { name: "epoch vs NVS", note: "older → refused, not counted", via: "gate" },
     { name: "PBKDF2 → KEK", note: "PIN + kdfSalt", via: "no trust yet" },
     { name: "verify wrapTag", note: "constant-time", via: "gate" },
     { name: "check pinVerifier", note: "constant-time", via: "gate" },
@@ -505,7 +507,7 @@ The unlock sequence becomes a careful ladder: nothing in the file is trusted unt
   ]}
 />
 
-Step two has to run before anything is authenticated, so the stored work factor reaches PBKDF2 unverified. The parse range-checks it. The ceiling is a denial-of-service limit: the count the chip derives in about 6 s, capped at 600,000 (by computation, that allows the full 600,000 on an ESP32-S3 and about 150,000 on a classic ESP32). So a tampered record can neither hang the device in one endless derivation nor talk it into a weak one, and editing it cannot forge anything: the verifier only reproduces at the count the vault was provisioned with.
+The derivation has to run before anything is authenticated, so the stored work factor reaches PBKDF2 unverified. The parse range-checks it. The ceiling is a denial-of-service limit: the count the chip derives in about 6 s, capped at 600,000 (by computation, that allows the full 600,000 on an ESP32-S3 and about 150,000 on a classic ESP32). So a tampered record can neither hang the device in one endless derivation nor talk it into a weak one, and editing it cannot forge anything: the verifier only reproduces at the count the vault was provisioned with.
 
 The format byte does not move during development. It stays `0x01` while the layout changes, because before release the only deployment path is to erase the flash and re-provision, so a device only ever meets the current layout. Parsing is strict on that byte, so a foreign or older record fails closed and the vault is re-provisioned. There is no migration and no dual-read. (The device [isn't in production](https://kleidos.dev/roadmap/), so there's no real data to migrate.)
 
@@ -513,11 +515,11 @@ The format byte does not move during development. It stays `0x01` while the layo
 
 Wrapping the vault key keeps it apart from the PIN: the PIN derives the KEK, the KEK unwraps the vault key, and only the vault key keys the records. For a while that also made a PIN change cheap, a rewrite of the 154-byte first half inside one atomic `meta.bin` write that left every record on flash as it was. The price was that the vault key never changed. A retired PIN plus any copy of `meta.bin` taken before the change unwrapped the same key, and a study of 2026-11-15 found that a damaged last commit of a PIN change let the retired PIN open the board again.
 
-Since 2026-11-29 **a PIN change rotates the vault key**. Each change opens a rotation to a new vault key and runs it to the end, walking every record under the new key one committed step at a time, so a power cut resumes it instead of leaving the vault half done. An *epoch* in `meta.bin`, with its counter kept in NVS, lets the device reject an older `meta.bin` before it derives any key, and that rejection does not count as a failed PIN attempt. The cost is time: a PIN change is now a full rotation. On a T-Deck it took 5 to 9 s with 30 + 10 entries and about 104 s with a full vault (500 + 50), timed from the host (117 s by the board's own clock), against the 142 s the design estimated from a rotation measured there on 2026-11-15. Those are rotation times alone: the debug image derives the key with one iteration, so the real derivation's 0.8 s or so comes on top (measured, 2026-11-29).
+Since 2026-11-29 **a PIN change rotates the vault key**. Each change opens a rotation to a new vault key and runs it to the end, walking every record under the new key one committed step at a time, so a power cut resumes it instead of leaving the vault half done. An *epoch* in `meta.bin`, with its counter kept in NVS, lets the device reject an older `meta.bin` before it derives any key, and that rejection does not count as a failed PIN attempt. The cost is time: a PIN change is now a full rotation. On a T-Deck it took 5 to 9 s with 30 + 10 entries and about 104 s with a full vault (500 + 50), timed from the host (117 s by the board's own clock), against the 142 s the design estimated from a rotation measured there on 2026-11-15. Those are rotation times alone: the debug image derives the key with one iteration. At the production count a PIN change also derives three times: once to check the old PIN, once to mint the new key half and, since 2026-12-01, once more on another engine to prove that half before it is written. On a StickS3 that is about 3.1 s (0.83 + 0.83 + 1.42 s), and a whole PIN change on an empty vault took 3.9 s; on a classic ESP32 (StickC Plus SE), 5.1 to 5.2 s (measured 2026-11-30). A full-vault change at the production count has not been timed. While the rotation runs the vault is read-only, and another PIN change is refused until it ends.
 
 A bench campaign on that T-Deck on 2026-11-29 then tested the rest on a board. After a PIN change, the commit that renames `meta.bin` was damaged and that sector written back: mounted on a PC, the image still served the old `meta.bin`, and the retired PIN opened it, so at the file-system level the attack works. On the board, the epoch rejected it as rolled back: neither the old PIN nor the new one opened, neither counted as an attempt, and the board went to its recovery screen. Then 200 real power cuts, 120 spread across the PIN change and 80 at its start: after each, exactly one PIN opened (the old one if the cut came before the change took effect, the new one after), and every interrupted rotation resumed to the end, with no unreadable slot and no index out of step. That puts the failure rate below 1.5 % at 95 % confidence (Clopper-Pearson), for the T-Deck only (ESP32-S3, flash not encrypted): no classic ESP32 and no encrypted partition has been cut. The epoch's design is being revised after a security review; these figures are for the current one.
 
-What stays open is still first among the project's [accepted risks](https://kleidos.dev/security/#res-wrapped). A retired PIN plus a `meta.bin` copied before the change still unwraps the old vault key, so it opens what the vault held then: records the rotation had not reached yet, and older versions that stay on the flash until they are overwritten. That needs read access only, no flash write; on the hardened builds the wrap is device-bound, so it also needs the original chip. Writing that old `meta.bin` back is refused, unless NVS is written back too from a dump of the same moment: then the epoch matches and the retired PIN opens the board. Only a counter in eFuse would close that, and whether to spend one is undecided. LUKS and VeraCrypt wrap a volume key the same way but leave re-keying the volume as a separate, slower operation you choose; here every PIN change pays for it.
+What stays open is still first among the project's [accepted risks](https://kleidos.dev/security/#res-wrapped). A retired PIN plus a `meta.bin` copied before the change still unwraps the old vault key, so it opens what the vault held then: records the rotation had not reached yet, and older versions that stay on the flash until they are overwritten. That needs read access only, no flash write; on the hardened builds the wrap is device-bound, so it also needs the original chip. Writing that old `meta.bin` back is refused, unless NVS is written back too from a dump of the same moment: then the epoch matches and the retired PIN opens the board. That refusal holds against someone who can write the vault partition but not NVS. On an open build that stops nobody in particular: NVS sits in plain text beside the vault, so there the epoch guards against the device's own faults, such as the damaged commit above, not against a flash writer. On the hardened builds NVS is encrypted, and the review of 2026-11-29 found two more routes that bring a retired PIN back without an earlier dump (a reprovision that restarts an erased counter at 1, and an old copy of the counter entry that NVS keeps and can be switched back on); closing them is what the revision of the epoch is for. Only a counter in eFuse would close that, and on 2026-11-29 the project ruled one out: on the ESP32-S3 the only field that can be burned bit by bit is `SECURE_VERSION`, 16 steps for the chip's life, which OTA anti-rollback needs, and the attacker it would stop has a cheaper route no counter touches (writing NVS back every three guesses and guessing the current PIN on the device). LUKS and VeraCrypt wrap a volume key the same way but leave re-keying the volume as a separate, slower operation you choose; here every PIN change pays for it.
 
 ## How do you make anti-rollback crash-safe?
 
@@ -545,7 +547,7 @@ That order also opened the one window the native tests missed, and it took real 
 
 ## The honest boundary: open vs `_secure`
 
-Binding `generation` closes *selective* rollback: reverting one record while the rest of the vault moves on. It does **not** close a *full snapshot* rollback: revert the entire vault (`meta.bin` and every record together) to an earlier, internally consistent state, and the counters revert with it, so nothing looks out of place. On the open (developer-flashable) builds nothing detects it. The hardened `_secure` builds raise the bar without closing it: Flash Encryption and Secure Boot v2 stop an attacker from forging a new, older-looking state, but someone with physical access can still write back an encrypted image they captured from the same device earlier. True monotonic anti-rollback needs a hardware monotonic counter, and the chip's one-time eFuse bits are no place for state that changes this often.
+Binding `generation` closes *selective* rollback: reverting one record while the rest of the vault moves on. It does **not** close a *full snapshot* rollback: revert the entire vault (`meta.bin` and every record together) to an earlier, internally consistent state, and the counters revert with it, so nothing looks out of place. On the open (developer-flashable) builds nothing detects it. The hardened `_secure` builds raise the bar without closing it: Flash Encryption and Secure Boot v2 stop an attacker from forging a new, older-looking state, but someone with physical access can still write back an encrypted image they captured from the same device earlier. Since 2026-11-29 that works only within one secret epoch: if the PIN was changed (or the vault re-encrypted or wiped) after the capture, the vault partition written back alone is refused before any PIN is weighed; written back together with NVS from the same moment, it still opens. True monotonic anti-rollback needs a hardware monotonic counter, and the chip's one-time eFuse bits are no place for state that changes this often.
 
 <Table title="Which rollback each build catches">
   <thead>
@@ -564,7 +566,7 @@ Binding `generation` closes *selective* rollback: reverting one record while the
     <tr>
       <td>**Full snapshot**: `meta.bin` + every record reverted together</td>
       <td>**Not** closed: the whole set is self-consistent</td>
-      <td>**Raised, not closed**: forging an older state needs the flash keys, but an image captured from the same device can still be written back</td>
+      <td>**Raised, not closed**: forging an older state needs the flash keys; an image captured from the same device can still be written back, refused on its own if a PIN change came after it, accepted together with NVS from the same moment</td>
     </tr>
   </tbody>
 </Table>

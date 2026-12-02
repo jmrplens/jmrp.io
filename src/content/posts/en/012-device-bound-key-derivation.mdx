@@ -3,7 +3,7 @@ title: "Your 4-Digit PIN Is Fine: Device-Bound Keys on ESP32-S3"
 slug: "012-device-bound-key-derivation"
 publishedDate: 2026-06-22
 lastVerified:
-  date: 2026-10-24
+  date: 2026-12-02
   versions:
     - ESP-IDF 6.0.3
     - Mbed TLS 4.1.1
@@ -154,9 +154,9 @@ The difference between **online** and **offline** is everything here. _Online_ i
 
 ### The online ceiling: lockout, then wipe
 
-The online side is the easy half, and it's the one most products get right. My firmware tracks consecutive failed attempts in NVS so the count survives a reboot or a deep-sleep cycle, and it escalates: nothing for the first three tries, a 30-second lockout for attempts four through six, a 300-second lockout for seven through nine, and on the tenth a **factory reset** that erases the vault. On hardened (`_secure`) builds the stored count carries a MAC keyed by the device secret, so nobody can forge a lower one, and a count that fails its check fails closed; open builds keep a bare counter. Yanking the power doesn't buy time either. The StickS3, Cardputer and T-Deck have no real-time clock to hold a deadline against, so there the lockout is a monotonic countdown in RAM that re-arms in full after any reboot: cutting the power never shortens a lockout, it only starts it over.
+The online side is the easy half, and it's the one most products get right. My firmware tracks consecutive failed attempts in NVS so the count survives a reboot or a deep-sleep cycle, and it escalates: nothing for the first three tries, a 30-second lockout for attempts four through six, a 300-second lockout for seven through nine, and on the tenth a **factory reset** that erases the vault. On hardened (`_secure`) builds the stored count carries a MAC keyed by the device secret, so nobody can forge a lower one, and a count that fails its check fails closed; open builds keep a bare counter. Since 2026-12-01 the count, its lock and its MAC are one NVS record written in a single commit, so a power cut leaves the record as it was before or after a write, and an attempt the guard cannot store or authenticate is not counted at all: the caller then weighs no PIN. Yanking the power doesn't buy time either. The StickS3, Cardputer and T-Deck have no real-time clock to hold a deadline against, so there the lockout is a monotonic countdown in RAM that re-arms in full after any reboot: cutting the power never shortens a lockout, it only starts it over.
 
-<Code lang="cpp" title="brute_force_guard.cpp: the online ceiling">
+<Code lang="cpp" title="brute_force_guard.cpp: the online ceiling (trimmed)">
 ```cpp
 static constexpr uint8_t  kShortLockStart = 4;    // first timed lockout
 static constexpr uint8_t  kLongLockStart  = 7;    // longer lockout
@@ -164,25 +164,31 @@ static constexpr uint8_t  kWipeThreshold  = 10;   // destroy the vault
 static constexpr uint32_t kShortLockSec   = 30;
 static constexpr uint32_t kLongLockSec    = 300;
 
-uint32_t BruteForceGuard::registerFailure() {
+BruteForceGuard::FailureCount BruteForceGuard::registerFailure() {
     NvsStore prefs;
     if (!prefs.open(kNvsNs, NvsStore::OpenMode::ReadWrite)) {
-        return kLongLockSec;          // can't persist the attempt: fail closed
+        return {Outcome::NotCounted, 0U};  // can't persist it: no attempt,
+    }                                      // and the caller weighs no secret
+    BfRecord rec;                          // count, lock and MAC: one NVS blob
+    const CounterVerdict verdict = bfRead(prefs, rec);
+    if (verdict == CounterVerdict::Unavailable) {
+        return {Outcome::NotCounted, 0U};  // can't authenticate it: count nothing
     }
-    uint8_t attempts = 0;
-    // ... read the stored count. On _secure builds it carries a MAC keyed by
-    // the device secret: a forged count forces the reset below, and a count
-    // that can't be checked returns kLongLockSec, never a fresh zero ...
-    ++attempts;
-    // ... persist the new count (and, on _secure builds, its new MAC) ...
-
-    if (attempts >= kWipeThreshold) {
-        return UINT32_MAX;            // caller MUST factory-reset the device
+    if (verdict == CounterVerdict::Forged) {
+        bfWrite(prefs, BfRecord{kWipeThreshold, 0U, 0U});
+        return {Outcome::WipeDue, 0U};     // forged count: fail closed, reset
     }
-    uint32_t lockoutSec = getLockoutDuration(attempts);
-    // ... arm the lockout; without a trusted clock it is a monotonic countdown
-    // in RAM that restarts in full after any reboot ...
-    return lockoutSec;
+    BfRecord next = rec;
+    ++next.attempts;
+    const bool     wipeDue    = next.attempts >= kWipeThreshold;
+    const uint32_t lockoutSec = wipeDue ? 0U : getLockoutDuration(next.attempts);
+    // ... a deadline only on a battery-backed clock; otherwise a monotonic
+    // countdown in RAM that restarts in full after any reboot ...
+    if (!bfWrite(prefs, next)) {           // one commit, read back
+        return {Outcome::NotCounted, 0U};
+    }
+    return wipeDue ? FailureCount{Outcome::WipeDue, 0U}
+                   : FailureCount{Outcome::Counted, lockoutSec};
 }
 ```
 </Code>
@@ -273,7 +279,8 @@ In the firmware this is one function, called by both the path that creates the v
 <Code lang="cpp" title="vault_meta.cpp: deriveKek(), shared by the mint and the unlock">
 ```cpp
 bool deriveKek(const char* bytes, size_t len, const std::array<uint8_t, kKdfSaltSize>& salt,
-               uint32_t iterations, std::array<uint8_t, kKeySize>& kekOut) {
+               uint32_t iterations, std::array<uint8_t, kKeySize>& kekOut,
+               KekDerivation& how) {
     // Tier 1: stretch the secret, at the count THIS vault recorded.
     if (!VaultCrypto::deriveKey(bytes, len, salt.data(), salt.size(),
                                 kekOut.data(), kekOut.size(), iterations)) {
@@ -293,6 +300,8 @@ bool deriveKek(const char* bytes, size_t len, const std::array<uint8_t, kKdfSalt
 // in constant time, against the one stored in meta.bin.
 ```
 </Code>
+
+Since 2026-12-01 a mint runs this chain twice: after building the new key half it derives the KEK again on a different engine, runs the binding again and refuses the half unless it unwraps the vault key it was built around (about 1.42 s more on the S3, 1.5 s on classic). An unlock runs it once.
 
 Binding is a *hardened-production* feature, gated behind a build flag. [Open development builds](https://kleidos.dev/architecture/#onetree) keep their re-flashable, no-eFuse-burn ergonomics, so on those the bind step is a **byte-identical no-op**: the derived key equals exactly what PBKDF2 produced. That's deliberate, and I'll come back to what it costs you at the end.
 
@@ -401,25 +410,25 @@ This is the part that makes the offline attack collapse. Even with the flash ful
 
 ## NVS pepper: the classic-ESP32 fallback
 
-The classic ESP32 has no HMAC peripheral, so the strong path simply isn't available: there's no hardware that will hold a key and refuse to give it back. The fallback is an old, well-understood idea: a **[pepper](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#peppering)**. On first provision the firmware generates a random 32-byte value, stores it once, and reloads it on every unlock thereafter. Only a store that answers "nothing is stored here" authorizes a new one: a read that fails is a failed unlock, never a fresh pepper, because a new pepper would derive a different key and orphan the existing vault.
+The classic ESP32 has no HMAC peripheral, so the strong path simply isn't available: there's no hardware that will hold a key and refuse to give it back. The fallback is an old, well-understood idea: a **[pepper](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#peppering)**. On the first provision the firmware draws a random 32-byte value from its seeded DRBG (or refuses the provision), stores it once, and reloads it on every unlock thereafter. Since 2026-12-01 only a provision may create one: a read that fails, or a pepper that is missing when an unlock or a PIN change asks for it, is a refusal that is not counted as a wrong PIN, and the boot shows the recovery prompt instead of a PIN screen whose guesses could never match. A new pepper there would derive a different key and orphan the existing vault.
 
-<Code lang="cpp" title="device_secret.cpp: computePepper() (generate once, then reload)">
+<Code lang="cpp" title="device_secret.cpp: computePepper() (only a provision mints it, then reload)">
 ```cpp
 bool DeviceSecret::computePepper(PepperStore& store,
-                                 std::array<uint8_t, kDeviceSecretSize>& out) {
+                                 std::array<uint8_t, kDeviceSecretSize>& out,
+                                 PepperMint mint) {
     const PepperLoad loaded = store.load(out);
     if (loaded == PepperLoad::Loaded) {
         return true;                       // reload the existing pepper
     }
-    if (loaded != PepperLoad::Absent) {
-        // The store couldn't answer. A new pepper would orphan the vault,
-        // so fail this unlock and leave the stored one alone.
+    if (loaded != PepperLoad::Absent || mint != PepperMint::AtProvision) {
+        // The store couldn't answer, or nothing is stored and this is not a
+        // provision. A new pepper would orphan the vault: fail, write nothing.
         VaultCrypto::secureWipe(out.data(), out.size());
         return false;
     }
-    // First provision on this device: generate and persist a fresh pepper.
-    VaultCrypto::generateRandom(out.data(), out.size());
-    if (!store.store(out)) {
+    // First provision on this device: draw from the seeded DRBG or refuse.
+    if (!VaultCrypto::generateSecret(out.data(), out.size()) || !store.store(out)) {
         VaultCrypto::secureWipe(out.data(), out.size());
         return false;
     }
@@ -517,7 +526,7 @@ static void test_hkdf_rfc5869_case1_matches_known_answer() {
 ```
 </Code>
 
-The same test file also checks the parts that don't need silicon: that the mix is **deterministic** (the same chip and PIN always yield the same bound key), that binding is a **byte-identical no-op** when disabled, and, via an in-memory `PepperStore` fake, that the pepper is generated exactly once and reloaded thereafter. If you want the bigger picture of how that bound key then protects each file at rest, that's the subject of the companion post on the [encrypt-then-MAC vault envelope](/blog/011-encrypt-then-mac-vault/); this key is what fills that envelope.
+The same test file also checks the parts that don't need silicon: that the mix is **deterministic** (the same chip and PIN always yield the same bound key), that binding is a **byte-identical no-op** when disabled, and, via an in-memory `PepperStore` fake, that the pepper is generated exactly once, only by a provision, and reloaded thereafter. If you want the bigger picture of how that bound key then protects each file at rest, that's the subject of the companion post on the [encrypt-then-MAC vault envelope](/blog/011-encrypt-then-mac-vault/); this key is what fills that envelope.
 
 <Callout type="keypoint" title="Determinism is the requirement">
 The bind step has exactly one job beyond mixing in the secret: produce the *same* output on the same hardware every time. The tests assert that against a public vector, so a refactor that silently changed the key would fail CI instead of bricking a vault in the field.

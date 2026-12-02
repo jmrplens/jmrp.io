@@ -1474,7 +1474,7 @@ export const tools = {
       "This live demo needs a secure context: open it over HTTPS or on localhost to run the in-browser cryptography.",
     rekeyHeading: "PIN change vs re-encryption",
     rekeyNote:
-      "Changing the passphrase rewraps the vault key under a new KEK: one half of meta.bin changes and the records stay as they are. That step alone is cheap, and alone it would not revoke a key someone already captured, which is why a Kleidos PIN change, since 2026-11-29, follows it with a rotation to a new vault key.",
+      "A rewrap re-seals the vault key under a new KEK: one half of meta.bin changes and the records stay as they are. It is cheap, and it revokes nothing an old meta.bin can still unwrap; it was a Kleidos PIN change until 2026-11-28. Since 2026-11-29 a Kleidos PIN change mints a new vault key in the same meta.bin write and then re-encrypts every record under it; here the two steps are separate buttons.",
     newPassLabel: "New passphrase",
     newPassExample: "tr0ub4dor&3",
     btnChangePass: "Change the passphrase (rewrap)",
@@ -1487,7 +1487,7 @@ export const tools = {
     rekeyRotated:
       "Vault re-encrypted under a new vault key: the envelope was sealed again with a new IV, ciphertext and tag.",
     retiredOpened:
-      "Opened. The retired passphrase re-derives the old KEK, the old half's tag and verifier check out, the wrap opens, and vkCheck names the current vault key. The envelope decrypts to “{plain}”. A PIN change does not revoke a captured key.",
+      "Opened. The retired passphrase re-derives the old KEK, the old half's tag and verifier check out, the wrap opens, and vkCheck names the current vault key. The envelope decrypts to “{plain}”. A rewrap alone does not revoke a captured key.",
     retiredRevoked:
       "The retired passphrase still opens the old meta.bin, but it wraps the previous vault key, and the current envelope's tag does not verify under it. Re-encryption is what revokes.",
     needNewPass: "Type a new passphrase that differs from the current one.",

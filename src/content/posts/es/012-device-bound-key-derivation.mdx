@@ -4,7 +4,7 @@ slug: "012-device-bound-key-derivation"
 lang: "es"
 publishedDate: 2026-06-22
 lastVerified:
-  date: 2026-10-24
+  date: 2026-12-02
   versions:
     - ESP-IDF 6.0.3
     - Mbed TLS 4.1.1
@@ -155,9 +155,9 @@ La diferencia entre **online** y **offline** lo es todo aquí. _Online_ es el la
 
 ### El techo online: lockout y luego borrado
 
-El lado online es la mitad fácil, y es la que la mayoría de productos resuelve bien. Mi firmware lleva la cuenta de los intentos fallidos consecutivos en NVS para que el conteo sobreviva a un reinicio o a un ciclo de deep-sleep, y escala: nada en los tres primeros intentos, un lockout de 30 segundos para los intentos del cuatro al seis, un lockout de 300 segundos del siete al nueve, y al décimo un **restablecimiento de fábrica** que borra el llavero. En los builds endurecidos (`_secure`) el conteo guardado lleva un MAC con clave del secreto del dispositivo, así que nadie puede falsificar uno más bajo, y un conteo que no supera su comprobación se bloquea ante el fallo; los builds abiertos guardan un contador sin proteger. Quitar la corriente tampoco da tiempo. El StickS3, el Cardputer y el T-Deck no tienen reloj de tiempo real contra el que guardar una fecha límite, así que en ellos el lockout es una cuenta atrás monótona en RAM que se rearma entera tras cualquier reinicio: cortar la corriente nunca acorta un lockout, solo lo hace empezar de nuevo.
+El lado online es la mitad fácil, y es la que la mayoría de productos resuelve bien. Mi firmware lleva la cuenta de los intentos fallidos consecutivos en NVS para que el conteo sobreviva a un reinicio o a un ciclo de deep-sleep, y escala: nada en los tres primeros intentos, un lockout de 30 segundos para los intentos del cuatro al seis, un lockout de 300 segundos del siete al nueve, y al décimo un **restablecimiento de fábrica** que borra el llavero. En los builds endurecidos (`_secure`) el conteo guardado lleva un MAC con clave del secreto del dispositivo, así que nadie puede falsificar uno más bajo, y un conteo que no supera su comprobación se bloquea ante el fallo; los builds abiertos guardan un contador sin proteger. Desde el 1 de diciembre de 2026 el conteo, su bloqueo y su MAC son un único registro de NVS escrito en un solo commit, así que un corte de corriente deja el registro como estaba antes o después de la escritura, y un intento que la guarda no puede guardar ni autenticar no se cuenta: quien llama no valora entonces ningún PIN. Quitar la corriente tampoco da tiempo. El StickS3, el Cardputer y el T-Deck no tienen reloj de tiempo real contra el que guardar una fecha límite, así que en ellos el lockout es una cuenta atrás monótona en RAM que se rearma entera tras cualquier reinicio: cortar la corriente nunca acorta un lockout, solo lo hace empezar de nuevo.
 
-<Code lang="cpp" title="brute_force_guard.cpp: el techo online">
+<Code lang="cpp" title="brute_force_guard.cpp: el techo online (recortado)">
 ```cpp
 static constexpr uint8_t  kShortLockStart = 4;    // first timed lockout
 static constexpr uint8_t  kLongLockStart  = 7;    // longer lockout
@@ -165,25 +165,31 @@ static constexpr uint8_t  kWipeThreshold  = 10;   // destroy the vault
 static constexpr uint32_t kShortLockSec   = 30;
 static constexpr uint32_t kLongLockSec    = 300;
 
-uint32_t BruteForceGuard::registerFailure() {
+BruteForceGuard::FailureCount BruteForceGuard::registerFailure() {
     NvsStore prefs;
     if (!prefs.open(kNvsNs, NvsStore::OpenMode::ReadWrite)) {
-        return kLongLockSec;          // can't persist the attempt: fail closed
+        return {Outcome::NotCounted, 0U};  // can't persist it: no attempt,
+    }                                      // and the caller weighs no secret
+    BfRecord rec;                          // count, lock and MAC: one NVS blob
+    const CounterVerdict verdict = bfRead(prefs, rec);
+    if (verdict == CounterVerdict::Unavailable) {
+        return {Outcome::NotCounted, 0U};  // can't authenticate it: count nothing
     }
-    uint8_t attempts = 0;
-    // ... read the stored count. On _secure builds it carries a MAC keyed by
-    // the device secret: a forged count forces the reset below, and a count
-    // that can't be checked returns kLongLockSec, never a fresh zero ...
-    ++attempts;
-    // ... persist the new count (and, on _secure builds, its new MAC) ...
-
-    if (attempts >= kWipeThreshold) {
-        return UINT32_MAX;            // caller MUST factory-reset the device
+    if (verdict == CounterVerdict::Forged) {
+        bfWrite(prefs, BfRecord{kWipeThreshold, 0U, 0U});
+        return {Outcome::WipeDue, 0U};     // forged count: fail closed, reset
     }
-    uint32_t lockoutSec = getLockoutDuration(attempts);
-    // ... arm the lockout; without a trusted clock it is a monotonic countdown
-    // in RAM that restarts in full after any reboot ...
-    return lockoutSec;
+    BfRecord next = rec;
+    ++next.attempts;
+    const bool     wipeDue    = next.attempts >= kWipeThreshold;
+    const uint32_t lockoutSec = wipeDue ? 0U : getLockoutDuration(next.attempts);
+    // ... a deadline only on a battery-backed clock; otherwise a monotonic
+    // countdown in RAM that restarts in full after any reboot ...
+    if (!bfWrite(prefs, next)) {           // one commit, read back
+        return {Outcome::NotCounted, 0U};
+    }
+    return wipeDue ? FailureCount{Outcome::WipeDue, 0U}
+                   : FailureCount{Outcome::Counted, lockoutSec};
 }
 ```
 </Code>
@@ -274,7 +280,8 @@ En el firmware esto es una sola función, llamada tanto por la ruta que crea el 
 <Code lang="cpp" title="vault_meta.cpp: deriveKek(), compartida por la creación y el desbloqueo">
 ```cpp
 bool deriveKek(const char* bytes, size_t len, const std::array<uint8_t, kKdfSaltSize>& salt,
-               uint32_t iterations, std::array<uint8_t, kKeySize>& kekOut) {
+               uint32_t iterations, std::array<uint8_t, kKeySize>& kekOut,
+               KekDerivation& how) {
     // Tier 1: stretch the secret, at the count THIS vault recorded.
     if (!VaultCrypto::deriveKey(bytes, len, salt.data(), salt.size(),
                                 kekOut.data(), kekOut.size(), iterations)) {
@@ -294,6 +301,8 @@ bool deriveKek(const char* bytes, size_t len, const std::array<uint8_t, kKdfSalt
 // in constant time, against the one stored in meta.bin.
 ```
 </Code>
+
+Desde el 1 de diciembre de 2026, una creación ejecuta esta cadena dos veces: tras construir la nueva mitad de clave, vuelve a derivar la KEK en otro motor, repite la vinculación y rechaza la mitad salvo que desenvuelva la clave del llavero en torno a la que se construyó (unos 1,42 s más en el S3 y 1,5 s en el clásico). Un desbloqueo la ejecuta una vez.
 
 La vinculación es una característica de _producción endurecida_, condicionada tras un build flag. [Los builds de desarrollo abiertos](https://kleidos.dev/es/architecture/#onetree) mantienen su ergonomía de reflasheo sin quemar eFuse, así que en ellos el paso de vinculación es un **no-op byte a byte**: la clave derivada es exactamente lo que produjo PBKDF2. Es deliberado, y volveré al final a lo que te cuesta.
 
@@ -402,25 +411,25 @@ Esta es la parte que hace colapsar el ataque offline. Incluso con la flash volca
 
 ## Pepper en NVS: el fallback del ESP32 clásico
 
-El ESP32 clásico no tiene periférico HMAC, así que la ruta fuerte sencillamente no está disponible: no hay hardware que retenga una clave y se niegue a devolverla. El fallback es una idea vieja y bien entendida: un **[pepper](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#peppering)**. En el primer aprovisionamiento, el firmware genera un valor aleatorio de 32 bytes, lo almacena una vez, y lo recarga en cada desbloqueo a partir de entonces. Solo un almacén que responde "aquí no hay nada guardado" autoriza uno nuevo: una lectura que falla es un desbloqueo fallido, nunca un pepper nuevo, porque un pepper nuevo derivaría otra clave y dejaría huérfano el llavero existente.
+El ESP32 clásico no tiene periférico HMAC, así que la ruta fuerte sencillamente no está disponible: no hay hardware que retenga una clave y se niegue a devolverla. El fallback es una idea vieja y bien entendida: un **[pepper](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#peppering)**. En el primer aprovisionamiento, el firmware saca un valor aleatorio de 32 bytes de su DRBG ya sembrado (o rechaza el aprovisionamiento), lo almacena una vez, y lo recarga en cada desbloqueo a partir de entonces. Desde el 1 de diciembre de 2026 solo un aprovisionamiento puede crearlo: una lectura que falla, o un pepper que falta cuando lo pide un desbloqueo o un cambio de PIN, es un rechazo que no cuenta como PIN incorrecto, y el arranque muestra la pantalla de recuperación en lugar de una pantalla de PIN cuyos intentos nunca podrían coincidir. Un pepper nuevo en ese punto derivaría otra clave y dejaría huérfano el llavero existente.
 
-<Code lang="cpp" title="device_secret.cpp: computePepper() (generar una vez, luego recargar)">
+<Code lang="cpp" title="device_secret.cpp: computePepper() (solo un aprovisionamiento lo genera; luego se recarga)">
 ```cpp
 bool DeviceSecret::computePepper(PepperStore& store,
-                                 std::array<uint8_t, kDeviceSecretSize>& out) {
+                                 std::array<uint8_t, kDeviceSecretSize>& out,
+                                 PepperMint mint) {
     const PepperLoad loaded = store.load(out);
     if (loaded == PepperLoad::Loaded) {
         return true;                       // reload the existing pepper
     }
-    if (loaded != PepperLoad::Absent) {
-        // The store couldn't answer. A new pepper would orphan the vault,
-        // so fail this unlock and leave the stored one alone.
+    if (loaded != PepperLoad::Absent || mint != PepperMint::AtProvision) {
+        // The store couldn't answer, or nothing is stored and this is not a
+        // provision. A new pepper would orphan the vault: fail, write nothing.
         VaultCrypto::secureWipe(out.data(), out.size());
         return false;
     }
-    // First provision on this device: generate and persist a fresh pepper.
-    VaultCrypto::generateRandom(out.data(), out.size());
-    if (!store.store(out)) {
+    // First provision on this device: draw from the seeded DRBG or refuse.
+    if (!VaultCrypto::generateSecret(out.data(), out.size()) || !store.store(out)) {
         VaultCrypto::secureWipe(out.data(), out.size());
         return false;
     }
@@ -518,7 +527,7 @@ static void test_hkdf_rfc5869_case1_matches_known_answer() {
 ```
 </Code>
 
-El mismo archivo de test comprueba además las partes que no necesitan silicio: que la mezcla es **determinista** (el mismo chip y PIN siempre dan la misma clave vinculada), que la vinculación es un **no-op byte a byte** cuando está deshabilitado, y, mediante un `PepperStore` falso en memoria, que el pepper se genera exactamente una vez y se recarga a partir de entonces. Si quieres el panorama más amplio de cómo esa clave vinculada protege luego cada archivo en reposo, ese es el tema del artículo complementario sobre el [sobre encrypt-then-MAC del llavero](/es/blog/011-encrypt-then-mac-vault/); esta clave es la que rellena ese sobre.
+El mismo archivo de test comprueba además las partes que no necesitan silicio: que la mezcla es **determinista** (el mismo chip y PIN siempre dan la misma clave vinculada), que la vinculación es un **no-op byte a byte** cuando está deshabilitado, y, mediante un `PepperStore` falso en memoria, que el pepper se genera exactamente una vez, solo en un aprovisionamiento, y se recarga a partir de entonces. Si quieres el panorama más amplio de cómo esa clave vinculada protege luego cada archivo en reposo, ese es el tema del artículo complementario sobre el [sobre encrypt-then-MAC del llavero](/es/blog/011-encrypt-then-mac-vault/); esta clave es la que rellena ese sobre.
 
 <Callout type="keypoint" title="El determinismo es el requisito">
 El paso de vinculación tiene exactamente un trabajo más allá de mezclar el secreto: producir la _misma_ salida en el mismo hardware cada vez. Los tests lo comprueban contra un vector público, así que un refactor que cambiara la clave en silencio fallaría en CI en lugar de inutilizar un llavero sobre el terreno.
