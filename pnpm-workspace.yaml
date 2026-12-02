@@ -53,11 +53,18 @@ overrides:
   # which asks for api ^1.9.1. Drop once core accepts 1.10 or sentry moves to
   # core 3. Added 2026-10-24.
   "@opentelemetry/api": "~1.9.1"
-  "eslint": "^10.15.0"
-  "vite": "^8.3.8"
+  "eslint": "^10.16.0"
+  "vite": "^8.4.1"
   "@astrojs/markdown-remark>smol-toml": "^1.8.0"
   "@astrojs/yaml2ts>yaml": "^2.8.3"
-  "@mapbox/node-pre-gyp>tar": "^7.5.22"
+  # tar 8 (2026-12): the late-November tar advisories are fixed only in
+  # 8.0.x (GHSA-ph3c-p786-j4rp, GHSA-p96f-8xj2-g85p and others). Every tar 7
+  # here comes with the vercel CLI of the CI dashboard (@mapbox/node-pre-gyp,
+  # and @vercel/container and @vercel/fun below), which asks for ^7 but only
+  # require()s tar, and 8 still exports it for CommonJS.
+  "@mapbox/node-pre-gyp>tar": "^8.0.5"
+  # GHSA for node-forge <= 1.4.3 (low), via @sonar/scan.
+  "node-forge@<1.4.4": "^1.4.4"
   "@rollup/pluginutils@^4>picomatch": "^2.3.2"
   "@rollup/pluginutils@^5>picomatch": "^4.0.4"
   "@vercel/backends>srvx": "^0.11.13"
@@ -69,7 +76,7 @@ overrides:
   # vercel 59.25 pulls @vercel/container, whose tar (7.5.11) and smol-toml
   # (1.5.2) carry the same advisories the sibling overrides above already
   # floor for the other @vercel packages.
-  "@vercel/container>tar": "^7.5.22"
+  "@vercel/container>tar": "^8.0.5"
   "@vercel/container>smol-toml": "^1.8.0"
   # satori and its opentype.js pin fflate ^0.7.3; 0.7.5 is the patched 0.7.
   "satori>fflate": "^0.7.5"
@@ -122,7 +129,7 @@ overrides:
   "mermaid>katex": "^0.19.1"
   "mermaid-isomorphic>katex": "^0.19.1"
   "@vercel/fun>@tootallnate/once": "^3.0.1"
-  "@vercel/fun>tar": "^7.5.22"
+  "@vercel/fun>tar": "^8.0.5"
   "@vercel/node>undici": "^6.27.0"
   "@vercel/python-analysis>js-yaml": "^4.3.0"
   "@vercel/python-analysis>minimatch": "^11.0.1"
