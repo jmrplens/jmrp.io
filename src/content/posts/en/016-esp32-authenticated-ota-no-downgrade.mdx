@@ -714,7 +714,7 @@ Every timing in this section comes from the same model of board, with the same k
   </tbody>
 </Table>
 
-Two things about that base. First, the lab network is not the path a user takes. In those runs a debug build joined the lab's Wi-Fi so the test tooling could reach it, which is not the device's own access point. Second, the M5StickC Plus2 is a classic ESP32 board, not an S3. So the honest reading of the table is: the update path works on one open build of one classic board, over a network the product doesn't use, at roughly a minute per update when the vault is full.
+Two things about that base. First, the lab network is not the path a user takes. In those runs a debug build joined the lab's Wi-Fi so the test tooling could reach it, which is not the device's own access point. Second, the M5StickC Plus2 is a classic ESP32 board, not an S3. So the honest reading of the update timings is: the update path works on one open build of one classic board, over a network the product doesn't use, at roughly a minute per update when the vault is full. The confirmation rows are separate: they test where a new image is marked valid, on a Core2 v1.3 and a StickS3, not how long an update takes.
 
 <CheckList title="Not observed yet, by anyone">
 <li data-check="optional">An **OTA update on a hardened build**, on any board.</li>
@@ -774,7 +774,7 @@ Read the dates against the thesis. Before 2026-07-04, an upload that reached `/u
 
 ## Wrap: three checks, three different failures
 
-Lay the checks side by side and each one answers a different question. The upload password and the session token answer **who is asking**, and since 2026-11-20 they also answer **from which page**. The board identity and the software version floor answer **is this the image you meant**, and on an open build that is all they can answer, because the uploader wrote the descriptor they read. The signature answers **who built this image**, and only the hardened build asks it. The eFuse floor answers **is this older than anything this chip has accepted**, and today the answer is always no, because the floor is 1. The bootloader's rollback answers **did the new image survive its first moments**, and nothing after that.
+Lay the checks side by side and each one answers a different question. The upload password and the session token answer **who is asking**, and since 2026-11-20 they also answer **from which page**. The board identity and the software version floor answer **is this the image you meant**, and on an open build that is all they can answer, because the uploader wrote the descriptor they read. The signature answers **who built this image**, and only the hardened build asks it. The eFuse floor answers **is this older than anything this chip has accepted**, and today the answer is always no, because the floor is 1. The bootloader's rollback answers **did the new image survive its first boot up to its first screen**, and nothing after that.
 
 That is the thesis in its working form. An OTA path is only as strong as the weakest check that can still say no, and which check that is depends on the situation. Against a slip of the hand, the open build is in good shape. Against someone who has the password, it has one layer, the password, and the hardened build has a second, the signature, that has never yet been exercised by an update. The two gaps I can name are the floor that blocks nothing and the window after confirmation that rollback doesn't cover. Neither is hidden, and neither is closed yet.
 
