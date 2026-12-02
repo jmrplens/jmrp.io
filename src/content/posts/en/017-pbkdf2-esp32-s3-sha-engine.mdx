@@ -42,7 +42,7 @@ faq:
   - question: "Why did the Kleidos firmware derive keys at 600,000 iterations by mistake?"
     answer: "Each board's count was a #define in its variant.h, which the deriving code never included, so it fell back to a 600,000 default while the version command, which did include variant.h, reported the board's figure. Debug builds and host tests passed the count on the command line, so nobody noticed. From 2026-06-17 to 2026-08-21 every base, release and secure build derived at 600,000; an M5StickC Plus2 measured a 34.41 s unlock. The count is now one build flag per chip family, with no fallback."
   - question: "Why does Kleidos not raise its PBKDF2 count to OWASP's 600,000?"
-    answer: "For the unlock, 600,000 does not fit the roughly 2 s budget: it takes 2.84 s of derivation on the ESP32-S3 (measured) and about 22.4 s on the classic ESP32 (computed), and against a short PIN the count is a supporting multiplier, not the barrier. The encrypted export, which an attacker can test offline without limit, does use 600,000, and a static_assert keeps it there."
+    answer: "For the unlock, 600,000 does not fit the roughly 2 s budget: it takes 2.84 s of derivation on the ESP32-S3 (measured) and 22.4 to 23.4 s on the classic ESP32 (computed), and against a short PIN the count is a supporting multiplier, not the barrier. The encrypted export, which an attacker can test offline without limit, does use 600,000, and a static_assert keeps it there."
 ---
 
 import Callout from "@components/ui/Callout.astro";
@@ -205,7 +205,7 @@ All four classic figures are measured at 240 MHz: stock PSA as 4,187 ms at 25,00
 
 ## What did the batched port loop buy?
 
-About 4.4 times the software core on the same chip: 175,000 iterations in 1,421 to 1,423 ms, 8.12 µs per iteration, against 6,211 ms (measured, 2026-11-14). It got there by keeping the engine for a whole derivation, which only the S3 allows.
+About 4.4 times the software core on the same chip: 175,000 iterations in 1,421 to 1,423 ms, 8.12 µs per iteration, against 6,211 ms (measured, 2026-11-14). It got there by taking the engine once for a whole derivation and resuming it from the precomputed pad states at every compression, two compressions per iteration; that resume is what only the S3's engine allows.
 
 The ESP32-S3's SHA engine can do something the classic ESP32's cannot: start a compression from a state that software supplies. ESP-IDF declares it as a capability of the chip, with a one-line comment: "The SHA engine is able to resume hashing from a user supplied context" (`SOC_SHA_SUPPORT_RESUME` in [the S3's soc_caps.h, v6.0.3](https://github.com/espressif/esp-idf/blob/v6.0.3/components/soc/esp32s3/include/soc/soc_caps.h)). The classic ESP32's capability list has no such entry. That one capability is what makes the pad midstates expressible in hardware.
 
@@ -213,7 +213,7 @@ The first engine loop, production on the S3 since 2026-07-07, takes the engine o
 
 Measured on 2026-11-14 on the four S3 boards (Cardputer ADV, CoreS3 SE, T-Deck and an open StickS3), it derives 175,000 iterations in 1,421 to 1,423 ms: 8.12 µs per iteration. In July, at 160 MHz and 35,000 iterations, the StickS3 had measured 11.8 µs per iteration, 4.6 times the software core.
 
-That speed is what the July counts were sized to. On 2026-07-07 the declared counts rose from 35,000 to 175,000 on the S3 (about 1.54 s of derivation on that engine, as estimated then) and from 25,000 to 40,000 on the classic chip (about 1.57 s on its software core): the same budget of roughly 2 s for an unlock on an open build, spent on a cheaper iteration. Hold on to the word "declared". It matters later.
+That speed is what the July counts were sized to. On 2026-07-07 the declared counts rose from 35,000 to 175,000 on the S3 (about 1.54 s of derivation on that engine, computed then from a measured 8.8 µs per iteration; the same loop later measured 1.42 s) and from 25,000 to 40,000 on the classic chip (about 1.57 s on its software core): the same budget of roughly 2 s for an unlock on an open build, spent on a cheaper iteration. Hold on to the word "declared". It matters later.
 
 The port loop had two accepted costs. It uses ESP-IDF's internal SHA API, which has to be re-verified at every platform bump. And it holds the fleet-wide SHA and AES lock for the whole derivation. Today it is the second rung of the ladder: it runs only when the lean loop has been refused, and it passes the same self-test first.
 
@@ -657,7 +657,7 @@ The window also bounds what a raise can do to old vaults. A vault opens under a 
 
 When the lean loop landed, there were two ways to spend it. Keep the count and shorten the unlock, or keep the derivation time and raise the count. At the port loop's 1.42 s, the lean loop would fit about 300,000 iterations. The S3 stayed at 175,000, before and after: the work factor did not change, so the unlock got shorter.
 
-The reason is in the numbers that [post 012](/blog/012-device-bound-key-derivation/#why-cant-you-out-iterate-a-gpu-on-an-mcu) already set out. The reference attacker is one RTX 5090 running hashcat mode 10900 (PBKDF2-HMAC-SHA256) at 11,157.2 kH/s at 999 iterations, from a [published hashcat benchmark](https://gist.github.com/Chick3nman/09bac0775e6393468c2925c1e1363d5c); about 1.115 × 10<sup>10</sup> iterations per second, scaled linearly to each count. It is the fastest consumer GPU with a published figure for this mode, chosen because a slower card would describe a slower attacker:
+The reason is in the numbers that [post 012](/blog/012-device-bound-key-derivation/#why-cant-you-out-iterate-a-gpu-on-an-mcu) already set out. The reference attacker is one RTX 5090 Founders Edition running hashcat mode 10900 (PBKDF2-HMAC-SHA256) at 11,157.2 kH/s at 999 iterations, from a [published hashcat benchmark](https://gist.github.com/Chick3nman/09bac0775e6393468c2925c1e1363d5c); about 1.115 × 10<sup>10</sup> iterations per second, scaled linearly to each count. It is the fastest consumer GPU with a published figure for this mode, chosen because a slower card would describe a slower attacker:
 
 <Table title="One RTX 5090, offline, by work factor (computed)">
   <thead>
@@ -690,7 +690,7 @@ The vault's encrypted export is a different threat. Once written to an SD card o
 
 The reader derives with the count in the envelope's authenticated header, bounded between 1 and 10,000,000, so older envelopes stay importable; the minimum of 1 exists only for the portal's transit envelope, whose passphrase is a random 192-bit key.
 
-The lean loop changed this path more than the unlock. `KDFBENCH` at 600,000 measured 2,836 to 2,838 ms on the CoreS3 SE, Cardputer ADV and T-Deck on the lean loop, against 4,856 to 4,858 ms on the port loop (2026-11-14 and 15). Three exports of the T-Deck's full test vault to its SD card, each a 191,060-byte envelope, traced `kdf: 600000 iterations: 2841 ms @ 240 MHz engine=lean` and took 14.55 to 14.56 s from the first byte to the file on the card; on the port loop that would be about 16.6 s (**computed** from the two derivation times, not measured). On the classic chip, 600,000 is a long wait: the Plus2's portal export measured 34.7 s at 160 MHz on 2026-10-12. That is the price of a backup an attacker can't cheaply test, and the unlock could not pay it: 2.84 s of derivation on the S3 (measured) and about 22.4 s on classic (computed).
+The lean loop changed this path more than the unlock. `KDFBENCH` at 600,000 measured 2,836 to 2,838 ms on the CoreS3 SE, Cardputer ADV and T-Deck on the lean loop, against 4,856 to 4,858 ms on the port loop (2026-11-14 and 15). Three exports of the T-Deck's full test vault to its SD card, each a 191,060-byte envelope, traced `kdf: 600000 iterations: 2841 ms @ 240 MHz engine=lean` and took 14.55 to 14.56 s from the first byte to the file on the card; on the port loop that would be about 16.6 s (**computed** from the two derivation times, not measured). On the classic chip, 600,000 is a long wait: the Plus2's portal export measured 34.7 s at 160 MHz on 2026-10-12. That is the price of a backup an attacker can't cheaply test, and the unlock could not pay it: 2.84 s of derivation on the S3 (measured) and 22.4 to 23.4 s on classic (computed).
 
 ---
 
@@ -752,8 +752,8 @@ The figures in this post come from different kinds of evidence, and the differen
 <CheckList title="Evidence, by label">
 <li data-check="check">**Measured**: the lean loop, the tail check and `KDFDIFF` on the four S3 boards (`_stress` images, 240 MHz, 2026-11-14 to 21); the export at 600,000 on the T-Deck; the software core on five classic boards; the 34.41 s unlock on the Plus2 in August (image not recorded).</li>
 <li data-check="check">**Host-tested**: nineteen engine cases on a model of the engine, including lost tail, zero state, hang and fallback; the self-test key recomputed by a QA test with `hashlib`.</li>
-<li data-check="warning">**Computed**: the about 4.9 s an S3 derived at 600,000 between July and August; the about 16.6 s export on the port loop; the attacker rates; the about 300,000 iterations the old time would fit; the about 22.4 s at 600,000 on the classic chip.</li>
-<li data-check="warning">**Estimated**: the about 32 s at 600,000 on the S3 in June (a comment in `variant.h`); the about 1.54 s July derivation on the S3; the about 9.6 s PIN change at 80 MHz; the July share of the unlock spent in PBKDF2.</li>
+<li data-check="warning">**Computed**: the about 4.9 s an S3 derived at 600,000 between July and August; the about 16.6 s export on the port loop; the attacker rates; the about 300,000 iterations the old time would fit; the 22.4 to 23.4 s at 600,000 on the classic chip; the about 1.54 s July derivation on the S3.</li>
+<li data-check="warning">**Estimated**: the about 32 s at 600,000 on the S3 in June (a comment in `variant.h`); the about 9.6 s PIN change at 80 MHz; the July share of the unlock spent in PBKDF2.</li>
 <li data-check="warning">**Bench only**: the stock PSA path, `hwraw`, `hwll`, `swfix` and the classic engine path, `hw4`, at 3.94x to 3.97x.</li>
 <li data-check="optional">**Not measured**: the lean loop on a hardened board (below); the lean loop on any S3 silicon outside the fleet's four boards; the tail on any ESP-IDF later than 6.0.3.</li>
 </CheckList>

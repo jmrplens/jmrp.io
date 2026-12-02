@@ -858,7 +858,7 @@ That's the thesis of this post in its smallest form. The safe agent is not the c
 
 There are other layers behind the guard:
 
-- **After the first boot, the guard has no path at all.** Its eFuse preflight rejects a board with `SECURE_BOOT_EN` burned, so a hardened board can't take a second `_secure` upload through PlatformIO. And the esptool 4.x that PlatformIO ships refuses to write below `0x8000` on such a board unless forced; from 5.2, esptool keeps that refusal only for Secure Boot V1, so a hand-run esptool 5 does not stop the write on an S3. The bench board, already burned, is reflashed with `esptool` directly, outside the build system, and it is the only board treated that way: those writes open no new door.
+- **After the first boot, the guard has no path at all.** Its eFuse preflight rejects a board with `SECURE_BOOT_EN` burned, so a hardened board can't take a second `_secure` upload through PlatformIO. And the esptool 4.x that PlatformIO ships refuses to write below `0x8000` on such a board unless forced; from 5.2, esptool keeps that refusal only for Secure Boot V1, so a hand-run esptool 5.2 or later, like the one the bench uses, does not stop the write on an S3. The bench board, already burned, is reflashed with `esptool` directly, outside the build system, and it is the only board treated that way: those writes open no new door.
 - **The QA flasher** that the test tooling uses refuses any environment whose name contains `secure`.
 - **On the classic ESP32** the guard can't read eFuses, so the typed name is the only check, and it refuses a classic bench console outright.
 
