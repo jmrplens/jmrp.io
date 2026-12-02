@@ -61,7 +61,16 @@ const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const LOG_FILE = join(__dirname, "../logs/csp-violations.log");
 const RATE_LIMIT_WINDOW = 10 * 60 * 1000; // 10 minutes window for repeated reports
-const MAX_BODY_SIZE = 32 * 1024; // 32KB limit for CSP reports
+// A browser batches every report of a page into one POST: on 2026-12-02 a
+// Chrome sent 115 KB, got a 413 and retried it five times, and what it wanted
+// to say was lost. 256 KB holds such a batch.
+const MAX_BODY_SIZE = 256 * 1024;
+// Reports read from one POST. Each is a log line and may be a Telegram
+// message, so a larger body must not mean more of either: a page's batch is
+// about 100 reports, and the rest of a longer one is counted and dropped.
+const MAX_REPORTS_PER_REQUEST = 250;
+// Telegram messages one POST may cause. The rest of its reports are in the log.
+const MAX_NOTIFICATIONS_PER_REQUEST = 5;
 
 // In-memory cache for notification rate limiting, keyed by violation signature
 // (see getNotificationKey()) rather than by client IP.
@@ -168,8 +177,19 @@ const server = http.createServer((req, res) => {
         // with kebab-case. Normalize every accepted shape to the legacy one so
         // the downstream consumers (filters, dedup, Telegram) keep working
         // unchanged.
-        for (const report of normalizeReports(parsed)) {
-          processReport(report, clientIp, userAgent);
+        const reports = normalizeReports(parsed);
+        let notified = 0;
+        for (const report of reports.slice(0, MAX_REPORTS_PER_REQUEST)) {
+          const mayNotify = notified < MAX_NOTIFICATIONS_PER_REQUEST;
+          if (processReport(report, clientIp, userAgent, mayNotify)) {
+            notified += 1;
+          }
+        }
+        if (reports.length > MAX_REPORTS_PER_REQUEST) {
+          console.warn(
+            `Dropped ${reports.length - MAX_REPORTS_PER_REQUEST} of ${reports.length} reports in one request from IP: ${clientIp}`,
+          );
+          recordFiltered("reject", "too-many-reports");
         }
         res.writeHead(204);
         res.end();
@@ -290,18 +310,25 @@ function normalizeReports(parsed) {
 
 /**
  * Processes the received report and handles logging/notification
+ *
+ * @param {Record<string, unknown>} report - A legacy-shaped report.
+ * @param {string} ip - The client IP forwarded by Nginx.
+ * @param {string} ua - The request User-Agent header.
+ * @param {boolean} mayNotify - False once the request used up its messages:
+ *   the report is logged only.
+ * @returns {boolean} Whether a Telegram message was sent.
  */
-function processReport(report, ip, ua) {
+function processReport(report, ip, ua, mayNotify) {
   // Defensive check: report must be an object (parsed JSON). Counted, so the
   // filter totals stay reconcilable against the log.
   if (!report || typeof report !== "object") {
     recordFiltered("discard", "malformed");
-    return;
+    return false;
   }
   const r = report["csp-report"] || report;
   if (!r || typeof r !== "object") {
     recordFiltered("discard", "malformed");
-    return;
+    return false;
   }
 
   // Silently discard reports that cannot describe the site's own behavior
@@ -312,7 +339,7 @@ function processReport(report, ip, ua) {
   const discardReason = getDiscardReason(report);
   if (discardReason) {
     recordFiltered("discard", discardReason);
-    return;
+    return false;
   }
 
   const now = Date.now();
@@ -335,14 +362,18 @@ function processReport(report, ip, ua) {
   const suppressReason = getNotifySuppressReason(report, ua, ip);
   if (suppressReason) {
     recordFiltered("no-notify", suppressReason);
-    return;
+    return false;
+  }
+  if (!mayNotify) {
+    recordFiltered("no-notify", "request-limit");
+    return false;
   }
 
   // Rate limit Telegram notifications to prevent flooding during attacks or dev issues
   const cacheKey = getNotificationKey(report);
   const lastReport = reportCache.get(cacheKey);
   if (lastReport && now - lastReport < RATE_LIMIT_WINDOW) {
-    return;
+    return false;
   }
 
   reportCache.set(cacheKey, now);
@@ -355,6 +386,7 @@ function processReport(report, ip, ua) {
       if (timestamp < oneHourAgo) reportCache.delete(key);
     }
   }
+  return true;
 }
 
 /**

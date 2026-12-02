@@ -500,6 +500,31 @@ export function isUnverifiedSriReport(r) {
 }
 
 /**
+ * Detects a report from a page that no longer exists at its address.
+ *
+ * phonometry's documentation left docs.jmrp.io/phonometry/ for phonometry.dev
+ * in November 2026, and every old address answers 301. A copy of an old page
+ * that a browser kept (a restored tab, an offline copy) still asks for its
+ * favicon and files there, the redirect leaves `'self'`, and the old policy
+ * blocks it: 46 reports and most of the notifications between 2026-11-22 and
+ * 2026-12-02. Nothing served today can send one.
+ *
+ * Used by {@link getNotifySuppressReason} only: the reports stay in the log.
+ *
+ * @param {Record<string, unknown>} r - The unwrapped `csp-report` object.
+ * @returns {boolean}
+ */
+export function isRetiredPage(r) {
+  const raw = typeof r["document-uri"] === "string" ? r["document-uri"] : "";
+  if (!URL.canParse(raw)) return false;
+  const { host, pathname } = new URL(raw);
+  return (
+    host === "docs.jmrp.io" &&
+    (pathname === "/phonometry" || pathname.startsWith("/phonometry/"))
+  );
+}
+
+/**
  * Whether a font-src/media-src violation is an injected resource: a data: URI,
  * or a remote origin on neither jmrp.io nor the reporting page's own site
  * (see {@link isOwnHost}). Every site reporting here restricts both
@@ -642,6 +667,7 @@ export function getNotifySuppressReason(report, ua, ip) {
   if (isStaleChromeInjectedEval(r, ua)) return "stale-chrome-eval";
   if (isClientSideLoadFailure(r)) return "client-load-failure";
   if (isUnverifiedSriReport(r)) return "unverified-sri";
+  if (isRetiredPage(r)) return "retired-page";
 
   return null;
 }
