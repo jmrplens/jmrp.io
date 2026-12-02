@@ -494,8 +494,11 @@ export default defineConfig({
       devPrjTokenPlugin(),
       ViteImageOptimizer(imageOptimizerOptions),
     ],
-    css: {
-      devSourcemap: true,
+    // Vite 8.4 moved `css.devSourcemap` here and warns on the old key.
+    dev: {
+      sourcemap: {
+        css: true,
+      },
     },
     build: {
       cssCodeSplit: true,
