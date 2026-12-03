@@ -175,9 +175,55 @@ const computedAriaLabel =
     text-align: center;
   }
 
+  /* --- Structural rules the build drops with Mermaid's own stylesheet ---
+   * svg-styles.ts removes it because its colors override the site's. These are
+   * its rules that are not colors: without them connectors are filled black and
+   * labels outgrow the boxes Mermaid measured for them. */
+
+  /* The font and size Mermaid measured with (see rehype-mermaid-svg.mjs) */
+  .mermaid-content :global(svg),
+  .mermaid-content :global(svg foreignObject div),
+  .mermaid-content :global(svg foreignObject span),
+  .mermaid-content :global(svg foreignObject p) {
+    /* stylelint-disable-next-line declaration-property-value-disallowed-list -- must match the font Mermaid measured with */
+    font-family: arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    letter-spacing: normal;
+  }
+
+  .mermaid-content :global(svg foreignObject p) {
+    max-width: none;
+    margin: 0;
+    white-space: inherit;
+  }
+
+  .mermaid-content :global(svg .node .label text) {
+    text-anchor: middle;
+  }
+
+  .mermaid-content :global(.flowchart-link) {
+    fill: none;
+  }
+
+  .mermaid-content :global(.edge-thickness-normal) {
+    stroke-width: 1px;
+  }
+
+  .mermaid-content :global(.edge-thickness-thick) {
+    stroke-width: 3.5px;
+  }
+
+  .mermaid-content :global(.edge-pattern-dashed) {
+    stroke-dasharray: 3;
+  }
+
+  .mermaid-content :global(.edge-pattern-dotted) {
+    stroke-dasharray: 2;
+  }
+
   /* --- Global Mermaid Text & Visibility Fixes --- */
 
-  /* Only override colors, NOT font-family - Mermaid calculates node sizes based on its default fonts */
   .mermaid-content :global(svg text),
   .mermaid-content :global(g.actor text),
   .mermaid-content :global(text.actor),
@@ -256,15 +302,15 @@ const computedAriaLabel =
   }
 
   .mermaid-content :global(.edgeLabel foreignObject div) {
-    padding: 3px 8px !important;
-    font-size: 0.9em !important;
     color: var(--mermaid-text) !important;
+    text-align: center;
     background-color: var(--mermaid-bg) !important;
 
-    /* Floating label style - distinct from nodes */
+    /* Floating label style - distinct from nodes. The halo is a shadow, not
+     * padding: padding would push the text out of the box Mermaid measured. */
     border: none !important;
-    border-radius: 12px !important;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 15%) !important;
+    border-radius: 4px !important;
+    box-shadow: 0 0 0 3px var(--mermaid-bg) !important;
   }
 
   /* Fix p tags inside edgeLabel - Mermaid adds inline styles with white bg/text */
@@ -341,12 +387,15 @@ const computedAriaLabel =
 
   .mermaid-content :global(.loopLine) {
     stroke: var(--mermaid-border) !important;
+    stroke-width: 2px;
+    stroke-dasharray: 2, 2;
   }
 
   /* Mermaid Arrowhead/Marker Visibility Fix */
 
   /* Ensure markers adapt to theme colors */
   .mermaid-content :global(marker path),
+  .mermaid-content :global(marker polygon),
   .mermaid-content :global(marker circle) {
     fill: var(--mermaid-line) !important;
     stroke: var(--mermaid-line) !important;

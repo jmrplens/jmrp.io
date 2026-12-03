@@ -1365,9 +1365,9 @@ A complete lifecycle includes creation, distribution, monitoring, renewal, and r
 
 ### The certificate lifecycle
 
-<Mermaid caption="Certificate Lifecycle Flow" maxWidth="100%">
+<Mermaid caption="Certificate Lifecycle Flow" maxWidth="260px">
 ```mermaid-render
-flowchart LR
+flowchart TB
     A[Generate Key & CSR] --> B[Sign with CA]
     B --> C[Export to PKCS12]
     C --> D[Secure Distribution]

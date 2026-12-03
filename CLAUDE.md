@@ -1,7 +1,7 @@
 # CLAUDE.md - AI Context for jmrp.io
 
 > **Purpose**: Comprehensive context for Claude, Copilot, Gemini, and other AI agents working on this codebase.
-> **Last verified**: November 2026 (Astro 7.4.13, Vite 8.3 / Rolldown, UnoCSS 66.13.0, pnpm 12.21, Node 26 LTS, Python 3.15 via pyenv)
+> **Last verified**: December 2026 (Astro 7.4.13, Vite 8.3 / Rolldown, UnoCSS 66.13.0, pnpm 12.26, Node 26 LTS, Python 3.15 via pyenv)
 
 ## Project Overview
 
@@ -35,11 +35,11 @@
 | Content         | MDX                      | 8.1.6          |
 | Styling         | UnoCSS (presetWind4)     | ^66.13.0       |
 | Islands         | Preact                   | ^11.2.0        |
-| Diagrams        | Mermaid + mermaid-isomorphic | ^11.17.2 / ^3.1.0 |
+| Diagrams        | Mermaid (drawn at build time by `scripts/rehype-mermaid-svg.mjs`) | ^12.4.1 |
 | Syntax          | Shiki                    | ^4.6.0         |
 | Testing         | Playwright + Axe-core    | ^1.65.1 / ^4.14.1 |
 | Icons           | Iconify (12 collections) | @iconify-json/* |
-| Package Manager | pnpm (corepack)          | 12.21          |
+| Package Manager | pnpm (corepack)          | 12.26          |
 | Node            | Host and CI: `.nvmrc`    | 26 LTS (floor >=24) |
 | Python          | pyenv, `.python-version` | 3.15.2 (`scripts/requirements.txt`) |
 
@@ -564,7 +564,7 @@ Runs **inside** the build, before the swap: it transforms the not-yet-live `buil
 
 1. `prepareNginxStaging()`: empties the staging dir before anything is written, so an artifact left by a generator that no longer exists is never delivered and a previous run's leftovers cannot pass for this build's output
 2. `extractCssDataUris()`: CSS data URI extraction to physical files
-3. `processHtmlFiles()`: SRI integrity hashes, nonce attributes, inline style → class, data URI extraction, HTML minification. It also publishes the Cloudflare beacon under a content-addressed path, `/scripts/cf-beacon.<first 12 hex of its SHA-512>.js` (`beacon-version.ts`), which pages load with the usual SRI and nonce, and keeps `/scripts/cf-beacon.js` in the build for old cached HTML: the edge Worker strips the query string from its cache key, so the earlier `?v=` never versioned the edge copy (GEO audit #11). And it removes the `<style>` rehype-mermaid puts in each diagram (`svg-styles.ts`): empty, its CSS in a `set:html` attribute, until `@astrojs/markdown-remark` 7.3.8, and since then Mermaid's light-theme CSS, which would override the site's diagram colors
+3. `processHtmlFiles()`: SRI integrity hashes, nonce attributes, inline style → class, data URI extraction, HTML minification. It also publishes the Cloudflare beacon under a content-addressed path, `/scripts/cf-beacon.<first 12 hex of its SHA-512>.js` (`beacon-version.ts`), which pages load with the usual SRI and nonce, and keeps `/scripts/cf-beacon.js` in the build for old cached HTML: the edge Worker strips the query string from its cache key, so the earlier `?v=` never versioned the edge copy (GEO audit #11). And it removes the `<style>` Mermaid puts in each diagram (`svg-styles.ts`): empty, its CSS in a `set:html` attribute, until `@astrojs/markdown-remark` 7.3.8, and since then Mermaid's light-theme CSS, which would override the site's diagram colors
 4. `patchRssEnclosureLengths()` (`rss-enclosures.ts`): sets every RSS `<enclosure length>` to the built file's size and fails the build if a referenced cover is missing. `src/utils/rss.ts` emits `length="0"` as a placeholder because the covers are written after the feed renders, and `scripts/ci/validate-rss.mjs` rejects any 0 that reaches `dist`. Runs before `compressAssets` (which snapshots `rss.xml`); enclosures are JPEG, so the PNG-only `optimizeImages` cannot change a length
 5. `finalizeCspConfig()`: generates `security_headers.conf` + `security_headers_assets.conf` into the staging dir (never into the build output)
 6. `generateBlogRedirects()`, `generateDocsRedirects()`, `generateTagRedirects()`, `generatePdfCaseRedirects()`: the http-level `map` blocks for retired blog URLs, `/docs/<repo>`, retired tags and case variants of the files under `/pdf/`, written to `<staging>/maps/`. The PDF map uses a case-sensitive regex to exempt each real name and a case-insensitive one to redirect every other spelling: a plain string key in an Nginx `map` is compared case-insensitively, so an exact-name exemption would swallow every variant
@@ -606,7 +606,7 @@ Additional security headers: HSTS (1 year, `includeSubDomains; preload`), X-Cont
 
 ### Rehype Plugins
 
-- `rehypeMermaid`: Mermaid SSR (inline-svg strategy with theme variables)
+- `rehypeMermaidSvg` (`scripts/rehype-mermaid-svg.mjs`): draws each diagram with Mermaid in headless Chromium and puts the SVG in the page
 - `rehypeRaw`: Allow raw HTML in MDX
 - `rehypeExternalLinks`: `rel="external noopener noreferrer"`, `target="_blank"`
 - `rehypeLinkDisambiguator`: Auto aria-labels for links with same text but different destinations
@@ -796,7 +796,8 @@ Blog posts and tools content **are fully translated**. `src/content/posts/{en,es
 | `rehype-link-disambiguator.mjs` | Rehype plugin: auto aria-labels for ambiguous links     |
 | `remark-mermaid-bypass.mjs`     | Remark plugin: mermaid-render → `<pre class="mermaid">` |
 | `run-lighthouse-audit.mjs`      | Lighthouse audits against localhost/production          |
-| `test-mermaid.mjs`              | Verify mermaid-isomorphic SSR works                     |
+| `rehype-mermaid-svg.mjs`        | Rehype plugin: draws Mermaid diagrams as inline SVG     |
+| `test-mermaid.mjs`              | Verify the Mermaid renderer works                       |
 | `deploy-swap.mjs`               | Blue/green build dir selection + atomic `dist` symlink swap; files that did not change keep the live build's mtime |
 | `deploy-live.mjs`               | Post-swap publish actions: moves the staged Nginx snippets into place + reload, Cloudflare purge, IndexNow/Bing submission, stale-preload notice (production-root guarded) |
 | `ghc/rebuild-if-changed.mjs`   | Daily scheduled rebuild (systemd timer) only when the displayed contributions data changed or the last build is > 7 days old; `--dry-run` to inspect |
