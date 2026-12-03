@@ -125,6 +125,68 @@ test.describe("Mermaid Diagrams", () => {
       ).toBeTruthy();
     }
   });
+
+  // The build drops Mermaid's stylesheet, so a rule missing from Mermaid.astro
+  // fills connectors with black or makes labels outgrow their boxes.
+  for (const path of [
+    "/blog/003-implementing-content-security-policy-nginx/",
+    "/es/blog/003-implementing-content-security-policy-nginx/",
+    "/blog/007-mikrotik-wireguard-dual-stack-vpn/",
+    "/es/blog/007-mikrotik-wireguard-dual-stack-vpn/",
+  ]) {
+    test(`draws labels and connectors whole on ${path}`, async ({ page }) => {
+      await blockCloudflare(page);
+      await page.goto(path);
+      const drawings = page.locator('svg[id^="mermaid-"]');
+      expect(await drawings.count()).toBeGreaterThan(0);
+
+      const problems = await drawings.evaluateAll((svgs) =>
+        svgs.flatMap((svg) => {
+          const found: string[] = [];
+          for (const link of svg.querySelectorAll(".flowchart-link")) {
+            if (getComputedStyle(link).fill !== "none") {
+              found.push(`${svg.id}: filled connector`);
+            }
+          }
+          for (const box of svg.querySelectorAll("foreignObject")) {
+            const label = box.firstElementChild;
+            if (!label) continue;
+            if (
+              label.scrollHeight > box.height.baseVal.value + 1.5 ||
+              label.scrollWidth > box.width.baseVal.value + 1.5
+            ) {
+              found.push(`${svg.id}: clipped "${label.textContent.trim()}"`);
+            }
+          }
+          for (const title of svg.querySelectorAll("g.cluster-label")) {
+            const area = title.getBoundingClientRect();
+            for (const link of svg.querySelectorAll<SVGPathElement>(
+              ".flowchart-link",
+            )) {
+              const matrix = link.getScreenCTM();
+              if (!matrix) continue;
+              for (let at = 0; at <= link.getTotalLength(); at += 2) {
+                const { x, y } = link
+                  .getPointAtLength(at)
+                  .matrixTransform(matrix);
+                if (
+                  x > area.left &&
+                  x < area.right &&
+                  y > area.top &&
+                  y < area.bottom
+                ) {
+                  found.push(`${svg.id}: arrow over "${title.textContent}"`);
+                  break;
+                }
+              }
+            }
+          }
+          return found;
+        }),
+      );
+      expect(problems).toEqual([]);
+    });
+  }
 });
 
 // ─── Tabs ────────────────────────────────────────────────────────────

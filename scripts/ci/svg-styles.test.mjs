@@ -19,16 +19,16 @@ import * as cheerio from "cheerio";
 
 import { removeDeadSvgStyles } from "../../src/integrations/post-build/svg-styles.ts";
 
-/** Opening of the diagram, up to where rehype-mermaid puts its `<style>`. */
+/** Opening of the diagram, up to where Mermaid puts its `<style>`. */
 const DIAGRAM_OPEN = `<pre class="mermaid"><svg id="mermaid-0" viewBox="0 0 10 10" role="img">`;
 
-/** The dead element rehype-mermaid leaves inside each diagram. */
+/** The dead element Mermaid leaves inside each diagram. */
 const DEAD_STYLE = `<style set:html="#mermaid-0{font-family:arial,sans-serif;fill:#000000;}"></style>`;
 
 /** The rest of the diagram. */
 const DIAGRAM_REST = `<g><rect width="10" height="10" fill="#f5a623"></rect></g></svg></pre>`;
 
-/** The shape rehype-mermaid's SVG reaches the post-build pass in. */
+/** The shape a diagram's SVG reaches the post-build pass in. */
 const DIAGRAM = DIAGRAM_OPEN + DEAD_STYLE + DIAGRAM_REST;
 
 /** The same diagram without the dead element: what the step must leave. */
@@ -88,7 +88,7 @@ test("keeps real CSS and drops only the stray attribute", () => {
   assert.equal($("svg style").attr("set:html"), undefined);
 });
 
-/** The element rehype-mermaid leaves since @astrojs/markdown-remark 7.3.8: its CSS inside. */
+/** The element Mermaid leaves since @astrojs/markdown-remark 7.3.8: its CSS inside. */
 const LIVE_STYLE = `<style>#mermaid-0{font-family:arial,sans-serif;fill:#000000;}#mermaid-0 [data-look="neo"].node rect{stroke:url(#mermaid-0-gradient);}</style>`;
 
 test("removes a diagram's <style> that arrives with its CSS inside", () => {

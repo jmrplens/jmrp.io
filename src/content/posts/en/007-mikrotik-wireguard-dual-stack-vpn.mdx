@@ -227,8 +227,8 @@ flowchart TB
     
     Client1 & Client2 & ClientN -->|Encrypted Tunnel| WG
     WG --> FW
-    FW -->|Masquerade| WAN
-    FW <-->|Access| LAN
+    FW -->|Masquerade| Internet
+    FW <-->|Access| Home
 ```
 </Mermaid>
 

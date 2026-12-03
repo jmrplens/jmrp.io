@@ -7,12 +7,12 @@ import sitemap from "@astrojs/sitemap";
 import UnoCSS from "@unocss/astro";
 import { defineConfig, envField, fontProviders } from "astro/config";
 import rehypeExternalLinks from "rehype-external-links";
-import rehypeMermaid from "rehype-mermaid";
 import rehypeRaw from "rehype-raw";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 
 import { rehypeExternalLinksAnnounced } from "./scripts/rehype-external-links-announced.mjs";
 import { rehypeLinkDisambiguator } from "./scripts/rehype-link-disambiguator.mjs";
+import { rehypeMermaidSvg } from "./scripts/rehype-mermaid-svg.mjs";
 import { remarkMermaidBypass } from "./scripts/remark-mermaid-bypass.mjs";
 import { resolveSiteUrl } from "./scripts/utils/site-url.mjs";
 import postBuildIntegration from "./src/integrations/post-build.ts";
@@ -37,7 +37,7 @@ const imageOptimizerOptions = {
   // The cache holds 167 png/webp blobs and spares the build their re-encode
   // (41 s cold). It is keyed by PATH, though, so it cannot tell a replaced
   // `public/` file from the one it replaced, and its key says nothing about
-  // the settings below — see `src/integrations/pre-build/image-cache.ts`,
+  // the settings below: see `src/integrations/pre-build/image-cache.ts`,
   // which certifies both before every build.
   cache: true,
   cacheLocation: OPTIMIZED_IMAGES_CACHE_DIR,
@@ -49,17 +49,17 @@ const imageOptimizerOptions = {
         params: {
           // Only names `preset-default` actually contains belong in here.
           // SVGO warns on anything else and then ignores it, so a key with a
-          // typo — or naming a plugin the preset dropped — reads as intent
+          // typo, or naming a plugin the preset dropped, reads as intent
           // while doing nothing. Six of them did exactly that until
-          // 2026-09-02, warning once per name per `multipass` pass — 12 lines
+          // 2026-09-02, warning once per name per `multipass` pass: 12 lines
           // per SVG actually optimized, so 12 for a cold build and none for a
           // cache-warm one, since a cache hit never reaches SVGO at all:
           //
-          //   `cleanupIDs`         — typo for `cleanupIds`; see below.
-          //   `removeViewBox`      — not in SVGO 4's preset, so viewBox is
+          //   `cleanupIDs`:         typo for `cleanupIds`; see below.
+          //   `removeViewBox`:      not in SVGO 4's preset, so viewBox is
           //                          kept unconditionally and the intent of
           //                          svg/svgo#1128 holds without the key.
-          //   `removeTitle`,       — all three wanted a plugin turned ON,
+          //   `removeTitle`:        all three wanted a plugin turned ON,
           //   `removeStyleElement`,  which needs a top-level entry, not an
           //   `removeDimensions`,    override. None are reinstated:
           //   `removeRasterImages`   `removeTitle` would strip an SVG's
@@ -72,12 +72,12 @@ const imageOptimizerOptions = {
             // KEEP ids: markers and gradients are referenced by `url(#id)`,
             // and this plugin minifies ids and drops "unused" ones by
             // default. The guard was misspelled `cleanupIDs` from the start,
-            // so ids were being cleaned all along — with no consequence,
+            // so ids were being cleaned all along, with no consequence,
             // because the only SVG this optimizer ever reaches is
             // `public/favicon.svg` (via `includePublic`) and it has no ids.
             // Nothing else qualifies: no SVG enters the bundle, and the
             // `dist/assets/extracted/*.svg` written by the post-build CSS
-            // data-URI pass are produced after Vite is done. Fixed anyway —
+            // data-URI pass are produced after Vite is done. Fixed anyway:
             // the next SVG asset shouldn't have to rediscover this.
             cleanupIds: false,
             removeUselessDefs: false, // KEEP definitions (markers for arrows)
@@ -148,14 +148,14 @@ export default defineConfig({
   prefetch: {
     prefetchAll: true,
     // "hover", not "viewport". With viewport prefetching a single blog post
-    // pulled SIX extra documents — 213 KB of the 493 KB a mobile visit spent,
+    // pulled SIX extra documents, 213 KB of the 493 KB a mobile visit spent,
     // including the Spanish twin of the post being read (GEO audit 2026-08-22,
     // M12). None of it is reusable either: HTML is served `no-store` for the
     // per-visitor CSP nonce, so nothing enters the browser cache and every
     // speculative fetch is paid for again on the real navigation.
     //
-    // "hover" keeps the latency win where it actually converts — the link the
-    // reader is already pointing at — and drops the rest. On touch devices it
+    // "hover" keeps the latency win where it actually converts, the link the
+    // reader is already pointing at, and drops the rest. On touch devices it
     // fires on touchstart, which is still ahead of the click.
     defaultStrategy: "hover",
   },
@@ -279,7 +279,7 @@ export default defineConfig({
         !page.includes("/999-") &&
         // Tag pages now render `noindex, follow` (see BlogTagPage.astro for
         // why). Listing a noindexed URL in the sitemap sends a crawler two
-        // contradictory instructions — "index this" and "do not index this" —
+        // contradictory instructions, "index this" and "do not index this",
         // so they come out of here too. They stay crawlable via the in-page
         // links, which is what `follow` is for.
         !page.includes("/blog/tags/"),
@@ -378,11 +378,24 @@ export default defineConfig({
       // Rehype plugins: transformation of the HTML output
       rehypePlugins: [
         [
-          rehypeMermaid,
+          rehypeMermaidSvg,
           {
-            strategy: "inline-svg",
             mermaidConfig: {
               theme: "base",
+              // Mermaid 12 lays flowcharts out with ELK unless told otherwise.
+              // Dagre keeps siblings in the order the source lists them (ELK
+              // put "Client N" before "Client 1"), and with this spacing no
+              // diagram's text came out smaller than it was under Mermaid 11.
+              layout: "dagre",
+              flowchart: {
+                rankSpacing: 40,
+                nodeSpacing: 40,
+                // Room for arrowheads below a subgraph title. A top margin
+                // would push nested titles under the inner box.
+                subGraphTitleMargin: { top: 0, bottom: 12 },
+              },
+              // Mermaid 12 leaves 41 px empty below sequence diagrams.
+              sequence: { bottomMarginAdj: -30 },
               themeVariables: {
                 // --- LIGHT MODE Defaults (GitHub Light Style) ---
                 // These serve as the base for the SVG generation.
@@ -461,9 +474,6 @@ export default defineConfig({
                 pieOpacity: "1",
               },
             },
-            launchOptions: {
-              args: ["--no-sandbox", "--disable-setuid-sandbox"],
-            },
           },
         ],
         rehypeRaw,
@@ -478,7 +488,7 @@ export default defineConfig({
         // AFTER the disambiguator on purpose: that one only labels links whose
         // text is ambiguous and guards with `!node.properties.ariaLabel`, so
         // running this first would silence it forever. This one appends the
-        // notice to whatever the accessible name already is — the visible text,
+        // notice to whatever the accessible name already is: the visible text,
         // or the label the disambiguator just set.
         rehypeExternalLinksAnnounced,
       ],
@@ -490,7 +500,7 @@ export default defineConfig({
     plugins: [
       vitePrefetchNoncePlugin(),
       // `apply: "serve"` inside the plugin itself excludes it from
-      // `astro build`'s Vite instance — see the module doc comment.
+      // `astro build`'s Vite instance: see the module doc comment.
       devPrjTokenPlugin(),
       ViteImageOptimizer(imageOptimizerOptions),
     ],
@@ -551,11 +561,11 @@ export default defineConfig({
     // beneficio ya no compensa las 2 peticiones bloqueantes.
     inlineStylesheets: "always",
     // Parallelize page rendering (default: 1). The real ceiling here is NOT
-    // page count (EN + ES) but Chromium RAM: Mermaid SSR runs via Puppeteer
-    // (rehype-mermaid), spawning one headless Chromium instance per
+    // page count (EN + ES) but Chromium RAM: Mermaid SSR runs via Playwright
+    // (rehype-mermaid-svg.mjs), spawning one headless Chromium instance per
     // concurrent page that contains a diagram. Raise only after measuring
     // peak memory (e.g. `/usr/bin/time -v` around `pnpm build`) to confirm
-    // headroom — untested increases risk OOM-killing the build.
+    // headroom: untested increases risk OOM-killing the build.
     concurrency: 2,
   },
 

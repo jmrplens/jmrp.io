@@ -116,18 +116,6 @@ overrides:
   # Drop each once its consumer asks for minimatch 11 or nft 1.11.
   "eslint-plugin-sonarjs>minimatch": "^11.0.1"
   "@vercel/nft": "^1.11.11"
-  # GHSA-238p-pmpm-9mq7 (katex 0.11.0 to 0.18.1, fixed in 0.18.2). mermaid
-  # 11.17.2, the last 11.x, asks for ^0.16.47, and 0.16 to 0.18 is a major
-  # step in 0.x. mermaid only calls katex.renderToString for $$ math in
-  # diagram labels, which no page uses; the breaking changes since 0.16 are
-  # an internal API (__defineFunction), KaTeX's own CSS class names and
-  # strict-mode warnings. Renders at build time only: no katex reaches a
-  # visitor. mermaid-isomorphic 3.1.0 (^0.16.0) moves with it: it only injects
-  # katex/dist/katex.css into the page it renders in, and that stylesheet
-  # must come from the same katex as the renderer, since 0.18 renamed the
-  # classes. Drop once mermaid and mermaid-isomorphic ask for a fixed katex.
-  "mermaid>katex": "^0.19.1"
-  "mermaid-isomorphic>katex": "^0.19.1"
   "@vercel/fun>@tootallnate/once": "^3.0.1"
   "@vercel/fun>tar": "^8.0.5"
   "@vercel/node>undici": "^6.27.0"
@@ -141,7 +129,6 @@ overrides:
   "cheerio>undici": "^7.24.0"
   "fdir>picomatch": "^4.0.4"
   "flat-cache>flatted": "^3.4.2"
-  "mermaid>dompurify": "^3.3.2"
   "micromatch>picomatch": "^2.3.2"
   # Only minimatch@3 pulls the vulnerable brace-expansion 1.x; 9 and 10 are
   # already on 5.x, so the parent is version-scoped to leave them alone.

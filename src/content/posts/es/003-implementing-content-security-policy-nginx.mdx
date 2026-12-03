@@ -249,7 +249,7 @@ flowchart LR
     
     A["Tus scripts\n(self)"]:::cspTrusted --> CSP
     B["Scripts de CDN\n(externos)"] --> CSP
-    C["Scripts inline\n(<script>...</script>)"] --> CSP
+    C["Scripts inline\n(etiquetas script)"] --> CSP
     D["Scripts XSS\ninyectados"]:::attacker --> CSP
     
     CSP -->|"✓ Permitido"| E["Ejecutar"]:::cspTrusted
@@ -980,7 +980,7 @@ flowchart TB
     end
     
     subgraph Trusted["Cadena de confianza (Permitido)"]
-        direction LR
+        direction TB
         A["Script con<br/>nonce=abc123"]:::cspTrusted
         B["createElement('script')<br/>(sin nonce necesario)"]:::cspTrusted
         C["Librería cargada<br/>dinámicamente"]:::cspTrusted
@@ -994,7 +994,7 @@ flowchart TB
         E["Event handler\nonclick=..."]:::attacker
     end
     
-    N -->|"Valida"| A
+    N -->|"Valida"| Trusted
     D -->|"Sin coincidencia"| X["Bloqueado"]:::cspBlocked
     E -->|"Sin coincidencia"| X
 ```

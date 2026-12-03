@@ -6,11 +6,11 @@
  */
 import type * as cheerio from "cheerio";
 
-/** The id rehype-mermaid gives each diagram's `<svg>`: `mermaid-0`, `mermaid-1`, and so on. */
+/** The id rehype-mermaid-svg gives each diagram's `<svg>`: `mermaid-0`, `mermaid-1`, and so on. */
 const MERMAID_DIAGRAM_ID = /^mermaid-\d+$/;
 
 /**
- * Removes the `<style>` that rehype-mermaid puts in each inline SVG, and the
+ * Removes the `<style>` that Mermaid puts in each inline SVG, and the
  * stray `set:html` attribute from any other SVG `<style>`.
  *
  * Until `@astrojs/markdown-remark` 7.3.8 the Mermaid element reached the page
@@ -30,7 +30,7 @@ const MERMAID_DIAGRAM_ID = /^mermaid-\d+$/;
  * whatever it carries.
  *
  * Narrow on purpose, so it cannot reach a style that works elsewhere: any
- * `<style>` inside an `<svg>` whose id is rehype-mermaid's goes; in any other
+ * `<style>` inside an `<svg>` whose id is rehype-mermaid-svg's goes; in any other
  * SVG only a `<style>` that carries `set:html` changes, removed when empty and
  * otherwise keeping its CSS and losing only the stray attribute.
  *
