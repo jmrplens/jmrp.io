@@ -11,8 +11,8 @@
  * Returns the basics with the job-search fields removed unless
  * `showJobSearch` is exactly `true`.
  *
- * @param {Record<string, unknown>} basics - The CV's `basics` as parsed YAML.
- * @returns {Record<string, unknown>} The basics as they may be published.
+ * @param {Record<string, any>} basics - The CV's `basics` as parsed YAML.
+ * @returns {Record<string, any>} The basics as they may be published.
  */
 export function publishableBasics(basics) {
   if (basics.showJobSearch === true) return basics;

@@ -31,6 +31,88 @@ const FONT_FAMILY = "arial,sans-serif";
 const BLANK_PAGE =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body></body></html>';
 
+/* c8 ignore start */
+/**
+ * Moves every subgraph title an arrow runs through to the nearest free spot
+ * on its line, if there is one. Mermaid centers titles, and an arrow into a
+ * subgraph usually enters at the center too.
+ *
+ * Runs INSIDE the browser page, like `renderInPage`, so it cannot use anything
+ * from this module's scope either.
+ *
+ * @param {SVGSVGElement} svg Drawing attached to the document.
+ */
+function clearTitles(svg) {
+  // Half an arrowhead plus air, and the gap kept to the sides of the box.
+  const reach = 6;
+  const inset = 8;
+  const points = [];
+  for (const path of svg.querySelectorAll("path.flowchart-link")) {
+    const matrix = path.getCTM();
+    const length = path.getTotalLength();
+    for (let at = 0; at <= length; at += 2) {
+      points.push(path.getPointAtLength(at).matrixTransform(matrix));
+    }
+  }
+  const boxOf = (element) => {
+    const { x, y, width, height } = element.getBBox();
+    const { a, d, e, f } = element.getCTM();
+    return {
+      x: x * a + e,
+      y: y * d + f,
+      width: width * a,
+      height: height * d,
+    };
+  };
+  const titles = [...svg.querySelectorAll("g.cluster-label")].filter((title) =>
+    title.textContent.trim(),
+  );
+  const obstacles = [
+    ...svg.querySelectorAll("g.node, g.edgeLabel"),
+    ...titles,
+  ].map((element) => ({ element, box: boxOf(element) }));
+
+  for (const title of titles) {
+    const box = boxOf(title);
+    const frame = boxOf(title.parentElement.querySelector("rect"));
+    const isFree = (x) =>
+      points.every(
+        (point) =>
+          !(
+            point.x > x - reach &&
+            point.x < x + box.width + reach &&
+            point.y > box.y &&
+            point.y < box.y + box.height
+          ),
+      ) &&
+      obstacles.every(
+        ({ element, box: other }) =>
+          !(
+            element !== title &&
+            other.x < x + box.width &&
+            other.x + other.width > x &&
+            other.y < box.y + box.height &&
+            other.y + other.height > box.y
+          ),
+      );
+    if (isFree(box.x)) continue;
+    const first = frame.x + inset;
+    const last = frame.x + frame.width - inset - box.width;
+    const spots = [];
+    for (let x = first; x <= last; x += 2) spots.push(x);
+    spots.sort((p, q) => Math.abs(p - box.x) - Math.abs(q - box.x));
+    const free = spots.find((x) => isFree(x));
+    if (free === undefined) continue;
+    const { a } = title.getCTM();
+    const move = svg.createSVGTransform();
+    move.setTranslate((free - box.x) / a, 0);
+    title.transform.baseVal.appendItem(move);
+    const own = obstacles.find(({ element }) => element === title);
+    own.box = { ...box, x: free };
+  }
+}
+/* c8 ignore stop */
+
 /**
  * Runs INSIDE the browser page: renders every diagram and returns, for each,
  * either its SVG or the reason it failed. It cannot use anything from this
@@ -42,107 +124,31 @@ const BLANK_PAGE =
 /* c8 ignore start */
 async function renderInPage({ diagrams, config }) {
   const { mermaid } = globalThis;
-  const container = document.createElement("div");
-  container.style.cssText = "max-height:0;opacity:0;overflow:hidden";
-  document.body.append(container);
   mermaid.initialize({ ...config, startOnLoad: false });
 
-  /**
-   * Moves every subgraph title an arrow runs through to the nearest free spot
-   * on its line, if there is one. Mermaid centers titles, and an arrow into a
-   * subgraph usually enters at the center too.
-   *
-   * @param {SVGSVGElement} svg Drawing attached to the document.
-   */
-  function clearTitles(svg) {
-    // Half an arrowhead plus air, and the gap kept to the sides of the box.
-    const reach = 6;
-    const inset = 8;
-    const points = [];
-    for (const path of svg.querySelectorAll("path.flowchart-link")) {
-      const matrix = path.getCTM();
-      const length = path.getTotalLength();
-      for (let at = 0; at <= length; at += 2) {
-        points.push(path.getPointAtLength(at).matrixTransform(matrix));
-      }
-    }
-    const boxOf = (element) => {
-      const { x, y, width, height } = element.getBBox();
-      const { a, d, e, f } = element.getCTM();
-      return {
-        x: x * a + e,
-        y: y * d + f,
-        width: width * a,
-        height: height * d,
-      };
-    };
-    const titles = [...svg.querySelectorAll("g.cluster-label")].filter(
-      (title) => title.textContent.trim(),
-    );
-    const obstacles = [
-      ...svg.querySelectorAll("g.node, g.edgeLabel"),
-      ...titles,
-    ].map((element) => ({ element, box: boxOf(element) }));
-
-    for (const title of titles) {
-      const box = boxOf(title);
-      const frame = boxOf(title.parentElement.querySelector("rect"));
-      const isFree = (x) =>
-        points.every(
-          (point) =>
-            !(
-              point.x > x - reach &&
-              point.x < x + box.width + reach &&
-              point.y > box.y &&
-              point.y < box.y + box.height
-            ),
-        ) &&
-        obstacles.every(
-          ({ element, box: other }) =>
-            !(
-              element !== title &&
-              other.x < x + box.width &&
-              other.x + other.width > x &&
-              other.y < box.y + box.height &&
-              other.y + other.height > box.y
-            ),
-        );
-      if (isFree(box.x)) continue;
-      const first = frame.x + inset;
-      const last = frame.x + frame.width - inset - box.width;
-      const spots = [];
-      for (let x = first; x <= last; x += 2) spots.push(x);
-      spots.sort((p, q) => Math.abs(p - box.x) - Math.abs(q - box.x));
-      const free = spots.find((x) => isFree(x));
-      if (free === undefined) continue;
-      const { a } = title.getCTM();
-      const move = svg.createSVGTransform();
-      move.setTranslate((free - box.x) / a, 0);
-      title.transform.baseVal.appendItem(move);
-      const own = obstacles.find(({ element }) => element === title);
-      own.box = { ...box, x: free };
-    }
-  }
-
-  const results = [];
-  for (const [index, source] of diagrams.entries()) {
+  const draw = async (source, index) => {
+    const container = document.createElement("div");
+    container.style.cssText = "max-height:0;opacity:0;overflow:hidden";
+    document.body.append(container);
     try {
       const { svg } = await mermaid.render(
         `mermaid-${index}`,
         source,
         container,
       );
-      // Serialized as XML so the tags inside labels (`<br>`) come out closed.
       container.innerHTML = svg;
       const element = container.querySelector("svg");
-      clearTitles(element);
-      results.push({ svg: new XMLSerializer().serializeToString(element) });
-      container.replaceChildren();
+      globalThis.clearTitles(element);
+      // Serialized as XML so the tags inside labels (`<br>`) come out closed.
+      return { svg: new XMLSerializer().serializeToString(element) };
     } catch (error) {
-      results.push({ error: String(error?.message ?? error) });
+      return { error: String(error?.message ?? error) };
+    } finally {
+      container.remove();
     }
-  }
-  return results;
+  };
+  // Mermaid queues the calls, so they still run one after another.
+  return Promise.all(diagrams.map((source, index) => draw(source, index)));
 }
 /* c8 ignore stop */
 
@@ -173,6 +179,9 @@ export function createMermaidRenderer(mermaidConfig = {}) {
       try {
         await page.setContent(BLANK_PAGE);
         await page.addScriptTag({ content: await script });
+        await page.addScriptTag({
+          content: `globalThis.clearTitles = ${clearTitles};`,
+        });
         return await page.evaluate(renderInPage, { diagrams, config });
       } finally {
         await page.close();
@@ -214,7 +223,7 @@ export function rehypeMermaidSvg(options = {}) {
 
   return async (tree, file) => {
     const found = [];
-    visit(tree, "element", (node, index, parent) => {
+    visit(tree, "element", (node, _index, parent) => {
       if (!isDiagram(node)) return;
       const source = node.children
         .filter((child) => child.type === "text")

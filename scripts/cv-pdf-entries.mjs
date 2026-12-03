@@ -49,22 +49,23 @@ export async function extractPdfText(buffer) {
  */
 export async function cvPdfEntries(distDir, siteUrl, extract = extractPdfText) {
   const dir = path.join(distDir, "pdf");
-  const entries = new Map();
-  if (!fs.existsSync(dir)) return entries;
+  if (!fs.existsSync(dir)) return new Map();
   const names = fs
     .readdirSync(dir)
     .filter((name) => CV_PDF_PATTERN.test(name))
     .toSorted((a, b) => a.localeCompare(b));
-  for (const name of names) {
-    const text = await extract(fs.readFileSync(path.join(dir, name)));
-    // Whitespace runs are layout, not content: a reflow is not a change.
-    const normalized = text.replaceAll(/\s+/gu, " ").trim();
-    const digest = crypto
-      .createHash("sha256")
-      .update(normalized)
-      .digest("hex")
-      .slice(0, 32);
-    entries.set(`${siteUrl}/pdf/${name}`, `text-sha256:${digest}`);
-  }
-  return entries;
+  const entries = await Promise.all(
+    names.map(async (name) => {
+      const text = await extract(fs.readFileSync(path.join(dir, name)));
+      // Whitespace runs are layout, not content: a reflow is not a change.
+      const normalized = text.replaceAll(/\s+/gu, " ").trim();
+      const digest = crypto
+        .createHash("sha256")
+        .update(normalized)
+        .digest("hex")
+        .slice(0, 32);
+      return [`${siteUrl}/pdf/${name}`, `text-sha256:${digest}`];
+    }),
+  );
+  return new Map(entries);
 }
