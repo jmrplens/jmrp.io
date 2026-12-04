@@ -1699,7 +1699,7 @@ test.describe("Projects and contributions graphs", () => {
     test(`Kleidos and its series posts point at each other (${lang})`, async ({
       page,
     }) => {
-      // kleidos.dev publishes the same @id and lists the six posts as
+      // kleidos.dev publishes the same @id and lists the seven posts as
       // `subjectOf`; jmrp.io states the same node and each post is `about`
       // it, so the two graphs close (plan/kleidos/jmrp-io-tasks.md).
       await blockCloudflare(page);
@@ -1720,9 +1720,9 @@ test.describe("Projects and contributions graphs", () => {
       });
 
       const articles = [node.subjectOf].flat() as JsonLdSchema[];
-      // Six series posts, each in English and Spanish.
+      // Seven series posts, each in English and Spanish.
       expect(articles.map((article) => article.inLanguage)).toEqual(
-        Array.from({ length: 6 }, () => ["en", "es"]).flat(),
+        Array.from({ length: 7 }, () => ["en", "es"]).flat(),
       );
       for (const article of articles) {
         const url = new URL(String(article.url));
