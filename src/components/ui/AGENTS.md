@@ -1,4 +1,4 @@
-# AGENTS.md — UI Component Quick Reference
+# AGENTS.md: UI component quick reference
 
 > Quick reference for AI agents creating MDX blog posts and Astro pages.
 > For full project context, see [`CLAUDE.md`](../../CLAUDE.md).
@@ -71,7 +71,7 @@ import Callout from "@components/ui/Callout.astro";
 | Prop | Type | Default |
 |------|------|---------|
 | `type` | `"info" \| "warning" \| "error" \| "success" \| "tip" \| "note" \| "keypoint" \| "important"` | `"info"` |
-| `title` | `string` | — |
+| `title` | `string` | none |
 | `icon` | `string` | auto from type |
 
 #### Collapsible
@@ -86,7 +86,7 @@ import Collapsible from "@components/ui/Collapsible.astro";
 | Prop | Type | Default |
 |------|------|---------|
 | `summary` | `string` | `"Details"` |
-| `title` | `string` | — *(alias for `summary`, kept for backward compatibility)* |
+| `title` | `string` | none *(alias for `summary`, kept for backward compatibility)* |
 
 #### FAQ
 
@@ -123,11 +123,11 @@ import StateNotice from "@components/ui/StateNotice.astro";
 | Prop | Type | Default |
 |------|------|---------|
 | `type` | `"deprecated" \| "mandatory" \| "experimental" \| "preview" \| "breaking" \| "security"` | `"deprecated"` |
-| `feature` | `string` | — |
-| `alternative` | `string` | — |
-| `alternativeUrl` | `string` | — |
-| `removalDate` | `string` | — |
-| `title` | `string` | — |
+| `feature` | `string` | none |
+| `alternative` | `string` | none |
+| `alternativeUrl` | `string` | none |
+| `removalDate` | `string` | none |
+| `title` | `string` | none |
 
 #### VersionBadge
 
@@ -203,7 +203,7 @@ import CheckList from "@components/ui/CheckList.astro";
 
 | Prop | Type | Default |
 |------|------|---------|
-| `title` | `string` | — |
+| `title` | `string` | none |
 
 Valid `data-check` values: `"check"`, `"cross"`, `"warning"`, `"optional"`
 
@@ -220,7 +220,7 @@ import StepByStep from "@components/ui/StepByStep.astro";
 
 | Prop | Type | Default |
 |------|------|---------|
-| `title` | `string` | — |
+| `title` | `string` | none |
 
 #### Prerequisite
 
@@ -333,7 +333,7 @@ import KeyValue from "@components/ui/KeyValue.astro";
 
 | Prop | Type | Default |
 |------|------|---------|
-| `title` | `string` | — |
+| `title` | `string` | none |
 | `items` | `Array<{ key: string; value: string; description?: string }>` | `[]` |
 | `headingLevel` | `2 \| 3 \| 4 \| 5 \| 6` | `3` |
 
@@ -390,9 +390,9 @@ server {
 | Prop | Type | Default |
 |------|------|---------|
 | `lang` | `string` | `"text"` |
-| `title` | `string` | — |
+| `title` | `string` | none |
 | `aria-label` | `string` | auto |
-| `class` | `string` | — |
+| `class` | `string` | none |
 
 #### CodeBlock
 
@@ -407,7 +407,7 @@ import CodeBlock from "@components/ui/CodeBlock.astro";
 |------|------|---------|
 | `lang` | `string` | `"text"` |
 
-> Lightweight code highlighting — same Shiki output as `Code` but with **no wrapper, header, or copy button**. Use inside `<TabPanel noPadding>` or anywhere bare highlighted code is needed.
+> Lightweight code highlighting: same Shiki output as `Code` but with **no wrapper, header, or copy button**. Use inside `<TabPanel noPadding>` or anywhere bare highlighted code is needed.
 
 #### FileContent
 
@@ -450,7 +450,7 @@ All tests passed (43/43)
 
 | Prop | Type | Default |
 |------|------|---------|
-| `title` | `string` | — |
+| `title` | `string` | none |
 | `ariaLabel` | `string` | auto |
 
 #### TerminalSession (multi-command)
@@ -557,7 +557,7 @@ import Table from "@components/ui/Table.astro";
 
 | Prop | Type | Default |
 |------|------|---------|
-| `title` | `string` | — |
+| `title` | `string` | none |
 | `striped` | `boolean` | `true` |
 | `compact` | `boolean` | `false` |
 | `highlight` | `boolean` | `true` |
@@ -840,6 +840,36 @@ import DeltaCompare from "@components/ui/DeltaCompare.astro";
 | `unit` | `string` | No |
 | `title` / `caption` / `ariaLabel` | `string` | No |
 
+#### PhaseBars
+
+```mdx
+import PhaseBars from "@components/ui/PhaseBars.astro";
+<PhaseBars title="Unlock, by phase" unit=" ms" cumulative
+  segments={[{ label: "Derivation" }, { label: "Console path" }]}
+  remainderLabel="Screen and input"
+  markers={[{ value: 2000, label: "2 s" }, { value: 3000, label: "3 s" }]}
+  highlightAbove={3000}
+  rows={[
+    { label: "Board A", values: [828, 1092], total: 2046, note: "dial" },
+    { label: "Board B", values: [1565, 2781], total: 4170, note: "touch" },
+  ]} />
+```
+
+| Prop | Type | Required |
+|------|------|----------|
+| `segments` | `Array<{ label; tone? }>` (tone 1 to 8, `--dg-cat-*`) | **Yes** |
+| `rows` | `Array<{ label; values: number[]; total?; note? }>` | **Yes** |
+| `cumulative` | `boolean`: `values` are running totals | No (`false`) |
+| `remainderLabel` | `string`: legend name of `total` minus the phases (hatched) | No (`"Rest"`) |
+| `markers` | `Array<{ value; label }>`: reference lines through every row | No |
+| `highlightAbove` | `number`: totals above it are emphasized | No |
+| `max` | `number`: scale maximum | No (auto) |
+| `unit` | `string` | No |
+| `labelHeader` | `string`: first column of the markdown twin's table | No (`"Row"`) |
+| `title` / `caption` / `ariaLabel` | `string` | No |
+
+Stacked phases per subject on one scale; the figures are in a zero-JS `<details>` of per-row cards (phone-friendly). Props may reference the post's own `export const` object; the twin resolves it.
+
 #### LayerStack
 
 ```mdx
@@ -929,7 +959,7 @@ import ForkJoin from "@components/ui/ForkJoin.astro";
 | `beforeLabel` / `afterLabel` | `string` | No |
 | `title` / `caption` / `ariaLabel` | `string` | No |
 
-Fork → join data-flow: a linear chain splits into parallel `branches` then merges into another chain. A branch given as an array is a lane of several steps (drawn top to bottom with arrows); `before` may be omitted when the branches are independent inputs that join. Best with 2–3 branches. Linear sequence → `Pipeline`; arbitrary graph → `Mermaid`.
+Fork → join data-flow: a linear chain splits into parallel `branches` then merges into another chain. A branch given as an array is a lane of several steps (drawn top to bottom with arrows); `before` may be omitted when the branches are independent inputs that join. Best with 2 or 3 branches. Linear sequence → `Pipeline`; arbitrary graph → `Mermaid`.
 
 #### ThemeImage
 
@@ -965,7 +995,7 @@ import FileDownload from "@components/ui/FileDownload.astro";
 | `Mermaid` | Always provide `ariaLabel` describing the diagram |
 | `Table` | Use `<thead>` + `<th scope="col">` or `<th scope="row">` |
 | Images | Always include descriptive `alt` text |
-| Headings | h1 (auto from title) → h2 → h3 — no skipping levels |
+| Headings | h1 (auto from title) → h2 → h3, no skipping levels |
 | Links | External: `target="_blank"` + `rel="noopener noreferrer"` (auto via rehype) |
 | Lists | Add `role="list"` on `<ul>` inside `<Prerequisite>` for Safari VoiceOver |
 | Color | Never use color alone to convey information |
@@ -988,8 +1018,8 @@ import FileDownload from "@components/ui/FileDownload.astro";
 
 - Don't use Preact components in blog posts (Astro only)
 - Don't skip heading levels (h2 → h4)
-- Don't use inline styles — use UnoCSS classes
-- Don't hardcode IDs — components auto-generate unique IDs
-- Don't use `<script>` in MDX — breaks CSP
-- Don't import TabPanel/Tabs individually when both are needed — use barrel export
-- Don't hardcode English strings — use `t()` from `useTranslations()`
+- Don't use inline styles: use UnoCSS classes
+- Don't hardcode IDs: components auto-generate unique IDs
+- Don't use `<script>` in MDX: breaks CSP
+- Don't import TabPanel/Tabs individually when both are needed: use barrel export
+- Don't hardcode English strings: use `t()` from `useTranslations()`

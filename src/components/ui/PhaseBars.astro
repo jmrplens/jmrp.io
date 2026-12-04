@@ -1,0 +1,617 @@
+---
+/**
+ * PhaseBars Component
+ *
+ * Horizontal stacked bars: one row per subject (a board, a request, a build),
+ * each bar split into named phases that share one legend and one scale, with
+ * optional reference lines (a budget, a cap) drawn through every row. Built
+ * for latency breakdowns, where the question is both "how long in total" and
+ * "which phase is it".
+ *
+ * Each row may carry a `total` larger than its phases' sum. The difference is
+ * drawn as a hatched "remainder" segment with its own legend entry
+ * (`remainderLabel`): time the measurement saw but did not attribute, or the
+ * rest of a whole that only one phase of was measured. With `cumulative`, the
+ * values are running totals (each the moment its phase ends), so a row can be
+ * written straight from the timestamps a bench reports.
+ *
+ * The bars are decoration for sighted readers (`aria-hidden`); the same
+ * figures sit in a zero-JS `<details>` below, one card per row with a
+ * `<dl>` of phase and duration, which is what assistive technology reads and
+ * what fits a 390 px screen where a nine-column table would not.
+ *
+ * @example
+ * <PhaseBars
+ *   title="Unlock, by phase"
+ *   unit=" ms"
+ *   segments={[{ label: "Derivation" }, { label: "List load" }]}
+ *   remainderLabel="Everything else"
+ *   markers={[{ value: 2000, label: "2 s" }]}
+ *   rows={[
+ *     { label: "Board A", values: [828, 400], total: 2046 },
+ *     { label: "Board B", values: [1500, 650], total: 2765 },
+ *   ]}
+ * />
+ */
+import { defaultLocale, type Locale } from "@i18n/config";
+import { useTranslations } from "@i18n/utils";
+
+interface Segment {
+  /** Phase name, shown in the legend and in the figures. */
+  label: string;
+  /** Palette slot 1 to 8 (the `--dg-cat-*` ramp); defaults to its position. */
+  tone?: number;
+}
+
+interface Row {
+  /** Row name (the subject measured). */
+  label: string;
+  /**
+   * One number per segment, in segment order. Plain durations, or running
+   * totals when the chart is `cumulative`.
+   */
+  values: number[];
+  /** Whole measured figure; any excess over the phases is the remainder. */
+  total?: number;
+  /** Short qualifier under the label (a date, a fill, a clock). */
+  note?: string;
+}
+
+interface Marker {
+  /** Position on the value scale. */
+  value: number;
+  /** Short label drawn above the line (e.g. "2 s budget"). */
+  label: string;
+}
+
+interface Props {
+  /** Optional title. */
+  title?: string;
+  /** Phases, in the order they stack from the left. */
+  segments: Segment[];
+  /** One bar per row. */
+  rows: Row[];
+  /** Read `values` as running totals rather than durations. */
+  cumulative?: boolean;
+  /** Legend name of the part of `total` the phases do not cover. */
+  remainderLabel?: string;
+  /** Reference lines drawn through every row. */
+  markers?: Marker[];
+  /** Totals above this value are emphasized. */
+  highlightAbove?: number;
+  /** Scale maximum (default: the largest bar or marker, plus a margin). */
+  max?: number;
+  /** Unit suffix appended to every value (e.g. " ms"). */
+  unit?: string;
+  /** First column of the markdown twin's table (e.g. "Board"). */
+  labelHeader?: string;
+  /** Caption below the figure. */
+  caption?: string;
+  /** Accessibility label for the figure. */
+  ariaLabel?: string;
+}
+
+const {
+  title,
+  segments,
+  rows,
+  cumulative = false,
+  remainderLabel,
+  markers = [],
+  highlightAbove,
+  max,
+  unit = "",
+  caption,
+  ariaLabel,
+} = Astro.props;
+
+const locale = (Astro.currentLocale ?? defaultLocale) as Locale;
+const t = useTranslations(locale);
+// Group thousands even for 4-digit numbers (es CLDR skips them otherwise).
+const nf = new Intl.NumberFormat(locale, { useGrouping: "always" });
+const fmt = (value: number): string => `${nf.format(value)}${unit}`;
+
+const PALETTE = 8;
+const toneOf = (segment: Segment, index: number): number => {
+  const tone = segment.tone ?? index + 1;
+  return ((Math.round(tone) - 1 + PALETTE) % PALETTE) + 1;
+};
+
+/** Durations per segment, whichever way the row was written. */
+const durations = (row: Row): number[] =>
+  segments.map((_, i) => {
+    const value = row.values[i] ?? 0;
+    const previous = cumulative && i > 0 ? (row.values[i - 1] ?? 0) : 0;
+    return Math.max(0, value - previous);
+  });
+
+const computed = rows.map((row) => {
+  const parts = durations(row);
+  const sum = parts.reduce((a, b) => a + b, 0);
+  const total = row.total ?? sum;
+  const rest = Math.max(0, total - sum);
+  return { row, parts, sum, total, rest };
+});
+
+const restName = remainderLabel ?? t("components.phaseBars.remainder");
+const hasRest = computed.some((c) => c.rest > 0);
+
+const largest = Math.max(
+  1,
+  ...computed.map((c) => Math.max(c.total, c.sum)),
+  ...markers.map((m) => m.value),
+);
+const scale = max ?? largest * 1.04;
+const pct = (value: number): string =>
+  `${Math.min(100, Math.max(0, (value / scale) * 100)).toFixed(2)}%`;
+
+const summary =
+  ariaLabel ??
+  (title
+    ? t("components.phaseBars.ariaWithTitle", {
+        title,
+        count: String(rows.length),
+      })
+    : t("components.phaseBars.ariaWithoutTitle", {
+        count: String(rows.length),
+      }));
+
+// Neighboring markers alternate between two label rows, so two lines a few
+// percent apart on a phone do not print their labels over each other.
+const labelled = markers
+  .toSorted((a, b) => a.value - b.value)
+  .map((m, i) => ({ ...m, low: i % 2 === 1 }));
+
+const isOver = (value: number): boolean =>
+  highlightAbove !== undefined && value > highlightAbove;
+
+// A note is a few qualifiers joined by " · ". Each qualifier wraps as one
+// unit, so a narrow row breaks between them and never inside "after reset
+// 1,816 ms" (which would leave the figure alone on a line).
+const noteParts = (note: string): string[] => note.split(" · ");
+---
+
+<figure
+  class="phase"
+  aria-label={summary}
+>
+  {title && <div class="phase__title">{title}</div>}
+
+  <div
+    class="phase__visual"
+    aria-hidden="true"
+  >
+    <ul class="phase__legend">
+      {segments.map((s, i) => (
+        <li class="phase__key">
+          <span class={`phase__swatch phase__tone--${toneOf(s, i)}`} />
+          {s.label}
+        </li>
+      ))}
+      {hasRest && (
+        <li class="phase__key">
+          <span class="phase__swatch phase__seg--rest" />
+          {restName}
+        </li>
+      )}
+    </ul>
+
+    {markers.length > 0 && (
+      <div
+        class:list={[
+          "phase__scale",
+          { "phase__scale--two": markers.length > 1 },
+        ]}
+      >
+        {labelled.map((m) => (
+          <span
+            class:list={[
+              "phase__mark-label",
+              { "phase__mark-label--low": m.low },
+            ]}
+            style={`left:${pct(m.value)}`}
+          >
+            {m.label}
+          </span>
+        ))}
+      </div>
+    )}
+
+    <div class="phase__rows">
+      {computed.map((c) => (
+        <div class="phase__row">
+          <div class="phase__head">
+            <span class="phase__label">
+              {c.row.label}
+              {c.row.note && (
+                <span class="phase__note">
+                  {noteParts(c.row.note).map((part, i, all) => (
+                    <span class="phase__note-part">
+                      {part}
+                      {i < all.length - 1 ? " ·" : ""}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
+            <span
+              class:list={[
+                "phase__total",
+                { "phase__total--over": isOver(c.total) },
+              ]}
+            >
+              {fmt(c.total)}
+            </span>
+          </div>
+          <div class="phase__track">
+            <div class="phase__bar">
+              {c.parts.map((value, i) =>
+                value > 0 ? (
+                  <span
+                    class={`phase__seg phase__tone--${toneOf(segments[i], i)}`}
+                    style={`width:${pct(value)}`}
+                  />
+                ) : null,
+              )}
+              {c.rest > 0 && (
+                <span
+                  class="phase__seg phase__seg--rest"
+                  style={`width:${pct(c.rest)}`}
+                />
+              )}
+            </div>
+            {markers.map((m) => (
+              <span
+                class="phase__mark"
+                style={`left:${pct(m.value)}`}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <details class="phase__figures">
+    <summary>{t("components.phaseBars.showFigures")}</summary>
+    <div class="phase__cards">
+      {computed.map((c) => (
+        <div class="phase__card">
+          <p class="phase__card-head">
+            <strong>{c.row.label}</strong>
+            {c.row.note && (
+              <span class="phase__note">
+                {noteParts(c.row.note).map((part, i, all) => (
+                  <span class="phase__note-part">
+                    {part}
+                    {i < all.length - 1 ? " ·" : ""}
+                  </span>
+                ))}
+              </span>
+            )}
+          </p>
+          <dl class="phase__dl">
+            {c.parts.map((value, i) => (
+              <div>
+                <dt>{segments[i].label}</dt>
+                <dd>{fmt(value)}</dd>
+              </div>
+            ))}
+            {c.rest > 0 && (
+              <div>
+                <dt>{restName}</dt>
+                <dd>{fmt(c.rest)}</dd>
+              </div>
+            )}
+            <div class="phase__dl-total">
+              <dt>{t("components.phaseBars.total")}</dt>
+              <dd class:list={[{ "phase__total--over": isOver(c.total) }]}>
+                {fmt(c.total)}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+    </div>
+    {markers.length > 0 && (
+      <p class="phase__markers-text">
+        {t("components.phaseBars.markers")}:{" "}
+        {markers.map((m) => `${m.label} (${fmt(m.value)})`).join(", ")}
+      </p>
+    )}
+  </details>
+
+  {caption && <figcaption class="phase__caption">{caption}</figcaption>}
+</figure>
+
+<style>
+  .phase {
+    --phase-gap: 2px;
+    --phase-rest-ink: color-mix(
+      in srgb,
+      var(--color-text-muted) 55%,
+      transparent
+    );
+
+    padding: var(--space-md-lg, 1.5rem);
+    margin: 1.5rem 0;
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .phase__title {
+    margin-bottom: 0.875rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--fw-semibold, 600);
+    color: var(--color-text-heading);
+    text-wrap: balance;
+  }
+
+  .phase__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 1rem;
+    padding: 0;
+    margin: 0 0 1rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-text);
+    list-style: none;
+  }
+
+  .phase__key {
+    display: inline-flex;
+    gap: 0.375rem;
+    align-items: center;
+  }
+
+  .phase__swatch {
+    flex-shrink: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 2px;
+  }
+
+  .phase__tone--1 {
+    background: var(--dg-cat-1);
+  }
+
+  .phase__tone--2 {
+    background: var(--dg-cat-2);
+  }
+
+  .phase__tone--3 {
+    background: var(--dg-cat-3);
+  }
+
+  .phase__tone--4 {
+    background: var(--dg-cat-4);
+  }
+
+  .phase__tone--5 {
+    background: var(--dg-cat-5);
+  }
+
+  .phase__tone--6 {
+    background: var(--dg-cat-6);
+  }
+
+  .phase__tone--7 {
+    background: var(--dg-cat-7);
+  }
+
+  .phase__tone--8 {
+    background: var(--dg-cat-8);
+  }
+
+  .phase__seg--rest {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--phase-rest-ink) 0 2px,
+      transparent 2px 5px
+    );
+    box-shadow: inset 0 0 0 1px var(--phase-rest-ink);
+  }
+
+  .phase__scale {
+    position: relative;
+    height: 1.125rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .phase__scale--two {
+    height: 2.125rem;
+  }
+
+  .phase__mark-label {
+    position: absolute;
+    top: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  .phase__mark-label--low {
+    top: 1rem;
+  }
+
+  .phase__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .phase__head {
+    display: flex;
+    column-gap: 0.75rem;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.3125rem;
+  }
+
+  .phase__label {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.5rem;
+    align-items: baseline;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--fw-semibold, 600);
+    color: var(--color-text-heading);
+  }
+
+  .phase__note {
+    display: inline-flex;
+    flex-wrap: wrap;
+    column-gap: 0.5em;
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: var(--fw-normal, 400);
+    color: var(--color-text-muted);
+  }
+
+  /* Each qualifier wraps as a unit: breaks fall between them. */
+  .phase__note-part {
+    display: inline-block;
+  }
+
+  .phase__total {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-text-heading);
+    white-space: nowrap;
+  }
+
+  .phase__total--over {
+    font-weight: var(--fw-bold, 700);
+    color: var(--color-warning);
+  }
+
+  .phase__track {
+    position: relative;
+    height: 0.875rem;
+    background: color-mix(in srgb, var(--color-text-muted) 10%, transparent);
+    border-radius: var(--radius-sm, 4px);
+  }
+
+  .phase__bar {
+    display: flex;
+    height: 100%;
+    overflow: hidden;
+    border-radius: var(--radius-sm, 4px);
+  }
+
+  /* A separator drawn inside each segment (border-box), not a flex gap: a gap
+     would push every bar right of its true length and off the markers. */
+  .phase__seg {
+    box-sizing: border-box;
+    flex-shrink: 0;
+    min-width: 2px;
+    height: 100%;
+    border-right: var(--phase-gap) solid var(--color-bg-secondary);
+  }
+
+  .phase__seg:last-child {
+    border-right: 0;
+  }
+
+  .phase__mark {
+    position: absolute;
+    top: -0.1875rem;
+    bottom: -0.1875rem;
+    width: 0;
+    border-left: 1.5px dashed var(--color-text-heading);
+    transform: translateX(-0.75px);
+  }
+
+  .phase__figures {
+    margin-top: 1.125rem;
+    font-size: var(--text-xs);
+  }
+
+  .phase__figures > summary {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  .phase__figures > summary:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm, 4px);
+  }
+
+  .phase__cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+
+  .phase__card {
+    padding: 0.625rem 0.75rem;
+    background: var(--color-bg-subtle);
+    border: 1px solid var(--color-hair);
+    border-radius: var(--radius-sm, 4px);
+  }
+
+  .phase__card-head {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.5rem;
+    align-items: baseline;
+    margin: 0 0 0.375rem;
+    font-family: var(--font-mono);
+    color: var(--color-text-heading);
+  }
+
+  .phase__dl {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+  }
+
+  .phase__dl > div {
+    display: flex;
+    column-gap: 0.75rem;
+    justify-content: space-between;
+  }
+
+  .phase__dl dt {
+    color: var(--color-text-muted);
+  }
+
+  .phase__dl dd {
+    margin: 0;
+    color: var(--color-text-heading);
+    white-space: nowrap;
+  }
+
+  .phase__dl-total {
+    padding-top: 0.25rem;
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--color-hair);
+  }
+
+  .phase__markers-text {
+    margin: 0.75rem 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-text-muted);
+  }
+
+  .phase__caption {
+    margin-top: 1rem;
+    font-size: var(--text-xs);
+    font-style: italic;
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+</style>

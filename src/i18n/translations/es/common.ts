@@ -250,6 +250,14 @@ export const common = {
       srAfter: "Después",
       srChange: "Cambio",
     },
+    phaseBars: {
+      ariaWithTitle: "Gráfico de barras apiladas: {title}. {count} filas.",
+      ariaWithoutTitle: "Gráfico de barras apiladas con {count} filas",
+      showFigures: "Ver las cifras",
+      total: "Total",
+      remainder: "Resto",
+      markers: "Líneas de referencia",
+    },
     layerStack: {
       ariaWithTitle: "Pila de capas: {title}. {count} capas.",
       ariaWithoutTitle: "Pila de capas con {count} capas",

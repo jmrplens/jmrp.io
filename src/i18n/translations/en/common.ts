@@ -249,6 +249,14 @@ export const common = {
       srAfter: "After",
       srChange: "Change",
     },
+    phaseBars: {
+      ariaWithTitle: "Stacked bar chart: {title}. {count} rows.",
+      ariaWithoutTitle: "Stacked bar chart with {count} rows",
+      showFigures: "Show the figures",
+      total: "Total",
+      remainder: "Rest",
+      markers: "Reference lines",
+    },
     layerStack: {
       ariaWithTitle: "Layer stack: {title}. {count} layers.",
       ariaWithoutTitle: "Layer stack with {count} layers",
