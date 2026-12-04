@@ -1,0 +1,650 @@
+---
+title: "Presupuesto de desbloqueo de 2 s en ESP32: ¿adónde va el tiempo?"
+slug: "018-esp32-unlock-time-budget"
+lang: "es"
+publishedDate: 2026-12-04
+lastVerified:
+  date: 2026-12-04
+  versions:
+    - ESP-IDF 6.1.1
+    - PlatformIO espressif32 9.0.0
+    - Mbed TLS 4.1.1
+    - TF-PSA-Crypto 1.1.1
+    - LittleFS 1.23.4 (joltwallet/littlefs)
+description: "El desbloqueo de un gestor de contraseñas ESP32, fase a fase en cada placa: por qué la pantalla de PIN, la lista y la flash ya pesan más que la derivación."
+coverImage: "../../../assets/images/blog/unlock-time-budget.webp"
+lead: "Cuando la derivación de clave del ESP32-S3 bajó a unos 0,83 s, el presupuesto pasó a ser el resto del desbloqueo: 0,8 s fijos de respuesta visual de la pantalla de PIN, la carga de las listas del llavero y, en las placas clásicas más lentas, la flash y el e-paper."
+author: "José Manuel Requena Plens"
+draft: false
+tags: ["Firmware", "ESP32", "Embedded", "Performance", "Security"]
+topics:
+  - name: "Response time"
+    wikidata: "Q578372"
+  - name: "ESP32"
+    wikidata: "Q27921668"
+  - name: "PBKDF2"
+    wikidata: "Q3952834"
+  - name: "Flash memory"
+    wikidata: "Q174077"
+  - name: "Electronic paper"
+    wikidata: "Q189897"
+  - name: "Benchmark"
+    wikidata: "Q816747"
+articleType: "TechArticle"
+proficiencyLevel: "Expert"
+faq:
+  - question: "¿Cuál es el presupuesto de tiempo de desbloqueo del firmware de Kleidos?"
+    answer: "Son dos cifras. Unos 2 s es el presupuesto al que se dimensionó el factor de trabajo de PBKDF2 en julio de 2026, y por eso el ESP32-S3 deriva con 175.000 iteraciones y el ESP32 clásico con 40.000. 3 s es un tope fijado el 2026-11-14 para todo el desbloqueo, desde un PIN correcto hasta el primer fotograma de la lista de credenciales. La primera cifra dimensiona una fase; la segunda las acota todas."
+  - question: "¿Por qué la pantalla de PIN añade 0,8 s fijos a cada desbloqueo con dial?"
+    answer: "En una placa con dial, 200 ms son el destello de fijación que confirma que el último dígito se registró, y 600 ms son el veredicto, un giro de la cerradura que dura lo mismo con un PIN correcto que con uno erróneo. Se ejecutan antes y después del trabajo del llavero, no durante este. Dibujar el giro en sí cuesta unos pocos milisegundos por fotograma; los 800 ms son un ritmo elegido para quien sostiene el dispositivo."
+  - question: "¿Por qué el M5Stack Core2 v1.3 es el que más paga por leer su llavero?"
+    answer: "Es la única placa cuyo llavero no está mapeado en memoria: su llavero de 112 páginas no cabe en la ventana de datos de 64 páginas del ESP32 clásico, así que cada lectura de LittleFS es una lectura de flash, y unas nueve décimas partes del tiempo de LittleFS se van en encontrar ficheros, no en leerlos. Poner su flash a 80 MHz con la ruta de lectura del llavero en IRAM le quitó cerca de medio segundo a un desbloqueo por consola con el llavero lleno (de 4,67 a 4,14 s, medido, 2026-11-29)."
+  - question: "¿Por qué el tiempo de desbloqueo del CoreInk varía tanto entre ejecuciones?"
+    answer: "Porque el primer fotograma de la lista incluye un refresco del e-paper, y qué refresco le toca varía con la ejecución. En la ejecución con el llavero lleno del 2026-11-14 fue el refresco completo lento, unos 2,1 s, en sesión, y el rápido, de unos 0,2 a 0,3 s, tras un reinicio; en un banco de lectura el primer fotograma tardó 2,1 s con dos llenados y 0,22 s con un tercero. Sus cifras de desbloqueo son lo que muestra esa placa, no lo que cuesta el llavero. En la campaña del 4 de diciembre, con el llavero lleno, midió 4.908 ms en sesión y 3.086 ms tras un reinicio."
+  - question: "¿Desactivar las fechas de modificación de ficheros de LittleFS acelera el desbloqueo?"
+    answer: "No de la forma esperada. Sobre un llavero escrito con las marcas de tiempo, una imagen sin ellas desbloqueó más deprisa. Pero un llavero escrito sin ellas se leyó más despacio con cualquiera de las dos imágenes, así que una placa que saliera sin marcas de tiempo acabaría siendo unos 0,46 s más lenta en el Core2 v1.3 y unos 0,02 s más lenta en el T-Deck. El cambio no se fusionó."
+  - question: "¿Cómo se cronometra un desbloqueo en un dispositivo embebido sin cronómetro?"
+    answer: "Un script en el host maneja la propia entrada de la placa a través de una consola de depuración: pulsaciones del dial inyectadas, coordenadas táctiles o pulsaciones de teclas. Cronometra desde el último dígito (con el reloj del dispositivo) o desde OK o ENTER (con el reloj del host) hasta la línea de log que imprime el firmware cuando el primer fotograma de la lista está en la pantalla, y comprueba que se ejecutó el motor de derivación de producción."
+---
+
+import Callout from "@components/ui/Callout.astro";
+import TLDRSummary from "@components/ui/TLDRSummary.astro";
+import Table from "@components/ui/Table.astro";
+import Code from "@components/ui/Code.astro";
+import Pipeline from "@components/ui/Pipeline.astro";
+import PhaseBars from "@components/ui/PhaseBars.astro";
+import DeltaCompare from "@components/ui/DeltaCompare.astro";
+import Matrix from "@components/ui/Matrix.astro";
+import Timeline from "@components/ui/Timeline.astro";
+import CheckList from "@components/ui/CheckList.astro";
+import Collapsible from "@components/ui/Collapsible.astro";
+
+{/* cspell:ignore desbloqueos Desbloqueos mapearlo megahercios redibujados joltwallet tdeck virtualenv untimed Cardputer CoreInk IRAM NVS DCRYPTO DCORE unflags constexpr KLEIDOS ifndef ifdef endif kLockFlashMs kResultDwellMs kVerdictMs kFillMs registerFailure unlockVault vaultKey preFailResult pinCtx holdPastScope readListsInUnits preFail suppressResultFeedback authUI LOGE kTag CpuBoostGuard BruteForceGuard VaultStore onPinVerify deriveKek bindKek wrapTag getattr MTIME mtime dut jsonl KDFSTAT QIO ProCpu RolledBack */}
+
+{/*
+  Every per-board figure of the 2026-12-04 batch lives in this one object:
+  the 30 + 10 medians (boards), the full-vault medians (fullVault) and the
+  sentences built on them (say). storage, core2Fix and mtime are dated
+  history: CONSOLE unlocks under the LittleFS probe of 2026-11-28 and 29
+  (first after a reset, device clock, _stress images with the debug partition
+  table, ESP-IDF 6.0.3), not PIN-screen unlocks. Charts read the arrays;
+  prose reads `say`. `values` in `boards` and `fullVault` are running totals
+  for PhaseBars `cumulative`: [derivation, console path]; `total` is the real
+  path, in session. The derivation is the middle of the chip's measured range.
+*/}
+
+export const UNLOCK = {
+  asOf: "2026-12-04",
+  fill: "30 credenciales y 10 entradas 2FA",
+  boards: [
+    { label: "Cardputer ADV", values: [828, 1067], total: 1814, note: "teclado, reloj del host · tras reinicio 1.813 ms" },
+    { label: "StickS3", values: [828, 1087], total: 2030, note: "dial, reloj del dispositivo · tras reinicio 2.070 ms" },
+    { label: "T-Deck", values: [828, 1188], total: 2032, note: "teclado, reloj del host · tras reinicio 2.030 ms" },
+    { label: "CoreS3 SE", values: [828, 1214], total: 2361, note: "táctil, reloj del host · tras reinicio 2.364 ms" },
+    { label: "StickC Plus 1.1", values: [1500, 1684], total: 2616, note: "dial, reloj del dispositivo · tras reinicio 2.651 ms" },
+    { label: "StickC Plus SE", values: [1500, 1684], total: 2620, note: "dial, reloj del dispositivo · tras reinicio 2.643 ms" },
+    { label: "StickC Plus2", values: [1500, 1784], total: 2742, note: "dial, reloj del dispositivo · tras reinicio 2.795 ms" },
+    { label: "Core2 v1.3", values: [1565, 2520], total: 3769, note: "táctil, reloj del host · tras reinicio 3.967 ms" },
+    { label: "CoreInk", values: [1500, 3772], total: 4758, note: "dial, reloj del dispositivo · tras reinicio 4.793 ms" },
+  ],
+  fullVault: [
+    { label: "Cardputer ADV", values: [828, 1269], total: 2014, note: "250 + 40 · teclado · tras reinicio 2.209 ms" },
+    { label: "T-Deck", values: [828, 1478], total: 2227, note: "500 + 50 · teclado · tras reinicio 2.431 ms" },
+    { label: "StickS3", values: [828, 1301], total: 2244, note: "250 + 40 · dial · tras reinicio 2.367 ms" },
+    { label: "StickC Plus SE", values: [1500, 1802], total: 2732, note: "90 + 30 · dial · tras reinicio 2.803 ms" },
+    { label: "StickC Plus 1.1", values: [1500, 1804], total: 2736, note: "90 + 30 · dial · tras reinicio 2.803 ms" },
+    { label: "CoreS3 SE", values: [828, 1514], total: 2756, note: "500 + 50 · táctil · tras reinicio 2.961 ms" },
+    { label: "StickC Plus2", values: [1500, 2072], total: 3037, note: "90 + 40 · dial · tras reinicio 3.157 ms" },
+    { label: "Core2 v1.3", values: [1565, 3367], total: 4575, note: "500 + 50 · táctil · tras reinicio 5.386 ms" },
+    { label: "CoreInk", values: [1500, 2171], total: 4908, note: "90 + 30 · dial, e-paper · tras reinicio 3.086 ms" },
+  ],
+  storage: [
+    { label: "T-Deck, 30 + 10", values: [237, 6, 3, 827, 59], total: 1301 },
+    { label: "T-Deck, 250 + 25", values: [433, 21, 5, 827, 87], total: 1593 },
+    { label: "T-Deck, 500 + 50", values: [404, 39, 5, 827, 128], total: 1736 },
+    { label: "Core2 v1.3, 30 + 10", values: [1734, 38, 20, 1565, 98], total: 3889 },
+    { label: "Core2 v1.3, 250 + 25", values: [3371, 182, 28, 1565, 134], total: 5772 },
+    { label: "Core2 v1.3, 500 + 50", values: [3151, 352, 24, 1565, 190], total: 5938 },
+  ],
+  core2Fix: [
+    // before/after in seconds to the millisecond where the source gives ms,
+    // so the percentages DeltaCompare computes are not taken from rounded figures
+    { label: "Solo la ruta de lectura en IRAM", before: 4.674, after: 4.623, lowerIsBetter: true },
+    { label: "Solo la flash a 80 MHz", before: 4.674, after: 4.163, lowerIsBetter: true },
+    { label: "Solo la flash a 80 MHz, placa actualizada por OTA (bootloader antiguo de 40 MHz)", before: 4.674, after: 4.164, lowerIsBetter: true },
+    { label: "Los dos (en main)", before: 4.674, after: 4.136, lowerIsBetter: true },
+    { label: "Parte de LittleFS, los dos", before: 2.311, after: 1.995, lowerIsBetter: true },
+  ],
+  mtime: {
+    rows: ["T-Deck, con marcas", "T-Deck, sin marcas", "Core2, con marcas", "Core2, sin marcas"],
+    cells: [
+      ["1.689", "1.589"],
+      ["1.848", "1.707"],
+      ["4.625", "4.224"],
+      ["5.755", "5.087"],
+    ],
+  },
+  say: {
+    tldr: "siete de las nueve placas quedaron dentro del tope de 3 s con 30 credenciales y 10 entradas 2FA, en sesión y tras un reinicio, y seis con su llavero lleno; solo el Cardputer ADV baja de 2 s, con 30 + 10 (1,81 s; de 2,01 a 2,21 s con su llavero lleno), y el Core2 v1.3 (3,77 s con 30 + 10) y el CoreInk (4,76 s con 30 + 10) pasan de 3 s con cualquiera de los dos llaveros",
+    underCap: "el Cardputer ADV, el StickS3, el T-Deck, el CoreS3 SE y los tres Sticks clásicos (StickC Plus 1.1, Plus SE y Plus2)",
+    overCap: "el Core2 v1.3 y el CoreInk",
+    under2: "Solo el Cardputer ADV bajó de 2 s, con 1.814 ms en sesión y 1.813 ms tras un reinicio; en sesión, el StickS3 se pasó en 30 ms y el T-Deck en 32 ms.",
+    stickSum: "En el StickS3, dos de sus tres ejecuciones con 30 + 10 tardaron 2.030 ms cada una: el destello de fijación 208 ms, el primer fotograma de la espera, la lectura del lockout, la apertura del llavero y el contador antes de la derivación 111 ms (81 de ellos antes de subir el reloj), la derivación 829 ms, la carga de la lista y la auditoría 222 ms, el veredicto 606 ms, y el traspaso y el primer fotograma 54 ms. Las dos esperas fijas suman 814 de esos 2.030 ms, casi tanto como la derivación.",
+    kdfShare: "la derivación es ahora 828 de los 2.030 ms del StickS3, unas dos quintas partes, y las esperas fijas de la pantalla suman casi lo mismo",
+    coreInkConsole: "con 30 + 10 tardó 3.772 ms frente a los 1.784 ms del StickC Plus2: unos 2 s más, para la misma derivación",
+    fullVaultS3: "Con su llavero lleno, las cuatro placas S3 y los StickC Plus SE y Plus 1.1 se quedan por debajo de 3 s en sesión y tras un reinicio: de 2.014 ms (el Cardputer ADV en sesión) a 2.961 ms (el CoreS3 SE tras un reinicio).",
+    core2Fix: "de 4,67 s a 4,14 s",
+    core2Read: "El reloj de la flash hizo casi todo; el paso a IRAM por sí solo valió 0,05 s, y juntos llevaron cada lectura de 87,6 a 73,6 µs.",
+    core2Qio: "3,93 s",
+    tdeckBoost: "En el T-Deck eso llevó el tiempo de LittleFS de todo el desbloqueo de 474,7 a 459,3 ms, y la parte anterior a la derivación de clave de 26,4 a 11,1 ms (pantalla de PIN bajo la sonda de LittleFS, llavero lleno, tres ejecuciones, 2026-11-29).",
+    tdeckMount: "1.684 a 1.668 ms (reloj del host)",
+    coreInkReset: "en la campaña del 2026-12-04, con el llavero lleno, midió 4.908 ms en sesión y 3.086 ms tras un reinicio",
+    mtimeTldr: "una imagen sin ellas lee cualquier llavero más deprisa, pero un llavero escrito sin ellas se lee más despacio, así que una placa que saliera sin ellas acabaría siendo más lenta (Core2 v1.3, 5.087 frente a 4.625 ms; T-Deck, 1.707 frente a 1.689 ms)",
+    hatched: "de 0,75 a 1,25 s",
+    plus2Gap: "En el StickC Plus2 eso es la mayor parte de su diferencia con el StickS3: 0,67 s más de derivación en una ruta real 0,71 s más larga, aún por debajo del tope.",
+    core2Wait: "su ruta real tardó 3.769 ms desde OK en sesión y 3.967 ms tras un reinicio, y la derivación, de 1.565 ms, es menos de la mitad",
+    core2Then: "En la campaña del 27 de noviembre, con ESP-IDF 6.0.3 y antes de la flash a 80 MHz, de la ruta de lectura en IRAM y del reloj subido antes del montaje de la pantalla de PIN, la misma ruta (30 + 10, en sesión, desde OK con el reloj del host) midió 4.170 ms; la campaña no separa lo que quitó cada uno de esos cambios.",
+    lfsCost: "En el T-Deck, que mapea el llavero, todo eso cuesta unos 0,45 s; en el Core2 v1.3, donde cada búsqueda recorre los metadatos con lecturas reales de flash, unos 3,5 s.",
+    readCost: "Cada lectura del Core2 v1.3 también costaba más en esa imagen que antes: 124 µs, frente a 88 µs el 2026-11-14 y 89 µs en una imagen hermana que solo se diferenciaba en 580 bytes de código en flash, una diferencia que vale cerca de 1,1 s del desbloqueo.",
+  },
+};
+
+El [tercer artículo](/es/blog/012-device-bound-key-derivation/) de esta serie dimensionó la derivación de clave de **[un gestor de contraseñas hardware que estoy construyendo](https://kleidos.dev/es/) (aún sin publicar)** para un desbloqueo de unos 2 segundos, y el [artículo anterior](/es/blog/017-pbkdf2-esp32-s3-sha-engine/) abarató esa derivación en el ESP32-S3: 175.000 iteraciones de PBKDF2 en unos 0,83 s. Pero una derivación más barata no deja por sí sola el desbloqueo en 2 s. Entre el último dígito y la primera línea de la lista de credenciales hay una pantalla de PIN que marca su propio ritmo, un llavero que hay que abrir y leer de la flash, un contador de intentos que se escribe antes de derivar nada y, en una placa, un panel de e-paper que se toma su tiempo para repintarse.
+
+Este artículo cronometra todo ese recorrido, fase a fase, en cada placa en la que se ejecuta el firmware. Mi tesis: **cuando la derivación se abarató, el presupuesto del desbloqueo pasó a ser una propiedad del resto de la cadena, y las placas más lentas son lentas por razones que no tienen nada que ver con la criptografía.** Las placas ESP32 clásicas pagan un SHA-256 por software, el CoreInk su e-paper y el Core2 v1.3 un llavero que no puede mapear en memoria.
+
+Como en los artículos anteriores, he conservado las etiquetas de evidencia del banco de pruebas. Una cifra está **medida** cuando salió de una placa, y doy la placa, la imagen y la fecha. Está **calculada** cuando la obtuve a partir de cifras medidas, **estimada** cuando es una proyección, y **no medida** cuando nadie la ha ejecutado. Todas las cifras de extremo a extremo de este artículo vienen de un build con consola de depuración que conserva el factor de trabajo de producción: una imagen `_stress` o, en el StickS3 endurecido, la imagen endurecida del banco; la sección sobre [cómo se cronometra](#cómo-se-cronometra-un-desbloqueo-en-la-placa) explica lo que eso dice y lo que no dice sobre una imagen de release.
+
+<TLDRSummary title="TL;DR: en qué gasta el tiempo un desbloqueo de Kleidos">
+- Hay **dos cifras**: unos **2 s**, el presupuesto al que se dimensionó el factor de trabajo de PBKDF2 en julio de 2026, y **3 s**, un tope fijado en noviembre para **todo** el desbloqueo, desde un PIN correcto hasta el primer fotograma de la lista.
+- Un desbloqueo es una cadena: un destello de fijación de **200 ms**, la apertura del llavero, un contador de intentos escrito en NVS **antes** de derivar, la derivación en una tarea auxiliar (worker) del núcleo 0, la lista cargada por unidades, un veredicto de **600 ms** y el primer fotograma. Unos **0,8 s** de cada desbloqueo con dial son tiempo fijo de pantalla que ninguna criptografía toca, y están ahí a propósito.
+- En la campaña del {UNLOCK.asOf}, {UNLOCK.say.tldr}.
+- Las dos placas más lentas lo son por razones distintas: el **CoreInk** espera un refresco del e-paper de duración variable, y el **Core2 v1.3** lee su llavero directamente de la flash porque es la única placa que no puede mapearlo en memoria. Poner la flash de esa placa a **80 MHz** con la ruta de lectura en IRAM llevó un desbloqueo por consola con el llavero lleno {UNLOCK.say.core2Fix} (medido), aún por encima del tope.
+- Desactivar las fechas de modificación por fichero de LittleFS **no** salió como se esperaba: {UNLOCK.say.mtimeTldr}. No se fusionó.
+- Nada de esto está cronometrado en una imagen de release, con dedos reales ni en una placa endurecida con la derivación actual.
+</TLDRSummary>
+
+<Callout type="note" title="Medido de nuevo el 4 de diciembre de 2026">
+Los tiempos de desbloqueo por placa de esta página son de una campaña del 4 de diciembre de 2026 en las nueve placas, con el firmware de esa campaña, compilado con ESP-IDF 6.1.1, que sustituyó a ESP-IDF 6.0.3 en main la tarde anterior, el 3 de diciembre (Mbed TLS y TF-PSA-Crypto son los mismos en ambos; LittleFS pasó de 1.22.1 a 1.23.4). La derivación de clave tardó lo mismo con los dos. Las cifras fechadas del 14 al 29 de noviembre son históricas: se tomaron con ESP-IDF 6.0.3, y cada una lleva su fecha.
+</Callout>
+
+<Collapsible title="Glosario rápido (si el vocabulario del banco de pruebas no es lo tuyo)">
+- **Desbloqueo**: aquí, desde el momento en que el PIN está completo (el último dígito fijado, o OK o ENTER pulsados) hasta el primer fotograma de la lista de credenciales en la pantalla.
+- **Ruta real · ruta de consola**: la ruta real maneja la propia entrada de la placa (dial, pantalla táctil o teclado); la ruta de consola envía el PIN por la consola serie y se salta las esperas de la pantalla. Desde el 2026-11-29 usa el mismo código de llavero que la pantalla de PIN; las cifras de consola anteriores incluyen un segundo montaje que la pantalla de PIN nunca hacía.
+- **Reloj del dispositivo · reloj del host**: el reloj del dispositivo es la marca de tiempo del propio firmware en su log; el reloj del host es el del PC, e incluye el viaje por el cable y la pulsación inyectada.
+- **Imagen `_stress`**: un build con consola de depuración y el recuento de PBKDF2 de producción; las imágenes de release no tienen consola con la que manejar ni cronometrar un desbloqueo.
+- **30 + 10 · llavero lleno**: 30 credenciales y 10 entradas 2FA; un llavero lleno llega a la capacidad de cada placa (500 + 50 en el CoreS3 SE, el T-Deck y el Core2 v1.3, 250 + 40 en el StickS3 y el Cardputer ADV, 90 + 40 en el StickC Plus2 y 90 + 30 en el StickC Plus 1.1, el Plus SE y el CoreInk).
+- **Mapeo en memoria**: leer la partición del llavero a través de la ventana de direcciones de la caché de la flash en lugar de con una lectura SPI de flash por acceso.
+- **LittleFS**: el sistema de ficheros de flash en el que viven los ficheros del llavero.
+- **Bucle ligero · núcleo software**: el PBKDF2 a nivel de registros del S3 sobre el motor SHA, y el SHA-256 propio del ESP32 clásico en IRAM (el [artículo 017](/es/blog/017-pbkdf2-esp32-s3-sha-engine/) explica los dos).
+</Collapsible>
+
+---
+
+## ¿Cuáles son los 2 s del presupuesto y los 3 s del tope?
+
+El repositorio usa dos números distintos, y este artículo los mantiene separados porque acotan cosas distintas.
+
+<Table title="Las dos cifras">
+  <thead>
+    <tr>
+      <th scope="col">Cifra</th>
+      <th scope="col">Qué acota</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Unos 2 s (julio de 2026)</td><td>El tamaño del factor de trabajo de PBKDF2: un desbloqueo de unos 2 s en un build abierto, con los motores de derivación de julio</td></tr>
+    <tr><td>3 s (noviembre de 2026)</td><td>Todo el desbloqueo, del PIN correcto al primer fotograma de la lista</td></tr>
+  </tbody>
+</Table>
+
+La cifra de 2 s es más antigua y de alcance más limitado. La referencia del 2026-07-06 se tomó con los recuentos de entonces, 35.000 iteraciones en el S3 y 25.000 en el chip clásico, con ESP-IDF 6.0.1: el desbloqueo completo se estimó en unos 2,05 a 2,1 s en un StickS3 y 2,2 s en un Core2, con PBKDF2 como más de cuatro quintas partes del total. En julio, con el paso a ESP-IDF 6.0.2, los recuentos se subieron con ese mismo presupuesto fijo a 175.000 en el S3, estimado entonces en unos 1,54 s de derivación, y a 40.000 en el chip clásico, unos 1,57 s (ni estos recuentos ni los anteriores llegaron a los builds de release, que del 2026-06-17 al 2026-08-21 derivaron con un valor por defecto de 600.000 que nadie eligió, como cuenta el [artículo 017](/es/blog/017-pbkdf2-esp32-s3-sha-engine/#quién-eligió-las-600000-iteraciones)). Las notas del firmware aún describen así el recuento, dimensionado para un desbloqueo de ~2 s en un build abierto con los motores de julio de 2026, y se define en un solo sitio, una opción de build por familia de chip:
+
+<Code lang="ini" title="platformio.ini: el factor de trabajo, un valor por familia de chip">
+```ini
+[kdf]
+iterations_esp32s3 =
+    -DCRYPTO_PBKDF2_ITERATIONS=175000
+iterations_esp32 =
+    -DCRYPTO_PBKDF2_ITERATIONS=40000
+```
+</Code>
+
+Así que la cifra de 2 s dimensionó una fase. La de 3 s es un tope para todas ellas que fijé el 2026-11-14, al responder a una auditoría de la criptografía del firmware: desde un PIN correcto hasta el primer fotograma de la lista. También acota el factor de trabajo por el otro lado: el recuento del S3 solo puede crecer hacia las 600.000 de OWASP mientras todo el desbloqueo no pase de 3 s. Con 600.000, la derivación ya tarda por sí sola 2.836 ms con el bucle ligero (medido), así que ese recuento no cabe; el [artículo 017](/es/blog/017-pbkdf2-esp32-s3-sha-engine/#por-qué-el-ahorro-del-bucle-ligero-se-gastó-en-tiempo-y-no-en-iteraciones) explica por qué el ahorro del bucle ligero se invirtió en tiempo y no en iteraciones. Mover cualquiera de las dos cifras es decisión mía, y no hay nada decidido. Cuando un gráfico de abajo traza una línea en 2 s y otra en 3 s, son estas dos.
+
+---
+
+## ¿Qué pasa entre el último dígito y el primer fotograma de la lista?
+
+Un desbloqueo no es una sola operación. En una placa con dial y el firmware actual, es esta secuencia, en la que cada paso espera al anterior:
+
+<Pipeline
+  title="Un desbloqueo con dial, en orden (firmware main, diciembre de 2026)"
+  caption="Las dos esperas fijas de la pantalla, 200 ms y 600 ms, quedan fuera del trabajo del llavero: el destello termina antes de que se abra el llavero, y el veredicto empieza después de cargar la lista. En las placas táctiles y con teclado la entrada termina en OK o ENTER, y el veredicto dura los mismos 600 ms."
+  ariaLabel="Nueve etapas de un desbloqueo. Una: destello de fijación, 200 milisegundos, fijo, solo en las placas con dial. Dos: el primer fotograma de la espera y la lectura del lockout, al reloj base. Tres: aumento de reloj a 240 megahercios para todo el chip. Cuatro: apertura del llavero, montaje y lectura de meta. Cinco: el contador de intentos escrito en NVS antes de derivar. Seis: derivación de clave en el worker del llavero, núcleo 0. Siete: carga de la lista, un segmento de índice por unidad. Ocho: veredicto, el giro de la cerradura, 600 milisegundos, fijo, igual para un PIN correcto que para uno erróneo. Nueve: primer fotograma de la lista, donde se libera el aumento de reloj y termina la medida."
+  stages={[
+    { name: "Destello de fijación", note: "200 ms, solo dial" },
+    { name: "Fotograma de espera", note: "lectura del lockout, reloj base" },
+    { name: "Aumento", note: "240 MHz, todo el chip" },
+    { name: "Apertura del llavero", note: "montaje + meta.bin" },
+    { name: "Contador", note: "NVS, antes de derivar" },
+    { name: "Derivación", note: "worker del llavero, núcleo 0" },
+    { name: "Carga de la lista", note: "un segmento por unidad" },
+    { name: "Veredicto", note: "giro de la cerradura, 600 ms" },
+    { name: "Primer fotograma", note: "aumento liberado" },
+  ]}
+/>
+
+En código, empezando por la pantalla de PIN:
+
+1. **El último dígito queda fijado.** La pantalla de entrada registra `Digit N locked` (el índice empieza en 0, así que un PIN de seis dígitos termina en `Digit 5 locked`), muestra un destello de fijación de 200 ms y registra `PIN entered, verifying...`. Los teclados numéricos táctiles registran `Secret entered, verifying...` y los teclados `Passphrase entered, verifying...`; solo la entrada con dial tiene el destello de fijación. Después la pantalla pinta el primer fotograma de la espera y `onPinVerify` lee el estado del lockout, todavía al reloj base: 81 ms en el StickS3 con 30 + 10, desde la línea `verifying` hasta el reloj subido.
+2. **Primero sube el reloj.** `onPinVerify`, en `src/states/pin_state.cpp`, sube la CPU de su reloj base de 80 MHz a 240 MHz con un `CpuBoostGuard` antes de montar el llavero, como ya hacía la ruta de consola. El reloj es el de todo el chip, así que la tarea del llavero en el núcleo 0, que monta y deriva, también se ejecuta a 240 MHz. (Esos 80 MHz son el reloj base de la CPU, no el de la flash; la flash tiene un reloj propio, que importa para el Core2 v1.3 más abajo.) Este orden está en el firmware main desde el 2026-11-29, así que la campaña del 2026-12-04 de más abajo lo tiene en todas las placas; las cifras más antiguas que aparecen después se cronometraron con un firmware que abría el llavero al reloj base y lo subía después. En la campaña del 4 de diciembre, la ruta de consola tardó de 17 a 27 ms (medianas por celda; ejecuciones sueltas de 16 a 27) desde su reloj subido hasta el inicio de la derivación, montaje incluido, en las placas S3 y en los StickC Plus 1.1 y Plus SE, de 33 a 35 ms en el CoreInk, de 52 a 60 ms en el StickC Plus2 (ejecuciones sueltas hasta 61) y de 43 a 70 ms en el Core2 v1.3. La consola sube el reloj antes de que se abra esa ventana. La pantalla de PIN ahora también lo sube antes de su montaje, y solo el T-Deck tiene medidas de antes y después de ese cambio (29 de noviembre, llavero lleno): el montaje tardó 4,8 ms al reloj base y 2,1 ms con el reloj subido antes, y la parte de LittleFS anterior a la derivación bajó de 26 a 11 ms; el desbloqueo completo varió menos que su dispersión entre ejecuciones.
+3. **El llavero se abre y el contador se graba en la flash.** `VaultStore::begin()` monta el sistema de ficheros, comprueba la estructura y lee `meta.bin`, luego registra `Vault initialized`, y `BruteForceGuard::registerFailure()` anota el intento en NVS, en un solo commit, **antes** de derivar nada. Desde el 2026-12-01 devuelve el recuento que escribió, y un recuento que no llegó a escribirse rechaza el desbloqueo antes de cualquier derivación. Un resultado que nunca llegó a comprobar el secreto (un `meta.bin` ilegible, un backend que no quiso ejecutarse, un MAC que falló con el secreto correcto) devuelve el intento; solo con un secreto erróneo queda contado. Ante un fallo, el dispositivo queda cerrado: quitar la batería a mitad de la derivación deja un intento fallido registrado, nunca un intento gratis.
+4. **La derivación se ejecuta en el worker del llavero.** `VaultStore::unlockVault()` pasa el trabajo a una tarea llamada `kleidos-vault`, fijada al núcleo 0 con prioridad 3, mientras la tarea de la UI se queda con el núcleo 1. Desde el 2026-11-29, con la rotación del cambio de PIN, una época del secreto guardada en `meta.bin` se compara con un contador en NVS antes de derivar nada, en cada desbloqueo, en cada comprobación de PIN y en cada arranque. Un registro más antiguo que el contador, o uno sin contador al lado, es señal de que un rollback lo ha restaurado: se rechaza como `RolledBack` sin comprobar el secreto, y el intento contado antes se devuelve. En el arranque, un llavero así va al aviso de recuperación en lugar de a la pantalla de PIN. Un contador que no se puede leer no decide nada en ningún sentido. Dentro, se deriva la KEK (PBKDF2, y luego la vinculación al dispositivo del [artículo 012](/es/blog/012-device-bound-key-derivation/), que no hace nada en los builds abiertos), se verifica el `wrapTag` del registro antes de descifrar nada, se comprueba el verificador del PIN y se desenvuelve la clave del llavero. En el S3 la derivación es el bucle ligero detrás de su autotest; en el chip clásico, el núcleo software en IRAM.
+5. **Las listas se cargan por unidades.** `AppContext::readListsInUnits` lee un segmento de índice por unidad y devuelve el control a la tarea de la UI entre unidades, y el anillo de espera se pinta desde dentro de la espera de cada unidad (`platform/hooks/wait_pump.h`).
+6. **El contador se pone a cero y el reloj se retiene.** `resetAttempts()` pone el contador a cero, `cpuBoost.holdPastScope()` pasa el aumento a un latch que mantiene la CPU a 240 MHz durante la entrada a la pantalla de inicio, y el log dice `Vault unlocked`. Tras un PIN erróneo no hay latch: el aumento se libera cuando `onPinVerify` retorna.
+7. **El veredicto.** Un giro de la cerradura de 600 ms, igual para un PIN correcto que para uno erróneo.
+8. **El primer fotograma.** La pantalla de inicio dibuja la lista, registra `boost: released after N ms held` y vuelve al reloj base. Esa línea cierra cada medida de este artículo.
+
+Las dos llamadas que más importan para el orden están a pocas líneas de distancia en `pin_state.cpp`:
+
+<Code lang="cpp" title="src/states/pin_state.cpp (extracto): el contador antes de la derivación, la derivación en el worker">
+```cpp
+const BruteForceGuard::FailureCount preFail = BruteForceGuard::registerFailure();
+if ( !preFail.counted() ) {
+    // The count did not land (a store that refuses writes, a record that
+    // would not authenticate): weighing the secret now would be a guess
+    // nobody counted, so none is weighed (WB-2). Nothing was learned, so
+    // no cross and no "incorrect" either.
+    VaultStore::end();
+    KLEIDOS_LOGE( kTag, "Unlock refused: the attempt could not be counted" );
+    s_pinCtx->authUI.suppressResultFeedback();
+    ...
+    return false;
+}
+...
+kleidos::platform::watchdog::resetCurrentTask();
+const kleidos::vault::UnlockOutcome outcome =
+    VaultStore::unlockVault( input, s_pinCtx->vault.vaultKey.data() );
+```
+</Code>
+
+En una imagen `_stress` del S3, con la traza de desbloqueo compilada, las líneas que delimitan un desbloqueo tienen este aspecto (entre medias hay más líneas `boost:`):
+
+<Code lang="text" title="Log serie de un desbloqueo con dial en una imagen _stress del S3 (build con traza; sin secretos)">
+```text
+Digit 5 locked
+PIN entered, verifying...
+Vault initialized
+kdf: 175000 iterations: 827 ms @ 240 MHz engine=lean
+Vault unlocked
+boost: released after N ms held
+```
+</Code>
+
+
+El 2026-11-29 cambió el orden de la pantalla: ahora sube el reloj **antes** de montar el llavero, no después. {UNLOCK.say.tdeckBoost} El mismo trabajo eliminó un segundo montaje por desbloqueo que solo hacía la ruta de consola, lo que llevó el desbloqueo por consola del T-Deck de {UNLOCK.say.tdeckMount}. Esas ejecuciones desde la pantalla de PIN solo cronometraron LittleFS; la campaña del 2026-12-04 de más abajo es, desde entonces, la primera cifra de extremo a extremo tomada en la pantalla de PIN.
+
+Un build de depuración sin la traza registra `Key derived (175000 iterations)` en lugar de la línea `kdf:`, y no imprime ninguna línea `boost: released after`; una imagen de release registra a nivel ERROR y no imprime ninguna de las dos, y por eso las imágenes de release no se pueden cronometrar así (más sobre esto abajo).
+
+### Por qué 0,8 s de cada desbloqueo con dial son fijos, y por qué se quedan así
+
+Dos de esos pasos tardan un tiempo fijo, contenga lo que contenga el llavero:
+
+<Code lang="cpp" title="pin_entry_ui.cpp y unlock_feedback.h: las esperas fijas de la pantalla">
+```cpp
+static constexpr uint32_t
+    kLockFlashMs = 200;
+inline constexpr uint32_t
+    kResultDwellMs = 600;
+inline constexpr uint32_t
+    kVerdictMs = kResultDwellMs;
+```
+</Code>
+
+En total son 0,8 s de cada desbloqueo con dial en los que no ocurre ninguna derivación, ninguna lectura de flash ni ninguna carga de lista. Sería fácil llamarlo desperdicio, y no lo es. El destello de 200 ms es la animación de relleno de la pantalla (`kLockFlashMs` es igual a `unlock_feedback::kFillMs`): muestra cómo queda fijado el último dígito antes de que la pantalla avance. El veredicto de 600 ms es la propia respuesta, y dura lo mismo con un PIN correcto que con uno erróneo, así que lo que dura la pausa de la pantalla no depende de la respuesta. Las placas táctiles y con teclado dedican al veredicto los mismos 600 ms. Antes del 2026-11-27, la petición de frase de paso de los teclados mostraba su resultado 500 ms (medidos de 504 a 508 ms el 2026-11-14); el teclado numérico táctil ya lo mostraba 600 ms (unos 610 ms medidos).
+
+Lo que cuesta la animación en sí se midió el día en que llegó el giro de la cerradura, con imágenes `_debug` al reloj base: un fotograma del giro tarda de 4,6 a 5,8 ms en el StickS3 y de 5,5 a 6,9 ms en el StickC Plus2 cuando solo se repinta el recuadro de la cerradura, frente a unos 55 ms en el StickS3 para la marca entera. De extremo a extremo, frente a las cifras del 2026-11-21, el giro movió la ruta real 10 ms en el StickS3 (de 2.036 a 2.046 ms) y 23 ms en el Plus2 (de 2.742 a 2.765 ms). Los 800 ms son una decisión de ritmo; dibujarlos sale casi gratis.
+
+---
+
+## ¿Cómo se cronometra un desbloqueo en la placa?
+
+Con un script en el host, `qa/tools/unlock_path_bench.py`, ejecutado desde el virtualenv de QA contra una placa con su imagen `<board>_stress` grabada:
+
+<Code lang="text" title="Cómo se toma una fila (qa/tools/unlock_path_bench.py)">
+```text
+python tools/unlock_path_bench.py <dut> \
+    --out <file.jsonl> \
+    [--history stepped|one-pass] \
+    [--levels fleet,half,full] \
+    [--console 5] [--console-cold 5] \
+    [--real 5] [--real-cold 5] \
+    [--engine auto|any|<name>] \
+    [--max-kdf-ms <ms>]
+```
+</Code>
+
+Cronometra dos rutas. La ruta de **consola** envía el PIN por la consola serie y empieza a contar, con el reloj del dispositivo, en la línea `boost: console unlock at`; se salta las esperas de la pantalla y, desde el 2026-11-29, sigue el código de llavero de la pantalla de PIN; hasta entonces también montaba el llavero una segunda vez, algo que la pantalla de PIN nunca hacía. La ruta **real** maneja la propia entrada de la placa:
+
+- **Placas con dial** (los Sticks mantienen pulsado el botón A; el CoreInk mantiene pulsado el centro de su dial, la pulsación larga que su pantalla de entrada pide para cada dígito): una pulsación inyectada apuntada al centro de la ventana de cada dígito, cronometrada con el reloj **del dispositivo** desde el último `Digit N locked`.
+- **Placas táctiles** (Core2 v1.3, CoreS3 SE): `TOUCH x y` en cada uno de los seis dígitos y después en OK, que todo PIN necesita en el teclado numérico (nada se envía tras el sexto dígito), cronometrada con el reloj **del host** desde que se escribe el toque en OK.
+- **Placas con teclado** (Cardputer ADV, T-Deck): las teclas y `ENTER`, cronometradas con el reloj **del host** desde ENTER.
+
+Cada fila termina en `boost: released after`, el primer fotograma de la lista en la pantalla, y registra qué motor de derivación se ejecutó. Una fila falla si el motor no es el de producción (el bucle ligero, en un S3) o si la derivación pasó de `--max-kdf-ms`. Cada derivación de la campaña del {UNLOCK.asOf} imprimió el motor con el que terminó: las 96 de las placas ESP32-S3, en el bucle ligero; las 120 de las placas clásicas, en el núcleo software, su único motor. Los contadores del motor marcaban `fallbacks=0 lean_refused=0` antes y después de la ejecución de cada placa, pero las dos lecturas cuentan solo desde un arranque: la primera se tomó antes del restablecimiento de fábrica de la ejecución, la segunda tras el último reinicio, tras el cual hubo un solo desbloqueo; en el ESP32 clásico no pueden moverse.
+
+Con él vienen dos reglas. Primera, **el historial de un llavero mueve la cifra con el mismo llenado**: hasta 400 ms con el llavero lleno, en cualquier sentido, según cómo se escribieron los registros. De ahí `--history stepped` (borrar, luego 30 + 10, la mitad y lleno sobre el mismo llavero) o `one-pass`, y la regla de que no se comparan filas de distintos llenados o historiales. Segunda, **el reloj del host no es el del dispositivo**: en las placas táctiles y con teclado incluye el viaje por el cable y la pulsación inyectada, así que un dedo real cae en algún punto entre la cifra del host y lo que vio el dispositivo.
+
+### Lo que una imagen `_stress` te dice y lo que no
+
+Las imágenes de release no se pueden cronometrar desde fuera, por construcción. La traza de desbloqueo, y la línea `boost: released after` con la que termina cada fila, solo se compilan en builds que tienen la inyección de botones de la consola serie:
+
+<Code lang="cpp" title="src/platform/hooks/perf_switches.h: por qué una imagen base no se puede cronometrar desde fuera">
+```cpp
+#ifndef KLEIDOS_UNLOCK_TRACE
+    #ifdef DEBUG_SERIAL_BUTTONS
+        #define KLEIDOS_UNLOCK_TRACE 1
+    #else
+        #define KLEIDOS_UNLOCK_TRACE 0
+    #endif  // DEBUG_SERIAL_BUTTONS
+#endif      // KLEIDOS_UNLOCK_TRACE
+```
+</Code>
+
+Una imagen base tampoco tiene consola para crear un llavero ni introducir un PIN. Así que todas las cifras de aquí son de una imagen con consola de depuración, y todas salvo las del StickS3 endurecido, de una imagen `_stress`: la imagen `_debug` con el factor de trabajo de producción restituido mediante esta sección:
+
+<Code lang="ini" title="platformio.ini: la sección [stress] de cada entorno <board>_stress">
+```ini
+[stress]
+build_unflags =
+    -DCORE_DEBUG_LEVEL=1
+    -DCRYPTO_PBKDF2_ITERATIONS=1
+```
+</Code>
+
+Cada entorno `<board>_stress` extiende `<board>_debug`, y su `build_unflags` sustituye al de `_debug`: sigue quitando el nivel de log base, como hace `_debug`, pero quita el recuento de una iteración en lugar del de producción, así que el recuento de `[kdf]` llega al compilador. Ese recuento es la única diferencia con `_debug`, y la derivación que cronometra es la de producción. Una imagen de release difiere en más cosas: no lleva la configuración de depuración, ni los interruptores de perfilado y diagnóstico, ni la tabla de particiones de depuración, y su código está en otro sitio de la flash, lo que en el Core2 v1.3 por sí solo [movió el coste de cada lectura](#qué-aportó-el-arreglo-de-la-flash-del-core2-v13). Así que una imagen de release no es necesariamente más rápida que las cifras de abajo. **No se ha medido** cómo se compara.
+
+---
+
+## ¿Cuánto tarda hoy cada placa?
+
+Esta es la campaña del {UNLOCK.asOf}, con imágenes `_stress` del firmware main compiladas con ESP-IDF 6.1.1. El banco arrancó cada placa desde un restablecimiento de fábrica, fijó el PIN de banco desde la consola, escribió con un solo comando de consola doce credenciales de marcas conocidas y cuatro entradas 2FA, y después el resto de registro en registro: primero hasta 30 + 10, donde midió, y luego hasta el llavero lleno de la placa, donde volvió a medir (dos niveles). En cada nivel tomó tres desbloqueos por ruta en sesión y otros tres por ruta, cada uno tras su propio reinicio, desde la consola y desde la pantalla de PIN: 12 por nivel, 24 por placa. Cada barra divide la ruta real en la derivación, el resto de lo que midió la ruta de consola, y lo que la pantalla y la entrada añaden encima:
+
+<PhaseBars
+  title={`Desbloqueo por la ruta real en cada placa, ${UNLOCK.fill} (medido, ${UNLOCK.asOf})`}
+  labelHeader="Placa"
+  unit=" ms"
+  cumulative
+  segments={[
+    { label: "Derivación de clave", tone: 1 },
+    { label: "Resto de la ruta de consola", tone: 2 },
+  ]}
+  remainderLabel="Pantalla y entrada (real menos consola)"
+  markers={[
+    { value: 2000, label: "Presupuesto de 2 s" },
+    { value: 3000, label: "Tope de 3 s" },
+  ]}
+  highlightAbove={3000}
+  rows={UNLOCK.boards}
+  caption="Medianas de tres desbloqueos en sesión; la nota da la mediana tras un reinicio. La derivación se dibuja en el centro del rango de cada chip en los 216 desbloqueos de la campaña: 828 ms en el ESP32-S3 (de 826 a 831), 1.500 ms en los Sticks clásicos y el CoreInk (de 1.497 a 1.504) y 1.565 ms en el Core2 v1.3 (de 1.564 a 1.566). La ruta real de las placas táctiles y con teclado se cronometra con el reloj del host desde el momento en que el banco escribió OK o Enter, así que su parte rayada también incluye el viaje por el cable; las placas con dial y todas las rutas de consola se cronometran con el reloj del dispositivo. Imágenes _stress, ESP-IDF 6.1.1."
+  ariaLabel="Barras horizontales apiladas del tiempo de desbloqueo por la ruta real en cada placa, con líneas de referencia en 2 y 3 segundos. Cada barra es la derivación de clave, luego el resto de la ruta de consola y luego lo que añaden la pantalla y la entrada. Las cifras completas están en la lista desplegable bajo el gráfico."
+/>
+
+Frente al tope, {UNLOCK.say.underCap} se desbloquean en 3 s o menos, en sesión y tras un reinicio; {UNLOCK.say.overCap}, no. {UNLOCK.say.under2}
+
+Destacan dos cosas. La parte rayada, lo que la pantalla y la entrada añaden sobre la ruta de consola, es {UNLOCK.say.hatched} con 30 + 10: de 0,93 a 0,99 s en las placas con dial, que incluyen los 800 ms de esperas fijas (el destello de fijación de 200 ms y el veredicto de 600 ms); 0,75 s en el Cardputer y 0,84 s en el T-Deck, que no tienen destello de fijación y contienen el veredicto de 600 ms y la parte del reloj del host; y 1,15 s en el CoreS3 SE y 1,25 s en el Core2 v1.3, que incluyen el veredicto, la parte del reloj del host y un repintado del teclado numérico entero antes de la derivación: de 250 a 410 ms desde el `verifying` del teclado numérico hasta la apertura del llavero, mientras que los teclados tardan de 40 a 60. Y en las placas S3 {UNLOCK.say.kdfShare}. {UNLOCK.say.stickSum} En un S3, el tiempo de un desbloqueo ya no se va en la derivación.
+
+### ¿Y con el llavero lleno?
+
+La misma campaña llenó después el llavero de cada placa hasta su capacidad y lo volvió a cronometrar, por las mismas rutas:
+
+<PhaseBars
+  title={`Desbloqueo por la ruta real en cada placa, llavero lleno (medido, ${UNLOCK.asOf})`}
+  labelHeader="Placa"
+  unit=" ms"
+  cumulative
+  segments={[
+    { label: "Derivación de clave", tone: 1 },
+    { label: "Resto de la ruta de consola", tone: 2 },
+  ]}
+  remainderLabel="Pantalla y entrada (real menos consola)"
+  markers={[
+    { value: 2000, label: "Presupuesto de 2 s" },
+    { value: 3000, label: "Tope de 3 s" },
+  ]}
+  highlightAbove={3000}
+  rows={UNLOCK.fullVault}
+  caption="La nota de cada fila da el llenado (credenciales + entradas 2FA), la entrada y la mediana tras un reinicio. Medianas de tres en sesión; derivación y relojes como en el gráfico anterior. La parte rayada del CoreInk es sobre todo un refresco completo de su e-paper, como explica el texto de abajo. Imágenes _stress, ESP-IDF 6.1.1."
+  ariaLabel="Barras horizontales apiladas del tiempo de desbloqueo por la ruta real en cada placa con el llavero lleno, con líneas de referencia en 2 y 3 segundos. Cada barra es la derivación de clave, luego el resto de la ruta de consola y luego lo que añaden la pantalla y la entrada. Las cifras completas están en la lista desplegable bajo el gráfico."
+/>
+
+{UNLOCK.say.fullVaultS3} El StickC Plus2 se pasa del tope en 37 ms en sesión y en 157 ms tras un reinicio, y el Core2 v1.3 en 1,6 s en sesión y en 2,4 s tras un reinicio. El CoreInk midió 4.908 ms en sesión y 3.086 ms tras un reinicio, y la [sección sobre las placas lentas](#por-qué-el-esp32-clásico-y-el-coreink-son-lentos-por-razones-distintas) explica por qué no es una errata. Con el llavero lleno, la parte rayada es de 0,93 a 0,97 s en los Sticks, 0,75 s en los dos teclados y de 1,21 a 1,24 s en las placas táctiles; la parte rayada del CoreInk (2,74 s) es sobre todo un refresco completo de su e-paper (1,9 s) que el primer fotograma de HOME necesitó en la pantalla de PIN y solo en una de las tres ejecuciones por consola; el resto son los 800 ms de esperas fijas del dial.
+
+Con el llavero lleno, desde la pantalla de PIN en sesión, el StickS3 pasó de 4.273 a 2.244 ms (reloj del dispositivo, desde el último dígito), el CoreS3 SE de 4.386 a 2.756 ms y el Core2 v1.3 de 5.592 a 4.575 ms (reloj del host, desde la entrada que envía el PIN). Las cifras antiguas son del 14 de noviembre, con el firmware de ese día y ESP-IDF 6.0.3, antes de que el bucle ligero llegara a las placas ESP32-S3. Las dos campañas escribieron el llavero por pasos desde uno borrado, pero no con los mismos pasos: la del 14 de noviembre se detuvo en la mitad del llavero por el camino y la del 4 de diciembre no, y el orden en que se escribió un llavero mueve el desbloqueo con el llavero lleno hasta 0,4 s. El 14 de noviembre se tomaron cinco desbloqueos por celda y el 4 de diciembre tres, y las placas táctiles usaban entonces un PIN de cuatro dígitos que se enviaba solo, donde ahora usan seis dígitos y OK.
+
+---
+
+## ¿Qué fase domina cuando la derivación sale barata?
+
+Para ver las fases por separado, los datos más claros son más antiguos: la ejecución de referencia de esa auditoría de criptografía, con el llavero lleno en ocho placas, sobre main el 2026-11-14, antes de que el mapeo en memoria llegara esa noche y una semana antes del bucle ligero. Es anterior a los dos cambios, así que muestra en qué se iba un desbloqueo **antes** de que la derivación se abaratara; no es una cifra actual:
+
+<PhaseBars
+  title="Desbloqueo con el llavero lleno por fase, antes del bucle ligero y del mapeo en memoria (medido, 2026-11-14)"
+  labelHeader="Placa"
+  unit=" ms"
+  segments={[
+    { label: "Hasta abrir el llavero", tone: 8 },
+    { label: "Contador + reloj", tone: 6 },
+    { label: "Derivación", tone: 1 },
+    { label: "Carga de la lista", tone: 2 },
+    { label: "Espera del resultado", tone: 4 },
+    { label: "Primer fotograma", tone: 5 },
+  ]}
+  remainderLabel="Reloj del host, sin atribuir"
+  markers={[
+    { value: 2000, label: "2 s" },
+    { value: 3000, label: "3 s" },
+  ]}
+  highlightAbove={3000}
+  rows={[
+    { label: "Cardputer ADV", values: [196, 20, 1434, 1485, 504, 34], total: 3833, note: "S3 · teclado" },
+    { label: "T-Deck", values: [119, 17, 1433, 1479, 508, 56], total: 3828, note: "S3 · teclado" },
+    { label: "StickS3", values: [473, 26, 1471, 1642, 607, 54], total: 4273, note: "S3 · dial" },
+    { label: "CoreS3 SE", values: [322, 22, 1505, 1496, 610, 73], total: 4386, note: "S3 · táctil" },
+    { label: "StickC Plus SE", values: [438, 32, 1501, 656, 615, 67], total: 3309, note: "clásico · dial" },
+    { label: "StickC Plus 1.1", values: [447, 30, 1500, 690, 610, 68], total: 3345, note: "clásico · dial" },
+    { label: "Core2 v1.3", values: [463, 44, 1569, 2286, 611, 123], total: 5592, note: "clásico · táctil" },
+    { label: "CoreInk", values: [485, 20, 1500, 640, 609, 2106], total: 5360, note: "clásico · e-paper" },
+  ]}
+  caption="Medianas en sesión, imágenes _stress sobre main antes del mapeo en memoria, llavero lleno en cada placa escrito con un historial por pasos. Fases con el reloj del dispositivo desde la última entrada; el total, con el reloj del host en las placas táctiles y con teclado, así que el hueco rayado ahí es tiempo que el dispositivo no atribuyó. Las fases son medianas y no tienen por qué sumar exactamente. En las placas con dial, “Hasta abrir el llavero” incluye el destello de fijación de 200 ms. La espera del resultado era entonces de 500 ms en los teclados; el giro de la cerradura aún no existía."
+  ariaLabel="Barras horizontales apiladas de un desbloqueo con el llavero lleno por fase en ocho placas el 14 de noviembre de 2026: tiempo hasta abrir el llavero, contador y reloj, derivación, carga de la lista, espera del resultado y primer fotograma, con líneas de referencia en 2 y 3 segundos. En las placas S3 la derivación y la carga de la lista son de unos 1,4 a 1,6 segundos cada una; en el Core2 v1.3 la carga de la lista es de 2,3 segundos; en el CoreInk el primer fotograma es de 2,1 segundos. Las cifras están en la lista desplegable bajo el gráfico."
+/>
+
+En las cuatro placas S3, la derivación y la carga de la lista duraban lo mismo, de unos 1,4 a 1,6 s cada una. En los Sticks clásicos la lista era pequeña (90 + 30) y la derivación era casi la mitad del desbloqueo. La carga de la lista del Core2 v1.3, 2,3 s, era su fase más larga, y la del CoreInk era su primer fotograma, 2,1 s. Tras un reinicio solo se movía la carga de la lista, de 0,16 a 1,0 s; todas las demás fases se movían menos de 35 ms, salvo el primer fotograma del CoreInk.
+
+Después, dos cambios recortaron las dos grandes fases del S3:
+
+- **El bucle ligero** ([artículo 017](/es/blog/017-pbkdf2-esp32-s3-sha-engine/)) quitó de 0,58 a 0,71 s al desbloqueo por consola de cada placa S3 y de 0,59 a 0,81 s a su ruta real, con el mismo recuento.
+- **El mapeo en memoria**, en main desde la noche del 2026-11-14, lee la partición del llavero a través de la ventana de la caché de la flash en lugar de con una lectura de flash por acceso. Con el llavero lleno, por la ruta de consola:
+
+<DeltaCompare
+  title="Desbloqueo por consola con el llavero lleno, lectura sin mapear frente a mapeo en memoria (medido, 2026-11-14)"
+  unit=" s"
+  caption="Ruta de consola, llavero lleno, imágenes _stress, mismo día. El StickS3 abierto con 250 + 40, el StickC Plus SE con 90 + 30 (de 2,781 a 2,782 s sin mapear, de 2,017 a 2,018 s mapeado). En el StickS3 endurecido, la carga de la lista por sí sola pasó de 1.008 a 376 ms."
+  ariaLabel="Dos filas. StickS3 abierto, llavero lleno, desbloqueo por consola: 3,39 segundos con lectura sin mapear, 2,08 segundos con el mapeo en memoria. StickC Plus SE, llavero lleno: 2,78 segundos sin mapear, 2,02 segundos mapeado."
+  rows={[
+    { label: "StickS3 (abierto), 250\u00a0+\u00a040", before: 3.39, after: 2.076, lowerIsBetter: true },
+    { label: "StickC Plus SE, 90\u00a0+\u00a030", before: 2.782, after: 2.018, lowerIsBetter: true },
+  ]}
+/>
+
+Lo que queda en una placa S3 es sobre todo la pantalla y la lista, y de las dos solo la lista escala con el llavero. En la campaña del 2026-12-04, desde la pantalla de PIN en sesión, el tramo desde el final de la derivación hasta el primer fotograma de la lista de HOME, veredicto de 600 ms incluido, tardó 987 ms en el T-Deck con 30 + 10 y 1.293 ms con su llavero lleno, y 1.539 y 2.412 ms en el Core2 v1.3; la carga de la lista por sí sola fue de 324 y 628 ms en el T-Deck y de 814 y 1.680 ms en el Core2 v1.3. Dos hallazgos menores del mismo trabajo van aquí porque acotan qué más se podría recortar:
+
+- **Abrir el llavero antes ahorraría poco.** `VaultStore::begin()` por sí solo (montaje, comprobación de estructura, `meta.bin`) cuesta de 27 a 177 ms con el llavero lleno: 26,8 ms en el CoreS3 SE a 240 MHz, 176,7 ms en el StickS3 al reloj base de 80 MHz con el que abría entonces, lo mismo tras un reinicio que en sesión con un margen de 2 ms (medido, 2026-11-14). Empezarlo antes del último dígito ahorraría como mucho eso, y en la campaña del 2026-12-04 la ruta de consola tardó de 17 a 70 ms desde su reloj subido hasta la derivación, montaje incluido.
+- **La pantalla ralentiza un poco la derivación.** En el S3, la derivación resultó más lenta desde la pantalla de PIN que desde la consola mientras se pintaba el anillo: 1.505 frente a 1.424 ms en el CoreS3 SE (5,7 %), 1.471 frente a 1.423 en el StickS3, ambos con el bucle port. La causa probable, no aislada, es que la UI pinta en el núcleo 1 mientras el worker deriva en el núcleo 0. Con el bucle ligero, la diferencia es de 830 a 831 frente a 826 a 827 ms en el CoreS3 SE (2026-12-04; 835 frente a 828 el 14 y 15 de noviembre).
+
+<Timeline
+  events={[
+    { date: "2026-07", title: "Recuentos subidos con el presupuesto de ~2 s", description: "175.000 en el S3, 40.000 en el ESP32 clásico; ESP-IDF 6.0.2." },
+    { date: "2026-08", title: "El recuento pasa a ser un flag de build", description: "Un valor [kdf] por familia de chip. Ni los recuentos de junio ni los de julio habían llegado a los builds de release: del 2026-06-17 al 2026-08-21 todos derivaron con un valor por defecto de 600.000 que nadie eligió." },
+    { date: "2026-10-12", title: "Aumento de reloj dentro de la derivación", description: "Cada derivación a 240 MHz (160 MHz en una placa clásica con el Wi-Fi activo)." },
+    { date: "2026-11-14", title: "Espera de verificación rehecha, luego mapeo en memoria", description: "El anillo se pinta desde la espera del worker; CoreS3 SE con el llavero lleno, de 5.403 a 4.386 ms. El mapeo llega a ocho placas esa noche." },
+    { date: "2026-11-21", title: "Bucle ligero en main", description: "175.000 iteraciones en unos 0,83 s en el S3, frente a 1,42 s." },
+    { date: "2026-11-27", title: "Veredicto de la cerradura", description: "600 ms en todas las superficies; los teclados esperaban 500 ms.", type: "milestone" },
+    { date: "2026-11-29", title: "Flash del Core2 v1.3 a 80 MHz", description: "Ruta de lectura del llavero en IRAM." },
+    { date: "2026-12-03", title: "ESP-IDF 6.1.1", description: "La toolchain pasa de ESP-IDF 6.0.3, y LittleFS de 1.22.1 a 1.23.4; la derivación tarda lo mismo. La campaña de nueve placas de esta página se cronometra con ella al día siguiente." },
+  ]}
+/>
+
+---
+
+## ¿Por qué el ESP32 clásico y el CoreInk son lentos por razones distintas?
+
+Porque les caen tres costes distintos, y solo uno es criptografía.
+
+<Table title="Tres placas lentas, tres costes">
+  <thead>
+    <tr>
+      <th scope="col">Placa</th>
+      <th scope="col">Lo que paga</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Todas las placas ESP32 clásicas</td><td>SHA-256 por software: 40.000 iteraciones en unos 1,5 s, frente a 175.000 en unos 0,83 s en el S3</td></tr>
+    <tr><td>CoreInk</td><td>Su e-paper: un primer fotograma de unos 1,9 a 2,1 s o de 0,15 a 0,3 s, según qué refresco le toque a la ejecución</td></tr>
+    <tr><td>Core2 v1.3</td><td>Su flash: un llavero de 112 páginas que no cabe en la ventana de 64 páginas, así que cada lectura va a la flash</td></tr>
+  </tbody>
+</Table>
+
+**El ESP32 clásico paga el SHA-256 por software.** El S3 ejecuta 175.000 iteraciones del bucle ligero en su motor SHA en un tiempo de 826 a 831 ms. El chip clásico ejecuta 40.000 iteraciones del núcleo SHA-256 propio del firmware en IRAM en unos 1,5 s: de 1.497 a 1.504 ms en los StickC Plus2, Plus SE y Plus 1.1 y en el CoreInk, de 1.564 a 1.566 ms en el Core2 v1.3, de 37,4 a 39,2 µs por iteración (medido, 2026-12-04). Deriva menos de una cuarta parte de las iteraciones en casi el doble de tiempo. El motor SHA del chip clásico haría la misma derivación unas cuatro veces más deprisa, pero esa ruta solo existe como medida de banco; el [artículo 017](/es/blog/017-pbkdf2-esp32-s3-sha-engine/#el-motor-clásico-397x-en-el-banco-en-ningún-sitio-en-producción) explica por qué no se usa en producción. {UNLOCK.say.plus2Gap}
+
+El StickC Plus2 va unos 0,1 s por detrás del Plus 1.1 y el Plus SE con la misma derivación (1.784 frente a 1.684 ms desde la consola con 30 + 10). Sus trazas sitúan la diferencia en las lecturas de flash, no en la clave: 52 frente a 26 ms antes de la derivación, cada unidad de la lista unas 1,45 veces más larga (un segmento de índice, 12,2 frente a 8,4 ms; el segmento de 2FA, 70 frente a 49 ms) y el primer fotograma de HOME, 70 frente a 45 ms. La causa probable es el reloj de la flash. Desde la actualización de la toolchain del 3 de diciembre, el Plus 1.1 y el Plus SE leen su llavero mapeado en memoria a 80 MHz, mientras que la PSRAM integrada en el encapsulado del Plus2 devuelve el bus compartido a 40 MHz al arrancar, y su búfer de pantalla vive en esa PSRAM. El CoreInk, un ESP32 clásico sin PSRAM cuya flash sigue a 40 MHz, lee como el Plus2 (de 33 a 35 ms antes de la derivación, un segmento de índice de 9,6 a 11,2 ms, el segmento de 2FA 67 ms). El propio Plus2 no se ralentizó (1.817 ms en la misma celda el 27 de noviembre); los otros dos se aceleraron. Esto se ha deducido de las imágenes y del código fuente de ESP-IDF, no se ha medido por separado.
+
+**El CoreInk paga su e-paper.** Su primer fotograma de la lista incluye un refresco del panel, y qué refresco le toca varía con la ejecución. Es un refresco completo siempre que el panel acaba de salir de su forma de onda rápida, porque salir de ella fuerza uno; por qué salió de ella en esas ejecuciones no está en las trazas. En la ejecución con el llavero lleno del 2026-11-14 fue el refresco completo lento, unos 2,1 s, en sesión, y el rápido, de unos 0,2 a 0,3 s, tras un reinicio (5.360 frente a 3.653 ms); {UNLOCK.say.coreInkReset}. En un banco de lectura, el primer fotograma tardó 2.100 ms con 30 + 10 y con 45 + 15, y 221 ms con 90 + 30, por las dos rutas, y por eso el llavero más lleno se desbloqueó antes. En la campaña del 2026-12-04, en las celdas en las que el primer fotograma de HOME salió como un refresco completo del e-paper (1.900 ms), de 2,2 a 3,0 s del desbloqueo llegaron después de la derivación: las cuatro celdas con 30 + 10 (2.240 y 2.279 ms desde la consola, 2.858 y 2.895 ms desde la pantalla de PIN) y la pantalla de PIN en sesión con el llavero lleno (3.008 ms). Donde HOME salió como un refresco parcial rápido de 145 ms, esa misma parte tardó de 0,5 a 0,6 s desde la consola y 1,2 s desde la pantalla de PIN tras un reinicio, y por eso el desbloqueo con el llavero lleno tras un reinicio (3.086 ms) fue más rápido que el hecho en sesión (4.908 ms); la mediana por consola en sesión con el llavero lleno, 2.171 ms, oculta ejecuciones de 2.046 a 3.923 ms. Sus cifras desde la pantalla de PIN también se quedan cortas en al menos unos 40 ms: su línea `Digit N locked` se registra después de un volcado de 145 ms al e-paper, así que su ventana de dial se abre tarde, en una cantidad que los datos no permiten medir con exactitud. Su ruta de consola se salta las esperas de la pantalla de PIN pero sigue terminando en ese primer fotograma, y {UNLOCK.say.coreInkConsole}. Durante la espera de verificación el CoreInk muestra un anillo completo fijo y no repinta nada, porque cada refresco parcial rápido de su e-paper tarda de 143 a 236 ms en esta campaña (el comentario del firmware en `unlock_feedback.h` lo cifra en unos 245 ms). Sus cifras son lo que muestra esa placa, no lo que cuesta el llavero.
+
+**El Core2 v1.3 paga su flash.** Es la única placa de la flota cuyo llavero no está mapeado en memoria. Su llavero ocupa 112 páginas, que no caben en la ventana de datos de 64 páginas del ESP32 clásico, así que lee sin mapear: una lectura de flash por cada lectura de LittleFS. Las otras ocho placas mapean el llavero entero. En la campaña del {UNLOCK.asOf}, {UNLOCK.say.core2Wait}. {UNLOCK.say.core2Then}
+
+---
+
+## ¿Qué aportó el arreglo de la flash del Core2 v1.3?
+
+El primer paso fue averiguar en qué se iba su tiempo de LittleFS. Un build con sonda contó cada llamada a LittleFS y su coste en la ruta de consola, tres ejecuciones por fila, cada una el primer desbloqueo tras un reinicio (medido, 2026-11-28, `tdeck_stress` y `core2_v13_stress` en una rama sobre main con instrumentos solo de depuración):
+
+<PhaseBars
+  title="Desbloqueo por consola por coste, T-Deck frente a Core2 v1.3 (medido, 2026-11-28)"
+  labelHeader="Placa, llenado"
+  unit=" ms"
+  segments={[
+    { label: "Búsquedas de LittleFS", tone: 2 },
+    { label: "Lecturas de datos de LittleFS", tone: 3 },
+    { label: "Otras llamadas de LittleFS", tone: 5 },
+    { label: "Derivación", tone: 1 },
+    { label: "Otra criptografía", tone: 4 },
+  ]}
+  remainderLabel="Resto (desbloqueo menos lo anterior)"
+  markers={[{ value: 3000, label: "3 s" }]}
+  highlightAbove={3000}
+  rows={UNLOCK.storage}
+  caption="Desbloqueo con el reloj del host; los costes, como sumas del dispositivo. En el Core2 v1.3 el resto incluye la parada de su consola a 115.200 baudios. Como todas las cifras de consola anteriores al 2026-11-29, estas incluyen un segundo montaje del llavero que la pantalla de PIN nunca hacía. Las filas del Core2 v1.3 son anteriores al cambio a 80 MHz de más abajo, y ninguna es el mínimo de esa placa."
+  ariaLabel="Barras horizontales apiladas de un desbloqueo por consola dividido por coste en el T-Deck y el Core2 v1.3 con tres llenados. En el T-Deck, LittleFS tarda de unos 0,25 a 0,46 segundos. En el Core2 v1.3, solo las búsquedas de LittleFS tardan de 1,7 a 3,4 segundos, más que la derivación. Las cifras están en la lista desplegable bajo el gráfico."
+/>
+
+Nueve décimas partes del tiempo de LittleFS se van en **encontrar** ficheros, no en leerlos. Con el llavero lleno, un desbloqueo hace 313 llamadas a `lfs_stat`, 122 aperturas, 139 llamadas a `lfs_getattr` y 782 lecturas. {UNLOCK.say.lfsCost} {UNLOCK.say.readCost}
+
+El seguimiento atribuyó ese coste de lectura a la disposición del código de la imagen, **dónde estaba en la flash el código de la ruta de lectura**, y descartó el reloj de la CPU: las 2.301 llamadas de cada desbloqueo se ejecutan a 240 MHz y ninguna cambia el reloj a mitad. Grabada de nuevo, esa imagen seguía leyendo a 124,2 µs, así que el coste es suyo; pero no se puede reconstruir, y en el árbol actual 8 KB de relleno solo movieron cada lectura de 87,6 a 90,0 µs, así que una prueba con relleno muestra el tipo de efecto sin reproducir su tamaño. Dos cambios llegaron a main el 2026-11-29: las tres funciones de la ruta de lectura del llavero pasaron a IRAM, lo que solo afecta a los builds que leen el llavero sin mapear (hoy, solo el Core2 v1.3), y la flash del Core2 v1.3 pasó de 40 a 80 MHz (DIO). Medido en la ruta de consola bajo la misma sonda, primer desbloqueo tras un reinicio, llavero lleno (500 credenciales y 50 entradas 2FA), reloj del dispositivo, imágenes `_stress` con la tabla de particiones de depuración, cada cambio por separado y los dos juntos:
+
+<DeltaCompare
+  title="Core2 v1.3, llavero lleno, desbloqueo por consola: ruta de lectura en IRAM y flash a 80 MHz (medido, 2026-11-29)"
+  unit=" s"
+  caption="Desbloqueos por consola bajo la sonda de LittleFS, medianas de cinco, cada uno el primero tras un reinicio; no son desbloqueos desde la pantalla de PIN. Referencia del mismo día: 4,674 s. La fila de OTA es la imagen con solo los 80 MHz en una placa actualizada por OTA, que conserva su antiguo bootloader de 40 MHz: mide lo mismo que una grabada por cable. La imagen fusionada no se ha medido por OTA. Marcas de tiempo activadas, como en la flota."
+  ariaLabel="Cinco filas en el Core2 v1.3 con el llavero lleno, desbloqueo por consola, frente a una referencia de 4,674 segundos: solo la ruta de lectura en IRAM, 4,623 segundos; solo la flash a 80 megahercios, 4,163; solo la flash a 80 megahercios en una placa actualizada por OTA con su bootloader antiguo, 4,164; los dos, como en main, 4,136. La parte de LittleFS del desbloqueo con los dos cambios pasó de 2,311 a 1,995 segundos."
+  rows={UNLOCK.core2Fix}
+/>
+
+{UNLOCK.say.core2Read} El modo Quad I/O habría ido más lejos, hasta {UNLOCK.say.core2Qio}, y se dejó fuera porque no se pudo comprobar el chip de flash de esta placa (no se pudo leer su hoja de datos; la unidad de banco ya tiene puesto el bit de habilitación quad del chip, lo que no demuestra que lo ponga el bootloader; y una placa actualizada por OTA acabaría con la caché en DIO y el driver en QIO). El resultado sigue por encima del tope de 3 s, y es una cifra de consola bajo la sonda. La campaña del 2026-12-04, que tiene los dos cambios de la flash, cronometró la ruta real: 3.769 ms con 30 + 10, y 4.575 ms en sesión y 5.386 ms tras un reinicio con el llavero lleno (500 + 50), aún por encima del tope. Lo que el cambio no elimina son las búsquedas. Las otras dos opciones sobre la mesa eran preguntar menos veces a LittleFS, algo que nadie ha medido, y sustituirlo por un almacén de registros propio del firmware, estimado a partir de la imagen de banco del 2026-11-28 en un desbloqueo por consola de unos 2,6 a 2,8 s en esta placa. Una revisión del sistema de ficheros recomendó quedarse con LittleFS, y así lo decidí el 2026-11-29. Un almacén propio del firmware gastaría más bloques de flash por credencial y tendría techos de capacidad más bajos; en seguridad solo añadiría ocultar lo lleno que está el llavero en un volcado de una placa endurecida, una fuga ya aceptada. Lo que el firmware más quiere de un almacén propio, borrar lo que una escritura ha dejado obsoleto y acotar lo que queda en la flash, se puede conseguir en LittleFS barriendo sus bloques libres, algo que se probó en un PC contra el LittleFS real. Lo que queda por recortar son las búsquedas, y eso pasa por preguntar menos veces a LittleFS.
+
+---
+
+## ¿Qué pasó al desactivar las marcas de tiempo de los ficheros?
+
+LittleFS puede guardar la fecha de modificación de cada fichero como atributo, y el valor por defecto del componente, `CONFIG_LITTLEFS_USE_MTIME`, lo activa en toda la flota. Nada en el firmware lo lee nunca. Cada `lfs_getattr` del recuento de arriba es una búsqueda que una placa sin la opción no haría, así que desactivarla parecía un ahorro gratis, y una primera ejecución el 2026-11-28 pareció confirmarlo: una imagen solo de banco con la opción desactivada llevó el desbloqueo por consola con el llavero lleno del Core2 v1.3 de 5.938 a 4.227 ms y el del T-Deck de 1.685 a 1.588 ms. El par del T-Deck salió de una sesión aparte. En el Core2 v1.3, solo unos 0,8 s de esa diferencia de 1,7 s eran la opción (139 llamadas a `lfs_getattr` y 1.402 lecturas ahorradas); el resto llegó con las lecturas de flash más baratas de esa imagen, el efecto de la colocación del código de arriba.
+
+La imagen solo añadiría una línea a la configuración del firmware:
+
+<Code lang="text" title="La línea de configuración que añade la imagen del experimento (no está en main)">
+```text
+# CONFIG_LITTLEFS_USE_MTIME is not set
+```
+</Code>
+
+Una segunda ejecución, más limpia, el 2026-11-29, separó las dos cosas que cambia esa línea: la **imagen** que lee el llavero, y el **llavero** que lee, que lleva el atributo o no según qué imagen lo escribió. Desbloqueos por consola bajo la misma sonda, medianas de cinco, cada uno el primero tras un reinicio, reloj del dispositivo, imágenes `_stress` de main anteriores al cambio de la flash del Core2 v1.3:
+
+<Matrix
+  title="Desbloqueo según cómo se escribió el llavero y qué imagen lo lee (ms, medido)"
+  rowHeader="Llavero"
+  cols={["Imagen con marcas", "Imagen sin marcas"]}
+  rows={UNLOCK.mtime.rows}
+  cells={UNLOCK.mtime.cells}
+  highlight={[[0, 0], [1, 1], [2, 0], [3, 1]]}
+  caption="Filas: cómo se escribió el llavero, con las marcas de tiempo activadas o desactivadas. Columnas: la imagen que lo lee. Resaltados: el ajuste actual de la opción (un llavero escrito con marcas de tiempo, leído por una imagen que las tiene) y el estado en el que acabaría una placa que saliera sin ellas (ambos sin marcas). Llavero lleno, desbloqueos por consola. Las cifras del Core2 v1.3 son anteriores a su cambio a 80 MHz; las marcas de tiempo desactivadas y la flash a 80 MHz nunca se midieron juntas. El llavero del Core2 v1.3 escrito sin marcas de tiempo midió lo mismo en dos llenados separados del mismo llavero lleno."
+  ariaLabel="Una cuadrícula de tiempos de desbloqueo en milisegundos. T-Deck: un llavero escrito con marcas de tiempo se desbloquea en 1.689 con una imagen que las tiene y en 1.589 con una imagen sin ellas; un llavero escrito sin ellas se desbloquea en 1.848 y 1.707. Core2 v1.3: un llavero escrito con ellas, 4.625 y 4.224; escrito sin ellas, 5.755 y 5.087."
+/>
+
+Sobre un llavero escrito **con** las marcas de tiempo, la imagen sin ellas ayuda: 0,1 s en el T-Deck, 0,4 s en el Core2 v1.3. Sobre un llavero escrito **sin** ellas, las dos imágenes leen más despacio que sobre el otro llavero. Así que la comparación justa es la diagonal: una placa distribuida sin la opción acabaría con llaveros escritos sin ella, leídos por una imagen sin ella, y eso se estabiliza en 5.087 ms en el Core2 v1.3 frente a 4.625 con las marcas de tiempo activadas (con la imagen anterior al cambio de la flash a 80 MHz, y un llavero distinto del de la referencia de 4,67 s de arriba), unos 0,46 s **más lento**, y en 1.707 frente a 1.689 ms en el T-Deck, unos 0,02 s más lento.
+
+La causa probable, no aislada, es cómo guarda LittleFS sus metadatos. Sin el atributo cada escritura es más pequeña, así que el sistema de ficheros compacta sus metadatos con menos frecuencia y cada búsqueda recorre un log más largo: en el Core2 v1.3, un llavero escrito sin las marcas de tiempo necesita 23.690 lecturas de flash por desbloqueo frente a 20.256 con ellas. El cambio no se fusionó y la opción sigue activada en toda la flota. Se cuenta aquí como lo que fue: un experimento que no salió como se esperaba, no un ahorro.
+
+---
+
+## ¿Y una placa endurecida?
+
+En un StickS3 endurecido, el llavero está en una partición cifrada, y las únicas cifras de desbloqueo son anteriores al bucle ligero. Vienen de la imagen endurecida del banco (Secure Boot con la clave del banco, cifrado de flash en modo de desarrollo, vinculación al dispositivo, una consola de depuración), no de una imagen `_secure` de producción. Con la antigua derivación de 1.423 ms y una lectura sin mapear, los desbloqueos por consola tras un reinicio midieron de 3.025 a 3.323 ms con 30 + 10, de 3.332 a 3.897 con 125 + 20 y de 4.255 a 4.261 con 250 + 40 (desde una región recién borrada, 2026-11-03; desde el estado inicial de producción de la partición, 0xFF escrito por la ruta cifrada y luego un arranque de formateo, 2026-11-04 y 07: de 3.060 a 4.329 ms; los dos puntos de partida se midieron en builds distintos). Mapear el llavero bajó cada lectura de 79-80 µs a 2 µs, y en el banco de lectura del 2026-11-14 (builds de banco de esa imagen con los unflags de `[stress]`), con 250 + 40:
+
+<DeltaCompare
+  title="StickS3 endurecido, 250 + 40: lectura sin mapear frente a mapeo en memoria (medido, 2026-11-14)"
+  unit=" s"
+  caption="Los dos antes del bucle ligero (1.423 ms de derivación). Consola: mediana de cinco tras un reinicio. Desde el último dígito: tres ejecuciones de cada lectura en la pantalla de PIN de ese día, de 5,672 a 5,679 s sin mapear y de 3,886 a 3,894 s mapeado, antes de que se rehiciera la espera de verificación."
+  ariaLabel="Dos filas en el StickS3 endurecido con 250 credenciales y 40 entradas 2FA. Desbloqueo por consola: 3,02 segundos sin mapear, 2,008 segundos con el mapeo en memoria. Desde el último dígito: 5,68 segundos sin mapear, 3,89 segundos mapeado."
+  rows={[
+    { label: "Ruta de consola", before: 3.02, after: 2.008, lowerIsBetter: true },
+    { label: "Desde el último dígito", before: 5.676, after: 3.89, lowerIsBetter: true },
+  ]}
+/>
+
+La unidad endurecida no se ha vuelto a medir con el bucle ligero. Restar los 0,6 s del bucle ligero a 2.008 ms da una estimación, no una cifra, y nunca se ha separado cuánto del desbloqueo endurecido es LittleFS. La vinculación al dispositivo del [artículo 012](/es/blog/012-device-bound-key-derivation/), `bindKek()`, un HKDF después de PBKDF2, no entra en la línea `kdf:` (su coste cae en lo que viene después de la derivación) y nunca se ha medido por separado. No se ha cronometrado ninguna imagen `_secure`.
+
+---
+
+## ¿Qué se ha medido, y sobre qué?
+
+<CheckList title="Evidencia, por etiqueta">
+<li data-check="check">**Medido**: las rutas real y de consola en nueve placas con 30 + 10 y con el llavero lleno de cada placa, en sesión y tras un reinicio, el 2026-12-04 con ESP-IDF 6.1.1. Como registro histórico fechado, con ESP-IDF 6.0.3: la campaña de 30 + 10 del 2026-11-27; las rutas reales con el llavero lleno del 2026-11-14 y 15; el desglose por fases del 2026-11-14; la apertura del llavero por sí sola; los recuentos de llamadas a LittleFS del 2026-11-28; el cambio de la flash del Core2 v1.3 y el experimento de las marcas de tiempo, documentados el 2026-11-29; las lecturas sin mapear y mapeadas del StickS3 endurecido; las cifras del orden del reloj y del segundo montaje del T-Deck del 2026-11-29. Todo con imágenes `_stress`, y la imagen con consola de depuración del StickS3 endurecido con el recuento de producción.</li>
+<li data-check="warning">**Calculado**: la división de cada barra en derivación, consola y pantalla; la parte de esperas fijas del StickS3; el margen de cada placa hasta el tope; la diagonal de la cuadrícula de marcas de tiempo.</li>
+<li data-check="warning">**Estimado**: las estimaciones de desbloqueo del 2026-07-06 con los recuentos antiguos, y los tiempos de derivación de julio con los nuevos; unos 2,6 a 2,8 s para el Core2 v1.3 con un almacén de registros propio (a partir de la imagen de banco del 2026-11-28); el desbloqueo endurecido con el bucle ligero.</li>
+<li data-check="optional">**No medido**: una imagen `_release` o `_secure` (el StickS3 endurecido de banco se cronometró por última vez el 14 de noviembre, con una imagen de depuración de esa configuración y la derivación anterior, así que no con el bucle ligero); el dedo de una persona en cualquier placa (cada entrada se inyectó por la línea serie, que queda dentro de la ventana cronometrada en las placas táctiles y con teclado); un llavero escrito de una pasada, o uno en uso, con este firmware; un desbloqueo tras el reposo de producción en lugar de un reinicio por software; lo que quitó cada cambio desde el 27 de noviembre por separado, salvo el orden del reloj y el montaje único por consola del T-Deck, el cambio de la flash del Core2 v1.3 (29 de noviembre, por consola) y la derivación de clave a través del cambio de ESP-IDF; el Core2 v1.3 con la fecha de modificación de LittleFS desactivada, desde la pantalla de PIN; la imagen fusionada del Core2 v1.3 (ruta de lectura en IRAM, flash a 80 MHz) en una placa actualizada por OTA; Quad I/O entregado por OTA, o en cualquier placa o campaña que no sea la del Core2 v1.3 del 29 de noviembre; el coste propio de la vinculación al dispositivo.</li>
+</CheckList>
+
+La campaña del 4 de diciembre es el primer cronometraje de main en toda la flota con los cambios que llegaron después de la campaña del 27 de noviembre (el orden del reloj y el montaje único de la consola del T-Deck, y la flash del Core2 v1.3, se cronometraron cada uno por su cuenta el 29 de noviembre). En la ruta de la pantalla de PIN son el reloj subido antes del montaje en todas las placas, la comprobación de la época del secreto que ahora hace cada desbloqueo antes de la derivación (llegó con la rotación del cambio de PIN), el contador de intentos escrito en un solo commit de NVS en lugar de cuatro, la limpieza, al montar, de un fichero temporal de `meta.bin` que quedó a medias, la marca de Kleidos dibujada de una pasada, los logotipos de marcas redibujados y guardados en un formato más pequeño, un nuevo icono para la pestaña Pass, la flash del Core2 v1.3 a 80 MHz con su ruta de lectura sin mapear en IRAM, y el paso a ESP-IDF 6.1.1 con LittleFS 1.23.4. El desbloqueo por consola también dejó de montar dos veces: ahora lee las listas con su propio montaje, como siempre hizo la pantalla de PIN.
+
+---
+
+## Los costes y límites honestos
+
+<CheckList title="Lo que aceptas con este diseño">
+<li data-check="warning">**0,8 s de cada desbloqueo con dial son ritmo**, no trabajo ([por qué](#por-qué-08-s-de-cada-desbloqueo-con-dial-son-fijos-y-por-qué-se-quedan-así)). Acortarlos haría el desbloqueo más rápido y haría más difícil fiarse de la pantalla.</li>
+<li data-check="warning">**El contador de intentos se escribe en NVS antes de cada derivación.** Un corte de corriente a mitad del desbloqueo cuesta un intento; nunca regala uno.</li>
+<li data-check="warning">**La imagen de release no está cronometrada.** Todas las cifras son de una imagen con consola de depuración, con log de depuración y la traza de desbloqueo, y una imagen de release difiere en más que eso.</li>
+<li data-check="warning">**El ESP32 clásico no usa el motor SHA en producción**, así que sus desbloqueos pagan unos 1,5 s de SHA-256 por software.</li>
+<li data-check="warning">**El Core2 v1.3 no puede mapear su llavero**, y sus búsquedas de LittleFS siguen siendo su mayor coste tras el cambio de la flash.</li>
+<li data-check="warning">**El desbloqueo del CoreInk depende de qué refresco haga el e-paper**, hasta en unos 2 s.</li>
+<li data-check="warning">**LittleFS se queda**, y también sus marcas de tiempo por fichero ([por qué](#qué-pasó-al-desactivar-las-marcas-de-tiempo-de-los-ficheros)). Una revisión del sistema de ficheros recomendó conservarlo, y así lo decidí el 2026-11-29: un almacén propio del firmware costaría más bloques por credencial, y borrar los datos obsoletos se puede hacer en LittleFS barriendo sus bloques libres.</li>
+<li data-check="check">**El factor de trabajo se queda en 175.000 y 40.000** mientras todo el desbloqueo no pase de 3 s; subirlo es una decisión aparte frente a ese tope.</li>
+</CheckList>
+
+---
+
+## Cierre: un presupuesto para toda la cadena, no para una fase
+
+En julio, el presupuesto del desbloqueo era una frase sobre PBKDF2: elegir el recuento que tarda unos 2 s. Tenía sentido mientras la derivación era, según la estimación de julio, más de cuatro quintas partes del desbloqueo. En noviembre la derivación del S3 era una fracción de segundo, y el presupuesto tuvo que convertirse en una afirmación sobre todo el recorrido; por eso el tope es ahora de 3 s desde un PIN correcto hasta la lista.
+
+Medido así, el desbloqueo deja de ser un problema de criptografía. En las placas S3, el ritmo deliberado de la pantalla es ahora del mismo orden de tiempo que la derivación. Las placas clásicas pagan unos 1,5 s por un hash por software, lo que por sí solo aún deja margen bajo el tope. Las dos que se pasan del tope con cualquiera de los dos llaveros lo hacen por razones que un KDF más rápido nunca tocaría: un panel de e-paper que elige su propio refresco, y un llavero demasiado grande para la ventana de memoria de su chip, leído a través de un sistema de ficheros que pasa nueve décimas partes de su tiempo buscando ficheros. El arreglo para el segundo, de momento, fue hacer más rápida la flash, y la única idea que parecía un ahorro gratis, quitar las marcas de tiempo de los ficheros, hizo más lento el estado estable. En la campaña del 4 de diciembre, siete de las nueve placas se desbloquean en 3 s o menos con 30 + 10 y seis con el llavero lleno; el StickC Plus2 se pasa con el llavero lleno, en 37 ms en sesión y 157 ms tras un reinicio, y el Core2 v1.3 y el CoreInk se pasan con cualquiera de los dos.

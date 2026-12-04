@@ -50,6 +50,22 @@ export interface EstreeNode {
   quasis?: { value?: { cooked?: string } }[];
   expression?: EstreeNode;
   body?: EstreeNode[];
+  /** `export const …`: the declaration an export statement wraps. */
+  declaration?: EstreeNode;
+  /** `const a = …, b = …`: the declarators of a variable declaration. */
+  declarations?: EstreeNode[];
+  /** `const` / `let` / `var`, for a variable declaration. */
+  kind?: string;
+  /** Left side of a declarator. */
+  id?: EstreeNode;
+  /** Right side of a declarator. */
+  init?: EstreeNode;
+  /** `a` in `a.b` or `a[0]`. */
+  object?: EstreeNode;
+  /** `b` in `a.b`, `0` in `a[0]`. */
+  property?: EstreeNode;
+  /** Whether a member access is bracketed (`a[0]`) rather than dotted. */
+  computed?: boolean;
 }
 
 /** A JSX attribute: `foo="bar"`, `foo={expr}` or `{...spread}`. */
@@ -89,7 +105,7 @@ export interface MarkdownContext {
    * caller passed to `mdxToMarkdown`.
    *
    * A module that builds headings itself must go through this rather than
-   * emitting a `#` run of its own. The same body is published two ways — as a
+   * emitting a `#` run of its own. The same body is published two ways: as a
    * standalone document, where its `<h2>` is a top-level section, and nested
    * under a heading the corpus builder wrote, where that `<h2>` has to sit
    * below it. Only the caller knows how deep the document was nested, so the
@@ -101,7 +117,7 @@ export interface MarkdownContext {
 /** What a `<Name>.md.ts` module default-exports. */
 export interface ComponentMarkdown {
   /**
-   * Tag name(s) this module handles. An array registers aliases — a barrel
+   * Tag name(s) this module handles. An array registers aliases: a barrel
    * component whose sub-tags share one file, such as the terminal session.
    */
   tag: string | string[];

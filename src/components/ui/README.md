@@ -46,6 +46,7 @@ This directory contains all the reusable UI components for the jmrp.io blog/webs
 | [TimingDiagram](#timingdiagram)     | Digital waveforms (SVG)        | SPI/I²C/UART, bus timing                    |
 | [EncodingDiagram](#encodingdiagram) | Token → bytes                  | UTF-8, base64, varint                      |
 | [DeltaCompare](#deltacompare)       | Before/after metric bars       | Optimization results                       |
+| [PhaseBars](#phasebars)             | Stacked phase bars + reference lines | Latency breakdowns, budgets per board |
 | [LayerStack](#layerstack)           | Stacked HW/SW layers           | OSI, firmware stack, abstraction levels    |
 | [CallStack](#callstack)             | Call frames + growth           | Recursion, calling conventions             |
 | [Matrix](#matrix)                   | Labelled 2-D grid              | Lookup tables, bitmaps, matrices           |
@@ -1190,6 +1191,34 @@ import DeltaCompare from "@components/ui/DeltaCompare.astro";
 **Props:** `rows[]` (`{ label, before, after, lowerIsBetter? }`), `unit?: string`, `title?`, `caption?`, `ariaLabel?`.
 
 **When to use:** Optimization results (flash saved, `sizeof` shrunk, latency).
+
+### PhaseBars
+
+Horizontal stacked bars: one row per subject, each split into named phases that share one legend and one scale, with optional reference lines (a budget, a cap) through every row. A row's `total` may exceed its phases' sum; the difference is drawn as a hatched remainder with its own legend entry (time measured but not attributed, or the rest of a whole of which only one phase was measured). With `cumulative`, `values` are running totals (each phase's end), so a row can be copied from a bench's timestamps. The bars are `aria-hidden`; a zero-JS `<details>` below holds the same figures as one card per row (a `<dl>` of phase and duration), which fits a phone where a wide table would not.
+
+```mdx
+import PhaseBars from "@components/ui/PhaseBars.astro";
+
+<PhaseBars
+  title="Unlock, by phase"
+  unit=" ms"
+  cumulative
+  segments={[{ label: "Derivation" }, { label: "Console path" }]}
+  remainderLabel="Screen and input"
+  markers={[{ value: 2000, label: "2 s" }, { value: 3000, label: "3 s" }]}
+  highlightAbove={3000}
+  rows={[
+    { label: "Board A", values: [828, 1092], total: 2046, note: "dial" },
+    { label: "Board B", values: [1565, 2781], total: 4170, note: "touch" },
+  ]}
+/>
+```
+
+**Props:** `segments[]` (`{ label, tone? }`, tone 1 to 8 picks a `--dg-cat-*` color), `rows[]` (`{ label, values: number[], total?, note? }`), `cumulative?: boolean`, `remainderLabel?: string`, `markers?: { value, label }[]`, `highlightAbove?: number`, `max?: number`, `unit?: string`, `labelHeader?: string` (first column of the markdown twin's table), `title?`, `caption?`, `ariaLabel?`.
+
+**When to use:** "how long in total and which phase is it" across several subjects: latency per board, build time per stage, request time per hop. A single before/after per metric is `DeltaCompare`; one value per row is `BarChart`.
+
+**Data at the top of a post:** the props may name a binding of the MDX file itself (`rows={DATA.boards}` after `export const DATA = { ... }`); the markdown twin resolves `export const` literals, so figures that will be re-measured can live in one object.
 
 ### LayerStack
 

@@ -18,7 +18,7 @@ import type {
  * The previous converter walked the file line by line and left every
  * component tag in the output, because rewriting them from text meant
  * re-implementing a JSX parser: multi-line props, nested quotes, template
- * literals, and — the reason the old code refused to try — angle brackets
+ * literals, and, the reason the old code refused to try, angle brackets
  * that are not tags at all. `<CLIENT_PRIVATE_KEY>` appears in the prose of
  * post 007 inside an inline code span, and `# comment` lines appear inside
  * shell fences. A line scanner protects those with heuristics (column
@@ -28,8 +28,8 @@ import type {
  *
  * ── Why the source is sliced rather than re-serialized ────────────────────
  * Every mdast node carries its byte offsets. Anything that is NOT a component
- * is emitted by slicing the original source, so prose, tables, lists and —
- * above all — fenced code keep their exact bytes. Only component ranges are
+ * is emitted by slicing the original source, so prose, tables, lists and,
+ * above all, fenced code keep their exact bytes. Only component ranges are
  * replaced. A mdast→markdown serializer would have to round-trip all of that
  * correctly, and every bug in it would corrupt a code sample.
  *
@@ -107,8 +107,8 @@ const INLINE_TYPES = new Set([
  * These are NOT components, so there is no `.astro` to put a `.md.ts` beside
  * and they have to live here. Without them the generic fail-safe keeps only
  * the text: 102 `<a>` lose their destination, 860 `<code>` lose their
- * backticks, and — the reason this is a correctness fix rather than a fidelity
- * one — `10<sup>4</sup>` collapses to "104", which is not a lost distinction
+ * backticks, and, the reason this is a correctness fix rather than a fidelity
+ * one, `10<sup>4</sup>` collapses to "104", which is not a lost distinction
  * but a false statement about a magnitude.
  */
 const HTML_INLINE: Record<string, (inner: string) => string> = {
@@ -142,8 +142,25 @@ function isScaffolding(node: MdxNode): boolean {
   return SCAFFOLDING_TYPES.has(node.type);
 }
 
+/**
+ * Values the MDX file binds itself with `export const NAME = <literal>`.
+ *
+ * Empty for every file that declares nothing, which is all of them but the
+ * ones that keep a page's figures in one object at the top (post 018 holds
+ * its pending per-board measurements that way, so a re-measurement edits one
+ * place). Without it a prop written as `rows={DATA.boards}` and a sentence
+ * written as `{DATA.say.cap}` would publish as nothing in the twin.
+ */
+type Scope = ReadonlyMap<string, unknown>;
+
+const NO_BINDINGS: Scope = new Map();
+
 /** Reads a string attribute, ignoring expression and spread attributes. */
-function readAttr(node: MdxNode, name: string): string | undefined {
+function readAttr(
+  node: MdxNode,
+  name: string,
+  scope: Scope = NO_BINDINGS,
+): string | undefined {
   for (const attribute of node.attributes ?? []) {
     if (attribute.type !== "mdxJsxAttribute" || attribute.name !== name) {
       continue;
@@ -153,8 +170,8 @@ function readAttr(node: MdxNode, name: string): string | undefined {
     // `foo` with no value is a bare boolean, not a string.
     if (value === null) return undefined;
     if (value && typeof value === "object") {
-      // `foo={"bar"}` — an expression that happens to be a string literal.
-      const literal = evaluateAttribute(attribute);
+      // `foo={"bar"}`: an expression that happens to be a string literal.
+      const literal = evaluateAttribute(attribute, scope);
       return typeof literal === "string" ? literal : undefined;
     }
   }
@@ -179,39 +196,66 @@ function readExprSource(node: MdxNode, name: string): string | undefined {
  * Evaluates a JSX expression attribute from the ESTree the MDX parser already
  * attached to it.
  *
- * Component props here are hand-written JavaScript literals — unquoted keys,
- * single quotes, trailing commas, template literals — so `JSON.parse` cannot
+ * Component props here are hand-written JavaScript literals, unquoted keys,
+ * single quotes, trailing commas, template literals, so `JSON.parse` cannot
  * read them. The obvious shortcut is `new Function`, and it is the wrong one:
  * it executes whatever it is handed. `remark-mdx` has already parsed the
  * expression into an ESTree (`value.data.estree`), so walking that and
  * accepting ONLY literal node types gives the same result with no evaluation
- * at all. Anything else — a call, an identifier, a spread — yields
- * `undefined`, and the component module falls back to its children.
+ * at all. Anything else, a call, a spread, an identifier the file did not
+ * bind with `export const`, yields `undefined`, and the component module
+ * falls back to its children.
+ *
+ * An identifier or a member access (`DATA.boards`, `DATA.rows[0]`) is
+ * resolved against `scope`, the literals the file's own `export const`
+ * statements declared. That is still a lookup, not an evaluation: the bound
+ * values were themselves read by this function.
  *
  * @param node - An ESTree node.
+ * @param scope - The file's own literal bindings.
  * @returns The literal value, or `undefined` when the node is not a literal.
  */
-function fromEstree(node: EstreeNode | undefined): unknown {
+function fromEstree(
+  node: EstreeNode | undefined,
+  scope: Scope = NO_BINDINGS,
+): unknown {
   if (!node) return undefined;
   switch (node.type) {
     case "Literal": {
       return node.value;
     }
     case "ArrayExpression": {
-      return (node.elements ?? []).map((element) => fromEstree(element));
+      return (node.elements ?? []).map((element) => fromEstree(element, scope));
     }
     case "ObjectExpression": {
-      return objectFromEstree(node);
+      return objectFromEstree(node, scope);
+    }
+    case "Identifier": {
+      return scope.get(node.name ?? "");
+    }
+    case "MemberExpression": {
+      return memberFromEstree(node, scope);
     }
     case "UnaryExpression": {
-      const value = fromEstree(node.argument);
+      const value = fromEstree(node.argument, scope);
       if (typeof value !== "number") return undefined;
       return node.operator === "-" ? -value : value;
     }
     case "TemplateLiteral": {
-      // Only a template with no interpolations is a literal.
-      if ((node.expressions ?? []).length > 0) return undefined;
-      return (node.quasis ?? []).map((q) => q.value?.cooked ?? "").join("");
+      // A template is a literal when every interpolation is one: a plain
+      // string or number, or a binding of the file's own that resolves to
+      // one. Anything else (a call, an unbound name) is not.
+      const parts: string[] = [];
+      for (const expression of node.expressions ?? []) {
+        const value = fromEstree(expression, scope);
+        if (typeof value !== "string" && typeof value !== "number") {
+          return undefined;
+        }
+        parts.push(String(value));
+      }
+      return (node.quasis ?? [])
+        .map((q, i) => (q.value?.cooked ?? "") + (parts[i] ?? ""))
+        .join("");
     }
     default: {
       return undefined;
@@ -223,23 +267,81 @@ function fromEstree(node: EstreeNode | undefined): unknown {
  * An object literal, as a plain object.
  *
  * @param node - An `ObjectExpression` node.
+ * @param scope - The file's own literal bindings.
  * @returns The object, with computed and spread properties skipped.
  */
-function objectFromEstree(node: EstreeNode): Record<string, unknown> {
+function objectFromEstree(
+  node: EstreeNode,
+  scope: Scope = NO_BINDINGS,
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const property of node.properties ?? []) {
     if (property.type !== "Property") continue;
     const key = propertyKey(property.key);
-    if (key) out[key] = fromEstree(property.value);
+    if (key) out[key] = fromEstree(property.value, scope);
   }
   return out;
 }
 
 /**
+ * `a.b` or `a[0]` over a bound literal: an own property only, so nothing on
+ * a prototype (`constructor`, `__proto__`) is ever reachable.
+ *
+ * @param node - A `MemberExpression` node.
+ * @param scope - The file's own literal bindings.
+ * @returns The property's value, or `undefined`.
+ */
+function memberFromEstree(node: EstreeNode, scope: Scope): unknown {
+  const target = fromEstree(node.object, scope);
+  if (target === null || typeof target !== "object") return undefined;
+  const key = node.computed
+    ? fromEstree(node.property, scope)
+    : node.property?.name;
+  if (typeof key !== "string" && typeof key !== "number") return undefined;
+  const name = String(key);
+  return Object.hasOwn(target, name)
+    ? (target as Record<string, unknown>)[name]
+    : undefined;
+}
+
+/**
+ * The literals bound by the file's top-level `const` statements, exported or
+ * not, in source order (a later one may name an earlier one).
+ *
+ * @param tree - The parsed MDX root.
+ * @returns Name → value, for the declarations whose value is a literal.
+ */
+function collectBindings(tree: MdxNode): Scope {
+  const scope = new Map<string, unknown>();
+  for (const child of tree.children ?? []) {
+    if (child.type !== "mdxjsEsm") continue;
+    for (const statement of child.data?.estree?.body ?? []) {
+      const declaration =
+        statement.type === "ExportNamedDeclaration"
+          ? statement.declaration
+          : statement;
+      if (
+        declaration?.type !== "VariableDeclaration" ||
+        declaration.kind !== "const"
+      ) {
+        continue;
+      }
+      for (const declarator of declaration.declarations ?? []) {
+        const name = declarator.id?.type === "Identifier" && declarator.id.name;
+        if (!name) continue;
+        const value = fromEstree(declarator.init, scope);
+        if (value !== undefined) scope.set(name, value);
+      }
+    }
+  }
+  return scope;
+}
+
+/**
  * The one expression an attached estree consists of, when it is exactly one.
  *
- * Both callers wrap a single expression — a JSX attribute and an MDX `{…}`
- * node — so anything else (no program, several statements, a declaration) is
+ * Both callers wrap a single expression, a JSX attribute and an MDX `{…}`
+ * node, so anything else (no program, several statements, a declaration) is
  * not a literal this renderer reads.
  *
  * @param program - The estree the MDX parser attached.
@@ -273,23 +375,35 @@ function propertyKey(key: EstreeNode | undefined): string {
  * The literal value of an expression attribute.
  *
  * @param attribute - The JSX attribute.
+ * @param scope - The file's own literal bindings.
  * @returns The value, or `undefined`.
  */
-function evaluateAttribute(attribute: MdxAttribute): unknown {
+function evaluateAttribute(
+  attribute: MdxAttribute,
+  scope: Scope = NO_BINDINGS,
+): unknown {
   const value = attribute.value;
   if (!value || typeof value !== "object") return undefined;
-  return fromEstree(soleExpression(value.data?.estree));
+  return fromEstree(soleExpression(value.data?.estree), scope);
 }
 
 /**
- * The string an MDX expression node evaluates to, when it is a plain literal.
+ * The text an MDX expression node evaluates to, when it is a plain literal or
+ * a binding of the file's own.
+ *
+ * A number prints as the page prints it, `String(value)`, with no grouping.
  *
  * @param node - An `mdxTextExpression` or `mdxFlowExpression` node.
- * @returns The string, or `undefined` when the expression is not a literal.
+ * @param scope - The file's own literal bindings.
+ * @returns The text, or `undefined` when the expression is not a literal.
  */
-function literalExpression(node: MdxNode): string | undefined {
-  const value = fromEstree(soleExpression(node.data?.estree));
-  return typeof value === "string" ? value : undefined;
+function literalExpression(
+  node: MdxNode,
+  scope: Scope = NO_BINDINGS,
+): string | undefined {
+  const value = fromEstree(soleExpression(node.data?.estree), scope);
+  if (typeof value === "string") return value;
+  return typeof value === "number" ? String(value) : undefined;
 }
 
 /** Concatenated visible text of a subtree, with markup dropped. */
@@ -324,7 +438,7 @@ function outermostElements(node: MdxNode): MdxNode[] {
  *
  * A slice starts at the node's first character, so the opening line arrives
  * with no indent while every following line keeps the two spaces it had inside
- * the component — which turns a flat list into a nested one. Restoring the
+ * the component, which turns a flat list into a nested one. Restoring the
  * first line's own indent and then dedenting by the common minimum fixes that
  * while preserving indentation that is structural, such as a nested list or
  * the body of a fenced block.
@@ -376,7 +490,7 @@ export function mdxToMarkdown(
     registry: Map<string, ComponentMarkdown>;
     /**
      * Levels to push a heading down by, for a body being nested under a
-     * heading the caller wrote. Zero — the default — publishes the body's own
+     * heading the caller wrote. Zero, the default, publishes the body's own
      * depths untouched, which is what a standalone document wants.
      *
      * This reaches the output only through `ctx.heading`, which is to say only
@@ -387,7 +501,7 @@ export function mdxToMarkdown(
      * without removing existing jobs` inside a `<TerminalSessionOutput>` is
      * terminal output that remark parses as an h1 and `TerminalSession` then
      * fences; rewriting it here turned that comment into `###` inside a code
-     * block. `<ToolInfo>` shifts its own `<h2>`–`<h4>` tags, where the
+     * block. `<ToolInfo>` shifts its own `<h2>` to `<h4>` tags, where the
      * distinction is unambiguous.
      */
     headingOffset?: number;
@@ -397,6 +511,7 @@ export function mdxToMarkdown(
   const headingOffset = options.headingOffset ?? 0;
   const source = body;
   const tree = PROCESSOR.parse(source) as MdxNode;
+  const scope = collectBindings(tree);
 
   const slice = (node: MdxNode): string => {
     const start = node.position?.start.offset;
@@ -408,14 +523,14 @@ export function mdxToMarkdown(
   const ctx: MarkdownContext = {
     locale: options.locale,
     siteUrl: options.siteUrl,
-    attr: readAttr,
+    attr: (node, name) => readAttr(node, name, scope),
     flag: (node, name) => {
       for (const attribute of node.attributes ?? []) {
         if (attribute.type !== "mdxJsxAttribute" || attribute.name !== name) {
           continue;
         }
         if (attribute.value === null) return true;
-        const raw = readExprSource(node, name) ?? readAttr(node, name);
+        const raw = readExprSource(node, name) ?? readAttr(node, name, scope);
         return raw === "true";
       }
       return false;
@@ -425,7 +540,7 @@ export function mdxToMarkdown(
         (a) => a.type === "mdxJsxAttribute" && a.name === name,
       );
       return attribute
-        ? (evaluateAttribute(attribute) as T | undefined)
+        ? (evaluateAttribute(attribute, scope) as T | undefined)
         : undefined;
     },
     text: (node) => plainText(node).trim(),
@@ -485,7 +600,7 @@ export function mdxToMarkdown(
 
     if (name === "a") {
       const inner = renderChildren(node);
-      const href = readAttr(node, "href");
+      const href = readAttr(node, "href", scope);
       return href ? `[${inner}](${href})` : inner;
     }
 
@@ -496,11 +611,13 @@ export function mdxToMarkdown(
   }
 
   function renderNode(node: MdxNode): string {
-    // `{"…"}` and `{`…`}` are how an author escapes MDX syntax — braces, angle
-    // brackets, a lone backtick — so the literal inside them is CONTENT. Only
+    // `{"…"}` and `{`…`}` are how an author escapes MDX syntax, braces, angle
+    // brackets, a lone backtick, so the literal inside them is CONTENT. Only
     // imports and `{/* … */}` comments are scaffolding. Treating every
     // expression as scaffolding emptied `<code>{"(?<name>…)"}</code>`.
-    if (EXPRESSION_TYPES.has(node.type)) return literalExpression(node) ?? "";
+    if (EXPRESSION_TYPES.has(node.type)) {
+      return literalExpression(node, scope) ?? "";
+    }
     if (isScaffolding(node)) return "";
 
     if (isElement(node)) return renderElement(node);

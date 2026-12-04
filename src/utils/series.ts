@@ -39,7 +39,7 @@ export const SERIES: Series[] = [
   { slug: "mikrotik-dual-stack", posts: ["007", "008", "006"] },
   {
     slug: "kleidos-firmware",
-    posts: ["010", "011", "012", "015", "016", "017"],
+    posts: ["010", "011", "012", "015", "016", "017", "018"],
     project: "kleidos",
   },
   {
