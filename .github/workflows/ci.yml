@@ -1,13 +1,14 @@
+# cspell:ignore lycheecache lycheeverse autorun
 name: CI
 
 on:
   push:
     branches: ["main"]
-  # Sin filtro `branches` a proposito: con `branches: ["main"]` un PR apilado
-  # sobre otra rama no disparaba NADA, asi que el segundo PR de una pila se
-  # revisaba a ciegas y solo veia su CI al reapuntarlo. La cola la limita el
-  # `concurrency` de abajo, que agrupa por ref: cada PR cancela su propia
-  # ejecucion anterior, no la de los demas.
+  # No `branches` filter on purpose: with `branches: ["main"]` a PR stacked
+  # on another branch triggered NOTHING, so the second PR of a stack was
+  # reviewed blind and only saw its CI once retargeted. The queue is bounded
+  # by the `concurrency` block below, which groups by ref: each PR cancels its
+  # own previous run, not anyone else's.
   pull_request:
 
 concurrency:
@@ -23,7 +24,7 @@ permissions:
 env:
   NODE_OPTIONS: "--no-deprecation"
 
-# GitHub's default shell is `bash -e {0}` — no `pipefail`. Every static-analysis
+# GitHub's default shell is `bash -e {0}`: no `pipefail`. Every static-analysis
 # job pipes its tool into `tee` to keep a log artifact, so the step's exit code
 # was `tee`'s (always 0) and those jobs could never fail: `SA: Spell Checker`
 # passed a commit that CSpell rejects locally, and `SA: Security Audit` reported
@@ -75,7 +76,7 @@ jobs:
       # built from different image bytes and possibly different encoder
       # settings. `pruneStaleOptimizedImageCache`
       # (src/integrations/pre-build/image-cache.ts) runs before the build and
-      # drops whatever the restored manifest cannot certify — the whole
+      # drops whatever the restored manifest cannot certify: the whole
       # directory when the settings signature does not match. Without that
       # guard this fallback silently reproduced the frozen-favicon bug on
       # every runner.
@@ -107,7 +108,7 @@ jobs:
           name: nginx-staged
           path: .nginx-staged/
           # The directory itself starts with a dot, so every file under it
-          # counts as hidden and upload-artifact silently uploads nothing —
+          # counts as hidden and upload-artifact silently uploads nothing;
           # the download in `functional-tests` then fails with "Artifact not
           # found". Same reason the dist-build upload below sets it.
           include-hidden-files: true
@@ -170,8 +171,8 @@ jobs:
       - uses: ./.github/actions/setup
       # Typed linting needs `.astro/*.d.ts`. Without it `astro:content` cannot
       # be resolved, every value from `getCollection()` degrades to an error
-      # type, and the `no-unsafe-*` rules fire — 33 of them in
-      # `src/pages/og/[...slug].png.ts` alone. This job does not consume the
+      # type, and the `no-unsafe-*` rules fire (33 of them in
+      # `src/pages/og/[...slug].png.ts` alone). This job does not consume the
       # build artifact, so nothing else generates them here. `astro check`
       # syncs on its own, which is why `SA: Astro Check` was unaffected.
       - name: Generate Astro content types
@@ -273,13 +274,21 @@ jobs:
   sa-lychee:
     name: "SA: Link Checker (Dist)"
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # The external step has its own, shorter limit below, so the anchor
+    # check, the cache save and the report still run when it hits it.
+    timeout-minutes: 12
     needs: build
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      # Restore and save are separate steps so the cache is saved even when
+      # the job fails. With the combined action a failed or cancelled run
+      # saved nothing, the next run restored the same older cache, checked
+      # the same links again and ran out of time again (PR #734: the job
+      # was cancelled at its 5 minute limit).
       - name: Restore lychee cache
-        uses: actions/cache@v6
+        id: lychee-cache
+        uses: actions/cache/restore@v6
         with:
           path: .lycheecache
           key: cache-lychee-source-${{ github.sha }}
@@ -294,9 +303,16 @@ jobs:
       # an unquoted `**` matches one directory level only. Unquoted, this
       # step checked `dist/*/*.html`, 12 of the 130 pages: never the home
       # page, a post, a tool or a Spanish subpage (GEO audit #11).
-      - uses: lycheeverse/lychee-action@v2.9.0
+      # The contributions pages are left to the anchor check: every external
+      # link on them comes from the GitHub and GitLab APIs, and their 400+
+      # gitlab.com merge request links meet its rate limit (a cold check of
+      # those two pages alone took over 7 minutes, PR #734). The same
+      # exclusion runs in `pnpm verify`.
+      - name: Check external links
+        uses: lycheeverse/lychee-action@v2.9.0
+        timeout-minutes: 8
         with:
-          args: --config lychee.toml --root-dir ${{ github.workspace }}/dist --format markdown './dist/**/*.html'
+          args: --config lychee.toml --exclude-path '(^|/)projects/contributions/index\.html$' --root-dir ${{ github.workspace }}/dist --format markdown './dist/**/*.html'
           output: lychee-report.md
           fail: true
         env:
@@ -305,6 +321,12 @@ jobs:
           # 503s on our own /blob/ links came from those runs. The job token
           # is read-only but authenticates the requests all the same.
           GITHUB_TOKEN: ${{ secrets.TOKEN_GITHUB || github.token }}
+      - name: Save lychee cache
+        if: always() && steps.lychee-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .lycheecache
+          key: ${{ steps.lychee-cache.outputs.cache-primary-key }}
       # Every `#fragment` of an internal link must exist on the page it names.
       # Offline: reads only dist/. `--index-files index.html` resolves
       # `/about/#x` to the directory's index.html (without it every such
@@ -737,7 +759,7 @@ jobs:
       - name: Merge locale results per theme
         run: |
           for theme in light dark; do
-            # Move HTML reports from locale subdirs to theme dir
+            # Move HTML reports from locale subdirectories to theme dir
             for locale in en es; do
               src="a11y-deploy/${theme}/${locale}"
               if [ -d "$src" ]; then
@@ -790,7 +812,7 @@ jobs:
               console.log('Merged ' + theme + ' summary: ' + merged.totalPages + ' pages');
             "
 
-            # Cleanup locale subdirs
+            # Cleanup locale subdirectories
             rm -rf "a11y-deploy/${theme}/en" "a11y-deploy/${theme}/es"
           done
       - name: Generate Dashboard
