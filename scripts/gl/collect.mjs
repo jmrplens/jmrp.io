@@ -147,18 +147,69 @@ export async function getProjectDetails(client, fullPath, iids) {
     (a, b) => (b.share ?? 0) - (a.share ?? 0),
   )[0];
   const sizes = new Map();
+  /** @type {{iid: number, additions: number, deletions: number}[]} */
+  const noFileCount = [];
   for (const node of projects.flatMap(
     (project) => project?.mergeRequests?.nodes ?? [],
   )) {
     const stats = node.diffStatsSummary;
-    if (!stats?.fileCount) continue;
-    sizes.set(Number(node.iid), {
+    if (!stats) continue;
+    const size = {
+      iid: Number(node.iid),
       additions: Number(stats.additions ?? 0),
       deletions: Number(stats.deletions ?? 0),
-      changedFiles: Number(stats.fileCount),
-    });
+    };
+    if (stats.fileCount) {
+      sizes.set(size.iid, {
+        additions: size.additions,
+        deletions: size.deletions,
+        changedFiles: Number(stats.fileCount),
+      });
+    } else if (size.additions + size.deletions > 0) {
+      noFileCount.push(size);
+    }
+  }
+  // GitLab answers some merged merge requests with their lines but a
+  // fileCount of 0 (gitlab-runner !7679: +651 -11, fileCount 0, while the
+  // merge request and its squash commit touch 4 files). Skipping them, as
+  // this did until 2026-12-08, left 16 of 408 merged MRs with no size and
+  // made every series that holds one count short. The REST `changes_count` of
+  // the same merge request has the file count; one request each, and only
+  // for these. A request that fails leaves that one without a size, as
+  // before, instead of failing the collection.
+  const counted = await runWithConcurrency(
+    noFileCount.map((size) => async () => {
+      try {
+        const mr = /** @type {{changes_count?: string | null}} */ (
+          await client.get(
+            `/projects/${encodeURIComponent(fullPath)}/merge_requests/${size.iid}`,
+          )
+        );
+        return { ...size, changedFiles: parseChangesCount(mr.changes_count) };
+      } catch {
+        return { ...size, changedFiles: null };
+      }
+    }),
+    CONCURRENCY,
+  );
+  for (const { iid, changedFiles, ...lines } of counted) {
+    if (changedFiles !== null) sizes.set(iid, { ...lines, changedFiles });
   }
   return { language: top?.name ?? null, sizes };
+}
+
+/**
+ * The file count in a REST `changes_count`: a decimal string, "1000+" past
+ * GitLab's diff limit (read as 1000, a floor), or null while the diff is
+ * still being prepared.
+ *
+ * @param {string | null | undefined} value - The `changes_count` field.
+ * @returns {number | null} The count, or null when there is none.
+ */
+export function parseChangesCount(value) {
+  const match = /^(\d+)\+?$/.exec(String(value ?? "").trim());
+  const count = match ? Number(match[1]) : 0;
+  return count > 0 ? count : null;
 }
 
 /**

@@ -249,10 +249,10 @@
       },
       "redacted": false,
       "size": {
-        "prs": 105,
-        "additions": 25977,
-        "deletions": 3918,
-        "changedFiles": 1777
+        "prs": 109,
+        "additions": 26402,
+        "deletions": 3935,
+        "changedFiles": 1800
       },
       "language": "Ruby",
       "merged": 109,
@@ -529,10 +529,10 @@
       },
       "redacted": false,
       "size": {
-        "prs": 4,
-        "additions": 1204,
-        "deletions": 27,
-        "changedFiles": 18
+        "prs": 5,
+        "additions": 1855,
+        "deletions": 38,
+        "changedFiles": 22
       },
       "language": "Go",
       "merged": 5,

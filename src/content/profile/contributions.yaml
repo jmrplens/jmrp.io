@@ -555,8 +555,7 @@ featured:
     why:
       en: "Updating or deleting a role can no longer leave the instance without a global admin, deleting a template no longer removes another template's folder, and downloading one requires templates:create. Routes that answered 500 for a missing or conflicting resource or an invalid request now answer 400, 403, 404 or 409, and /api/openapi.json gained descriptions for request fields that had none."
       es: "Actualizar o borrar un rol ya no puede dejar la instancia sin administrador global, borrar una plantilla ya no elimina la carpeta de otra y descargarla exige templates:create. Las rutas que respondían 500 ante un recurso inexistente o en conflicto, o ante una petición no válida, responden ahora 400, 403, 404 o 409, y /api/openapi.json describe campos de petición que no tenían descripción."
-  # All type::bug. !7679 shows +0 -0 in the ledger (a collection gap): its
-  # squash commit is +651 -11 in 4 files, so the summed size undercounts.
+  # All type::bug.
   - repo: gitlab-org/gitlab-runner
     number: 7635
     numbers: [7635, 7676, 7677, 7678, 7679]
