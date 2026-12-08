@@ -128,6 +128,12 @@ const DIRECTORIES: Readonly<Record<string, Directory>> = {
   // and the author confirmed leaving it. See `leftOnGenericIcon`.
   "mcptoplist.com": { label: "MCP Toplist", icon: "mdi:view-grid-outline" },
 
+  // Video channels a project publishes on (Kleidos: its YouTube channel by
+  // handle, its MakerTube channel). MakerTube is a PeerTube instance and has
+  // no mark of its own in Iconify, so it carries PeerTube's.
+  "youtube.com": { label: "YouTube", icon: "fa-brands:youtube" },
+  "makertube.net": { label: "MakerTube", icon: "simple-icons:peertube" },
+
   // Fallback for any other GitHub URL; kept last of the github.com keys only
   // for reading order, the lookup sorts by length, not by position.
   "github.com": { label: "GitHub", icon: "fa-brands:github" },
