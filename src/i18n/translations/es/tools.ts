@@ -751,7 +751,7 @@ export const tools = {
     validityPeriodOk: "Período de validez {days} días \u{2713}",
   },
   httpHeadersAnalyzer: {
-    // Etiquetas de interfaz
+    // UI labels
     title: "Analizador de cabeceras HTTP de seguridad",
     fetchFromUrl: "Obtener desde URL",
     fetch: "Obtener",
@@ -759,7 +759,7 @@ export const tools = {
     responseHeaders: "Cabeceras de respuesta",
     pasteHeadersPlaceholder: "Pega aquí tus cabeceras de respuesta HTTP...",
     analyzeHeaders: "Analizar cabeceras",
-    // Estado de obtención
+    // Fetch status
     fetching: "Obteniendo...",
     fetchingHeaders: "Obteniendo cabeceras...",
     noHeadersReturned:
@@ -767,12 +767,12 @@ export const tools = {
     fetchedHeaders: "\u{2713} Se obtuvieron {count} cabeceras.",
     failedToFetch: "\u{2717} {msg}",
     failedToFetchDefault: "Error al obtener",
-    // Títulos de sección
+    // Section titles
     cookieSecurity: "Seguridad de cookies",
     informationLeakage: "Fuga de información",
     crossHeaderConsistency: "Consistencia entre cabeceras",
     inconsistencyDetected: "Inconsistencia detectada",
-    // Resumen
+    // Summary
     present: "{count} presentes",
     summaryMissing: "{count} ausentes",
     cookieAnalyzed: "{count} cookie analizada",
@@ -780,11 +780,11 @@ export const tools = {
     infoLeaksDetected: "Fugas de información detectadas",
     inconsistencyCount: "{count} inconsistencia",
     inconsistenciesCount: "{count} inconsistencias",
-    // Etiquetas de resultado
+    // Result labels
     recommended: "Recomendado:",
     learnMore: "Más información \u{2192}",
     cspBuilderTool: "Herramienta CSP Builder \u{2192}",
-    // Etiquetas de severidad
+    // Severity labels
     severityCritical: "crítico",
     severityHigh: "alto",
     severityMedium: "medio",
@@ -919,7 +919,7 @@ export const tools = {
     coepConsiderRequireCorp:
       "Considera require-corp para aislamiento completo de orígenes cruzados (+2 pts)",
     coepUnexpected: "Valor inesperado",
-    // Cabeceras de fuga de información: descripciones
+    // Information leak headers: descriptions
     serverDesc:
       "Revela el software y la versión del servidor. Ayuda a los atacantes a identificar vulnerabilidades conocidas.",
     xPoweredByDesc:
@@ -929,7 +929,7 @@ export const tools = {
       "Revela la versión de ASP.NET MVC. Debería eliminarse.",
     xGeneratorDesc:
       "Revela el CMS o framework utilizado (ej: WordPress, Drupal).",
-    // Verificaciones de fuga de información
+    // Information leak checks
     serverNotExposed: "No expuesto \u{2713}",
     serverProxyCdn:
       "Proxy/CDN identificado ('{val}'): servidor de origen no expuesto \u{2713}",
@@ -941,7 +941,7 @@ export const tools = {
     xAspnetVersionExposed: "Expone versión de ASP.NET: '{val}'; elimínala",
     xAspnetMvcVersionExposed: "Expone versión de ASP.NET MVC; elimínala",
     xGeneratorExposed: "Expone generador: '{val}'; elimínalo",
-    // Seguridad de cookies
+    // Cookie security
     cookieMissingSecure: "Falta la marca Secure: cookie enviada por HTTP",
     cookieMissingHttpOnly: "Falta la marca HttpOnly: accesible por JavaScript",
     cookieMissingSameSite: "Falta el atributo SameSite: riesgo de CSRF",
@@ -949,7 +949,7 @@ export const tools = {
     cookieHostPrefix: "Usa el prefijo __Host- \u{2713} (más seguro)",
     cookieSecurePrefix: "Usa el prefijo __Secure- \u{2713}",
     cookieAllPresent: "Secure, HttpOnly, SameSite todos presentes \u{2713}",
-    // Consistencia entre cabeceras
+    // Cross-header consistency
     consistencyXfoNoCspFrameAncestors:
       "X-Frame-Options está establecido pero falta CSP frame-ancestors; añade frame-ancestors para navegadores modernos",
     consistencyXxpNotZero:
@@ -961,11 +961,11 @@ export const tools = {
   },
   modbusFrameBuilder: {
     title: "Constructor de tramas Modbus",
-    // Botones de modo
+    // Mode buttons
     buildFrame: "Construir trama",
     decodeFrame: "Decodificar trama",
     responseBuilder: "Constructor de respuesta",
-    // Etiquetas
+    // Labels
     protocol: "Protocolo",
     slaveAddress: "Dirección del esclavo",
     addressFormat: "Formato de dirección",
@@ -986,23 +986,23 @@ export const tools = {
     responseData: "Datos de respuesta (bytes hex)",
     originalFc: "FC original",
     exceptionCode: "Código de excepción",
-    // Opciones de formato de dirección
+    // Address format options
     zeroBased: "Base 0",
     oneBased: "Base 1",
     modicon: "Modicon (4xxxx)",
-    // Opciones de formato de datos
+    // Data format options
     hexBytes: "Bytes hexadecimales",
-    // Opciones de orden de bytes
+    // Byte order options
     bigEndian: "Big-Endian (AB CD)",
     littleEndian: "Little-Endian (CD AB)",
     midBigEndian: "Mid Big-Endian (BA DC)",
     midLittleEndian: "Mid Little-Endian (DC BA)",
-    // Botones de acción
+    // Action buttons
     convertToHex: "Convertir a hex",
     decode: "Decodificar",
-    // Opción de autodetección
+    // Auto-detect option
     autoDetect: "Autodetectar",
-    // Información de respuesta
+    // Response info
     responseInfoText:
       "Construye una trama de respuesta que coincida con una solicitud. Introduce los parámetros de la solicitud y luego configura los datos de respuesta.",
     exceptionResponse: "Respuesta de excepción",
@@ -1016,7 +1016,7 @@ export const tools = {
     presetRead5InputRegs: "Leer 5 Input Regs",
     presetDiagnosticsEcho: "Eco de diagnóstico",
     presetExceptionResponse: "Respuesta de excepción",
-    // Sección de salida
+    // Output section
     frame: "Trama",
     copyFrameSpaces: "Copiar trama con espacios",
     copyFrameNoSpaces: "Copiar trama sin espacios",
@@ -1025,11 +1025,11 @@ export const tools = {
     noSpaces: "Sin espacios",
     cArray: "Array C",
     framePlaceholder: "Configura los campos anteriores para generar una trama",
-    // JS: hints de dirección
+    // JS: address hints
     protocolAddress: "Dirección de protocolo: {addr} (0x{hex})",
     modiconAddress: "Modicon {raw} \u{2192} dirección {addr} (0x{hex})",
     hexAddr: "Hex: 0x{hex}",
-    // JS: etiquetas dinámicas
+    // JS: dynamic labels
     labelValue: "Valor",
     labelQuantity: "Cantidad",
     coilValue: "Valor de Coil (FF 00=ON, 00 00=OFF)",
@@ -1037,23 +1037,23 @@ export const tools = {
     diagnosticsData: "Datos de diagnóstico (bytes hex)",
     writeDataHex: "Datos de escritura (bytes hex)",
     writeValuesHex: "Valores de escritura (bytes hex, separados por espacio)",
-    // JS: mensajes de error/placeholder
+    // JS: error/placeholder messages
     frameTooShort: "Trama demasiado corta (mínimo 2 bytes)",
     rtuFrameTooShort: "Trama RTU demasiado corta (mín. 4 bytes)",
     tcpFrameTooShort: "Trama TCP demasiado corta (mín. 8 bytes)",
     asciiFrameTooShort: "Trama ASCII demasiado corta",
     enterHexFrame: "Introduce una trama hex y haz clic en Decodificar",
-    // JS: interpretación de datos
+    // JS: data interpretation
     byteCount: "Conteo de bytes: {n}",
     rawData: "Sin procesar: {data}",
     register: "Registro",
     hex: "Hex",
     value: "Valor",
     registerPair: "Par de registros",
-    // JS: validación CRC/LRC
+    // JS: CRC/LRC validation
     crcValid: "\u{2713} Válido",
     crcInvalid: "\u{2717} Inválido (esperado {expected})",
-    // JS: hints de respuesta
+    // JS: response hints
     hintReadRegisterData:
       "Formato: [conteo de bytes] [datos de registro]. Ejemplo: 04 00 0A 00 64 (2 registros: 10, 100)",
     hintReadCoilData:
@@ -1062,7 +1062,7 @@ export const tools = {
       "La respuesta repite la solicitud: [dir alta] [dir baja] [valor alto] [valor bajo]",
     hintMultiWriteEcho:
       "La respuesta repite: [dir alta] [dir baja] [cant alta] [cant baja]",
-    // JS: etiquetas de segmento (desglose de trama)
+    // JS: segment labels (frame breakdown)
     segSlave: "Esclavo",
     segData: "Datos",
     segTransaction: "Transacción",
@@ -1073,7 +1073,7 @@ export const tools = {
     segEnd: "Fin",
     segExtraData: "Datos extra",
     segExceptionCode: "Código de excepción",
-    // JS: etiquetas de segmento con marcadores (desglose de trama)
+    // JS: segment labels with placeholders (frame breakdown)
     segSlaveLabel: "Esclavo: {value}",
     segTransactionLabel: "Transacción: {value}",
     segProtocolLabel: "Protocolo: {value}",
@@ -1086,7 +1086,7 @@ export const tools = {
   },
   nginxConfigGenerator: {
     title: "Generador de configuración Nginx",
-    // Plantillas
+    // Presets
     preset: "Plantilla",
     presetStaticSite: "Sitio estático",
     presetReverseProxy: "Proxy inverso",
@@ -1094,7 +1094,7 @@ export const tools = {
     presetPhpFpm: "PHP-FPM",
     presetApiBackend: "API Backend",
     presetHardened: "Reforzado",
-    // Servidor
+    // Server
     sectionServer: "Servidor",
     labelDomain: "Dominio",
     labelRootPath: "Ruta raíz",
@@ -1107,7 +1107,7 @@ export const tools = {
     labelCertificate: "Certificado",
     labelPrivateKey: "Clave privada",
     toggleRedirectHttp: "Redirigir HTTP \u{2192} HTTPS",
-    // Proxy inverso
+    // Reverse Proxy
     sectionReverseProxy: "Proxy inverso",
     toggleEnableProxy: "Habilitar proxy inverso",
     labelUpstreamName: "Nombre de upstream",
@@ -1123,13 +1123,13 @@ export const tools = {
     toggleProxyCache: "Caché de proxy",
     labelZoneName: "Nombre de zona",
     labelCacheValid: "Caché válida (200/302)",
-    // Cabeceras de seguridad
+    // Security Headers
     sectionSecurityHeaders: "Cabeceras de seguridad",
     hintCspAdvanced: "Para CSP avanzado, usa el",
     hintCspBuilderLink: "Constructor de políticas CSP",
     hintCspAdvancedSuffix:
       "para generar una política completa con plantillas y valoraciones de seguridad.",
-    // Control de acceso
+    // Access Control
     sectionAccessControl: "Control de acceso",
     toggleRateLimiting: "Limitación de tasa",
     labelRate: "Tasa (req/s)",
@@ -1141,18 +1141,18 @@ export const tools = {
     hintTarpit:
       "El tarpitting devuelve respuestas lentas para malgastar recursos del atacante. Ver",
     hintTarpitLink: "Implementar un Tarpit en Nginx",
-    // Rendimiento y caché
+    // Performance & Caching
     sectionPerformance: "Rendimiento y caché",
     toggleStaticCaching: "Caché de activos estáticos (30d)",
     toggleOpenFileCache: "Caché de archivos abiertos",
     toggleLogs: "Logs de acceso y errores",
-    // Tiempos de espera y buffers
+    // Timeouts & Buffers
     sectionTimeouts: "Tiempos de espera y buffers",
     subLabelProxyTimeouts: "Tiempos de espera del proxy",
-    // Relacionados
+    // Related
     relatedGuides: "Guías relacionadas:",
     relatedClientCerts: "Certificados de cliente",
-    // Salida
+    // Output
     generatedConfig: "Configuración generada",
     copyConfigAriaLabel: "Copiar configuración",
     outputAriaLabel: "Configuración Nginx generada",
@@ -1164,12 +1164,12 @@ export const tools = {
     presetIpv4Only: "Solo IPv4",
     presetDualStack: "Dual-Stack",
     presetSiteToSite: "Sitio a sitio",
-    // Configuración de interfaz
+    // Interface Settings
     sectionInterface: "Interfaz WireGuard",
     labelInterfaceName: "Nombre de interfaz",
     labelListenPort: "Puerto de escucha",
     labelComment: "Comentario",
-    // Configuración de red
+    // Network Settings
     sectionNetwork: "Red",
     labelVpnIpv4Subnet: "Subred IPv4 VPN",
     hintGatewayV4: "La puerta de enlace será .1",
@@ -1181,7 +1181,7 @@ export const tools = {
     labelSubnets: "Subredes",
     placeholderExtraLans: "192.168.99.0/24, 10.0.0.0/16 (separadas por coma)",
     hintExtraSubnets: "Subredes adicionales accesibles por los clientes VPN",
-    // Endpoint y DNS
+    // Endpoint & DNS
     sectionEndpointDns: "Endpoint y DNS",
     labelPublicEndpoint: "Endpoint público",
     placeholderEndpoint: "vpn.ejemplo.com o IP pública",
@@ -1189,7 +1189,7 @@ export const tools = {
     labelDnsServers: "Servidor(es) DNS",
     placeholderDns: "Automático (IP de la puerta de enlace)",
     hintDns: "Dejar vacío para usar la IP de la puerta de enlace",
-    // Avanzado
+    // Advanced
     toggleAdvanced: "Configuración avanzada",
     // MTU
     sectionMtu: "MTU",
@@ -1217,13 +1217,13 @@ export const tools = {
       "El MTU del túnel ({mtu}) supera {max} (MTU del WAN {wan} menos {overhead}): los paquetes de tamaño completo se fragmentarán.",
     warnClientMtuTooLarge:
       "El MTU del cliente ({mtu}) supera {max} (MTU del WAN {wan} menos {overhead}): los paquetes de tamaño completo que envíe el cliente se fragmentarán.",
-    // Listas de interfaces
+    // Interface Lists
     sectionInterfaceLists: "Listas de interfaces",
     labelWanList: "Lista WAN",
     labelVpnList: "Lista VPN",
     labelLanList: "Lista LAN",
     toggleAddToLan: "Añadir interfaz WireGuard a la lista LAN",
-    // Firewall y NAT
+    // Firewall & NAT
     sectionFirewallNat: "Firewall y NAT",
     toggleAllowVpnInternet: "Permitir VPN → Internet",
     toggleAllowVpnLan: "Permitir VPN → LAN",
@@ -1265,7 +1265,7 @@ export const tools = {
     placeholderPresharedKey:
       "Dejar vacío para desactivar la clave precompartida",
     generatePresharedKeyAriaLabel: "Generar clave precompartida",
-    // Configuración del cliente
+    // Client Configuration
     sectionClientConfig: "Configuración del cliente",
     toggleGenerateClientConf: "Generar archivos .conf del cliente",
     labelTunnelMode: "Modo de túnel",
@@ -1275,17 +1275,17 @@ export const tools = {
     placeholderSplitSubnets: "Automático (subredes LAN + VPN)",
     hintSplitSubnets:
       "Dejar vacío para incluir automáticamente las subredes LAN y VPN",
-    // Salida
+    // Output
     outputRouterosLabel: "Configuración RouterOS",
     outputRouterosAriaLabel: "Configuración RouterOS generada",
     outputClientLabel: "Archivos de configuración del cliente",
     outputClientAriaLabel: "Archivos de configuración del cliente generados",
     copyRouterosAriaLabel: "Copiar configuración RouterOS",
     copyClientAriaLabel: "Copiar configuración del cliente",
-    // Relacionados
+    // Related
     relatedFullGuide: "Guía completa:",
     relatedLinkText: "WireGuard Dual-Stack VPN en MikroTik",
-    // Cadenas JS
+    // JS strings
     peerDefaultName: "Cliente {n}",
     commentPhoneMobile: "Teléfono - VPN móvil",
     commentLaptopMobile: "Portátil - VPN móvil",
@@ -1309,13 +1309,13 @@ export const tools = {
   },
   cspBuilder: {
     title: "Constructor de políticas CSP",
-    // Barra superior
+    // Top bar
     resetAriaLabel: "Restablecer a la configuración predeterminada",
     reset: "Restablecer",
     reportOnlyMode: "Modo solo informe",
-    // Presets rápidos
+    // Quick presets
     quickPresets: "Presets rápidos",
-    // Etiquetas y descripciones de presets
+    // Preset labels & descriptions
     presetStrictLabel: "CSP estricto",
     presetStrictDesc: "CSP estricto recomendado por Google",
     presetGoogleFontsLabel: "Google Fonts",
@@ -1327,19 +1327,19 @@ export const tools = {
     presetCdnsLabel: "CDNs",
     presetCdnsDesc:
       "⚠️ Riesgo de seguridad: Los CDN populares (cdnjs, unpkg, jsdelivr) pueden alojar endpoints JSONP o plantillas que pueden eludir CSP. Usar con precaución.",
-    // Categorías
+    // Categories
     categoryEssential: "Directivas principales",
     categorySecurity: "Endurecimiento de seguridad",
     categoryResources: "Control de recursos",
     categoryAdvanced: "Opciones avanzadas",
-    // Insignias
+    // Badges
     badgeStrict: "Estricto",
     badgeStrictTitle: "Requerido para CSP estricto",
     badgeDeprecated: "Obsoleto",
     badgeDeprecatedTitle: "Directiva obsoleta",
     badgeNoMeta: "Sin Meta",
     badgeNoMetaTitle: "No disponible en etiquetas meta",
-    // Descripciones de directivas
+    // Directive descriptions
     descDefaultSrc:
       "Bloquear todos los recursos por defecto (enfoque denegar por defecto)",
     descScriptSrc: "Permitir scripts del mismo origen con nonce",
@@ -1369,34 +1369,34 @@ export const tools = {
       "Endpoint de informes moderno (usar con la cabecera Reporting-Endpoints)",
     descReportUri:
       "Endpoint de informes de violaciones (obsoleto, usar report-to)",
-    // Campos editables
+    // Editable fields
     addCustomDomainsAriaLabel: "Añadir dominios personalizados",
     addDomainPlaceholder: "Añadir dominio (ej., cdn.ejemplo.com)",
     addDomainAriaLabel: "Añadir dominio",
     addDomainToDirective: "Añadir dominio a {directive}",
     removeValue: "Quitar {value} de {directive}",
-    // Sección de vista previa
+    // Preview section
     generatedPolicy: "Política generada",
     formatLabel: "Formato:",
     copyAriaLabel: "Copiar política CSP",
     securityLevel: "Nivel de seguridad:",
-    // Advertencias
+    // Warnings
     recommendations: "Recomendaciones",
-    // Información de CSP estricto
+    // Strict CSP info
     strictInfoText:
       "Habilita {scriptSrcNonce}, {objectSrcNone} y {baseUriNone} para el CSP estricto recomendado por Google.",
     scriptSrcNonce: "script-src con nonce",
     objectSrcNone: "object-src 'none'",
     baseUriNone: "base-uri 'none'",
-    // Cadenas JS: salida
+    // JS strings: output
     noDirectivesSelected: "(Ninguna directiva seleccionada)",
-    // Cadenas JS: calificaciones
+    // JS strings: ratings
     ratingAPlus: "A+ Estricto",
     ratingA: "A Excelente",
     ratingB: "B Bueno",
     ratingC: "C Básico",
     ratingD: "D Débil",
-    // Cadenas JS: advertencias
+    // JS strings: warnings
     warnStyleNonce:
       "Considera usar nonce para style-src también en lugar de 'unsafe-inline' para mayor seguridad.",
     warnFrameAncestorsMeta:

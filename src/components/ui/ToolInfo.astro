@@ -2,7 +2,7 @@
 /**
  * Wrapper for a tool page's documentation section.
  *
- * Markup and styles moved verbatim from ToolLayout's `info` slot branch — see
+ * Markup and styles moved verbatim from ToolLayout's `info` slot branch; see
  * ToolApp.astro for why the layout no longer owns these. The `640px` media
  * override travels with it.
  */
@@ -15,9 +15,9 @@
 <style>
   /* Info section (full width) */
   .tool-info {
-    /* La documentación queda siempre bajo la herramienta (bajo el pliegue):
-       aquí sí funciona a nivel de contenedor — se salta su layout entero
-       hasta que el usuario baja. */
+    /* The documentation always sits below the tool (below the fold), so
+       here it does work at the container level: its whole layout is
+       skipped until the user scrolls down. */
 
     /* Height-only: the shorthand also claims an intrinsic WIDTH, which is
        harmless in block flow but inflates any grid/flex track with an auto
@@ -32,7 +32,7 @@
 
   /* Four tools document themselves with raw HTML tables (subnet, cron,
      modbus, timestamp). Site rule: wide content scrolls inside its own
-     container — without this they overflowed the viewport on mobile (427px
+     container. Without this they overflowed the viewport on mobile (427px
      table in a 339px column, found by the E2E containment check). */
   .tool-info :global(table) {
     display: block;

@@ -97,25 +97,25 @@ const iconName = icon || icons[type];
      * Uses 400/500 scale for text in Dark Mode
      */
 
-  /* Non-semantic Callout hues (tip/note/keypoint/important) — the four
+  /* Non-semantic Callout hues (tip/note/keypoint/important): the four
      state types (info/warning/error/success) consume the formal semantic
      tokens from global.css instead of redefining colliding globals. */
 
   /* Non-semantic hues now derive from the formal status palette so they track
-     the mockup (note=azul · tip=verde · important=ámbar) and auto-theme via the
+     the mockup (note=blue · tip=green · important=amber) and auto-theme via the
      already theme-aware semantic tokens. Keypoint keeps the violet primary. */
   :root {
-    --color-tip-text: var(--color-success); /* verde */
+    --color-tip-text: var(--color-success); /* green */
     --color-tip-bg: color-mix(in srgb, var(--color-success) 10%, transparent);
-    --color-note-text: var(--color-info); /* azul pizarra */
+    --color-note-text: var(--color-info); /* slate blue */
     --color-note-bg: color-mix(in srgb, var(--color-info) 10%, transparent);
     --color-keypoint-text: var(--color-primary);
     --color-keypoint-bg: var(--color-bg-subtle);
-    --color-important-text: var(--color-accent); /* ámbar */
+    --color-important-text: var(--color-accent); /* amber */
     --color-important-bg: var(--accent-dim);
   }
 
-  /* Assignments — state types map to the formal semantic tokens. */
+  /* Assignments: state types map to the formal semantic tokens. */
   .callout-info {
     --callout-color: var(--color-info);
   }
@@ -179,7 +179,7 @@ const iconName = icon || icons[type];
     min-width: 0; /* Prevent flex blowout */
   }
 
-  /* Mono uppercase kicker — the title doubles as the Lab "// label" cue. */
+  /* Mono uppercase kicker: the title doubles as the Lab "// label" cue. */
   .callout-title {
     display: block;
     margin-bottom: 5px;

@@ -1356,8 +1356,8 @@ export async function getDocsPublished(config, fullNames) {
 
 /**
  * Oldest "last successful sweep" among the given collector families: the
- * conservative freshness stamp (idea 27's "Cambios": "sello por bloque o
- * min(max(time)) sobre una lista IN explícita"). NEVER selects `error` or
+ * conservative freshness stamp (idea 27's "Cambios" section: a stamp per
+ * block, or min(max(time)) over an explicit IN list). NEVER selects `error` or
  * repo-scope rows (they name private repos and internal addresses).
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.

@@ -1,12 +1,12 @@
 /* =============================================================================
-   utilities.css — jmrp.io · utilidades y patrones reutilizables
-   Clases transversales usadas en ≥2 sitios. Todo sale de tokens.css.
-   Requiere tokens.css (y normalmente base.css) cargados antes.
+   utilities.css: jmrp.io · reusable utilities and patterns
+   Cross-cutting classes used in ≥2 places. Everything comes from tokens.css.
+   Requires tokens.css (and usually base.css) to be loaded first.
 ============================================================================= */
 
 /* ===== Layout =============================================================== */
 .container {
-  min-width: 0; /* evita que un hijo flex se expanda de más */
+  min-width: 0; /* keeps a flex child from growing too wide */
   max-width: var(--max-width-container);
   padding: 0 var(--space-md);
   margin: 0 auto;
@@ -26,15 +26,15 @@
 
 /* The accessible table alternatives (AttackTimeline and the diagram
    components) were visually clipped but still measured ~1019px wide, hanging
-   far past a 393px viewport — invisible, yet real geometry, and what the
+   far past a 393px viewport: invisible, yet real geometry, and what the
    mobile overflow guard in tests/functional.spec.ts reads as clipped content.
    Two reasons, both of which have to be answered:
 
    1. A <table> ignores a width smaller than its content unless the layout is
       fixed, so `width: 1px` above did nothing.
    2. With that fixed, the <caption> still stretched the table wrapper to its
-      own min-content width — a caption sizes the table, not the other way
-      round — which is why clamping it is what actually collapses the box.
+      own min-content width (a caption sizes the table, not the other way
+      round), which is why clamping it is what actually collapses the box.
 
    Both properties only affect sizing; the markup screen readers walk is
    untouched, and the text stays in the accessibility tree. */
@@ -51,7 +51,7 @@ table.sr-only caption {
   display: none !important;
 }
 
-/* ===== Texto ================================================================ */
+/* ===== Text ================================================================= */
 .text-muted {
   color: var(--color-text-muted);
 }
@@ -60,7 +60,7 @@ table.sr-only caption {
   color: var(--color-text-heading);
 }
 
-/* Utilidades de color de estado (solo variables) */
+/* Status color utilities (variables only) */
 .color-success {
   color: var(--color-status-online);
 }
@@ -77,8 +77,8 @@ table.sr-only caption {
   color: var(--color-status-info);
 }
 
-/* ===== Superficie / tarjeta ================================================
-   Patrón base de tarjeta con borde de pelo. Añade padding/gap donde se use. */
+/* ===== Surface / card ======================================================
+   Base card pattern with a hairline border. Add padding/gap where used. */
 .surface {
   background: var(--color-bg-secondary);
   border: var(--border-1);
@@ -93,8 +93,8 @@ table.sr-only caption {
   box-shadow: var(--sh-card);
 }
 
-/* ===== Kicker de sección — etiqueta mono "// sección" ======================
-   La "// " es la pista NO cromática; el color es el ámbar de acento. */
+/* ===== Section kicker: mono label "// section" =============================
+   The "// " is the NON-color cue; the color is the accent amber. */
 .section-title {
   padding: 0;
   margin-bottom: var(--space-lg);
@@ -116,7 +116,7 @@ table.sr-only caption {
   border: 0;
 }
 
-/* ===== Título de página ==================================================== */
+/* ===== Page title ========================================================== */
 .page-title {
   padding-bottom: var(--space-md);
   margin-top: var(--space-lg);
@@ -127,7 +127,7 @@ table.sr-only caption {
   border-bottom: var(--border-2);
 }
 
-/* ===== Botones ============================================================= */
+/* ===== Buttons ============================================================= */
 .btn {
   display: inline-flex;
   gap: var(--space-sm);
@@ -204,7 +204,7 @@ table.sr-only caption {
   }
 }
 
-/* Home hero CTA — mono font, smaller size, medium weight.
+/* Home hero CTA: mono font, smaller size, medium weight.
    Scoped via .hero__cta parent; does NOT affect global .btn. */
 .hero__cta .btn {
   font-family: var(--font-mono);
@@ -213,7 +213,7 @@ table.sr-only caption {
 }
 
 /* ===== Chip / pill / badge =================================================
-   Cápsula genérica. Variantes cambian solo color/borde/relleno. */
+   Generic capsule. Variants change only color/border/fill. */
 .chip {
   display: inline-flex;
   gap: 0.5em;
@@ -225,7 +225,7 @@ table.sr-only caption {
   border-radius: var(--radius-pill);
 }
 
-/* Punto de estado dentro de un chip / fila */
+/* Status dot inside a chip / row */
 .status-dot {
   width: 7px;
   height: 7px;
@@ -233,13 +233,13 @@ table.sr-only caption {
   border-radius: var(--radius-full);
 }
 
-/* ===== Pill "en directo" (datos en tiempo real) =========================== */
+/* ===== "Live" pill (real-time data) ======================================= */
 .realtime-pill {
   display: inline-flex;
 
-  /* 0 1 auto (era none) + wrap + min-width: la píldora mide ~370px y a 375px
-     de viewport (iPhone SE) se recortaba 5px en producción; con esto encoge y
-     el texto envuelve en vez de salirse. */
+  /* 0 1 auto (was none) + wrap + min-width: the pill measures ~370px, and at
+     a 375px viewport (iPhone SE) it was clipped by 5px in production; with
+     this it shrinks and the text wraps instead of overflowing. */
   flex: 0 1 auto;
   flex-wrap: wrap;
   gap: 0.6em;
@@ -280,10 +280,10 @@ table.sr-only caption {
   }
 }
 
-/* ===== Rejilla técnica ambiental ===========================================
-   Retícula de líneas de pelo con máscara radial. Patrón de héroes.
-   Uso: <div class="lab-grid" aria-hidden="true"></div> dentro de un
-   contenedor position:relative; overflow:hidden. */
+/* ===== Ambient technical grid ==============================================
+   Hairline grid with a radial mask. Hero pattern.
+   Usage: <div class="lab-grid" aria-hidden="true"></div> inside a
+   position:relative; overflow:hidden container. */
 .lab-grid {
   position: absolute;
   inset: 0;
@@ -300,9 +300,10 @@ table.sr-only caption {
   );
 }
 
-/* Variante a página completa: capa ambiental tras TODO el contenido (patrón del
-   mockup, primer hijo del scroll). Se sitúa detrás gracias al stacking context
-   del body (isolation:isolate) para no tapar texto ni interceptar clics. */
+/* Full-page variant: an ambient layer behind ALL the content (the mockup's
+   pattern, first child of the scroll). It sits behind thanks to the body's
+   stacking context (isolation:isolate), so it neither covers text nor
+   intercepts clicks. */
 .lab-grid--page {
   z-index: -1;
 }

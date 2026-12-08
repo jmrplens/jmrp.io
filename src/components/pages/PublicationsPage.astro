@@ -51,7 +51,7 @@ const coauthorsCount = Object.keys(coauthorsEntry?.data ?? {}).length;
 
 // Derived from typeCounts rather than hardcoded, so the per-type figures
 // always sum to the total. Hardcoding journal + conference published
-// "14 publications / 1 journal articles / 11 conference papers" — the two
+// "14 publications / 1 journal articles / 11 conference papers": the two
 // theses had no counter and 1 + 11 never reached 14. Kinds with a zero count
 // are omitted so the band stays tight.
 const kindLabels: Record<string, TranslationKey> = {
@@ -168,7 +168,7 @@ const mediaObject = (path: unknown, name?: { en: string; es: string }) => {
  */
 const pageRange = (page: unknown) => {
   if (typeof page !== "string" || page.trim() === "") return {};
-  const [start, end] = page.split(/[-–]/).map((part) => part.trim());
+  const [start, end] = page.split(/[-\u{2013}]/u).map((part) => part.trim());
   return {
     pagination: page,
     ...(start && { pageStart: start }),
@@ -224,7 +224,7 @@ const collectionSchema = {
   url: collectionUrl,
   inLanguage: locale,
   isPartOf: { "@id": WEBSITE_ID },
-  // The framing prose only — the paper list itself is a citation grid that
+  // The framing prose only: the paper list itself is a citation grid that
   // reads badly aloud, but "what is this research record and when was it
   // produced" is a genuine spoken-answer target.
   speakable: {
@@ -236,12 +236,12 @@ const collectionSchema = {
     numberOfItems: allPublications.length,
     itemListElement: allPublications.map((pub, index): ListItem => {
       // citation-js exposes CSL-JSON fields in their canonical (uppercase)
-      // casing — `DOI`/`URL`/`ISBN`, not `doi`/`url`/`isbn`. 13 of the 14
+      // casing: `DOI`/`URL`/`ISBN`, not `doi`/`url`/`isbn`. 13 of the 14
       // entries in papers.bib carry a Zenodo *concept* DOI, which always
       // resolves to the latest version of the deposit rather than pinning one
       // immutable file. `escartiECSSMET2021` has no deposit and carries no
       // `url`/`pdf` either, so it is the one entry whose node has no `url` at
-      // all — title, authors and venue are all that identify it.
+      // all; title, authors and venue are all that identify it.
       const doi = typeof pub.DOI === "string" ? pub.DOI : undefined;
       const doiUrl = doi ? toDoiUrl(doi) : undefined;
       const pubUrl =
@@ -253,8 +253,8 @@ const collectionSchema = {
       // `url` can only carry one address, so the DOI wins it. Any other
       // off-site landing page for the same work stays discoverable through
       // `sameAs` instead of being dropped. What is excluded is the locally
-      // hosted PDF — that is the file itself, not a reference page
-      // identifying the work — whichever BibTeX field it arrived in.
+      // hosted PDF (that is the file itself, not a reference page
+      // identifying the work), whichever BibTeX field it arrived in.
       // `ramis2018aprendizaje` is why both fields are checked: its handle
       // (hdl.handle.net) lives in `pdf`, not `url`.
       const landingPages = [pubUrl, pdfUrl].filter(
@@ -303,7 +303,7 @@ const collectionSchema = {
           // The DOI is the paper's identity, so it is the `@id`.
           //
           // This used to be `${collectionUrl}#pub-${id}`, derived from the URL
-          // of the page doing the describing — which meant /publications/ and
+          // of the page doing the describing, which meant /publications/ and
           // /es/publications/ published the SAME paper, same DOI, same English
           // abstract, under two different `@id`s. Fourteen papers became
           // twenty-eight nodes. That is the mirror image of the ES `@id`
@@ -313,11 +313,11 @@ const collectionSchema = {
           // A paper is one entity no matter which page describes it, and it
           // already carries its DOI in `identifier` and `sameAs`, so nothing is
           // invented by promoting it. The surrounding CollectionPage stays
-          // locale-scoped — the listing really is per-locale, the papers are not.
+          // locale-scoped: the listing really is per-locale, the papers are not.
           // The fallback is deliberately locale-NEUTRAL (always /publications/,
           // never /es/publications/). 13 of 14 papers carry a DOI and are
           // already unified by it; the one conference paper without a DOI was
-          // still minting two identifiers — the last surviving instance of the
+          // still minting two identifiers, the last surviving instance of the
           // split this comment describes.
           "@id":
             doiUrl ??
@@ -331,7 +331,7 @@ const collectionSchema = {
                 // The site owner is emitted as a BARE reference. Re-describing
                 // the node here re-asserted `name: "José M. Requena-Plens"` on
                 // the canonical `@id`, which already asserts
-                // "José Manuel Requena Plens" — two conflicting names for one
+                // "José Manuel Requena Plens": two conflicting names for one
                 // entity on merge. The byline variant is already covered by
                 // that node's `alternateName`. Match the full surname
                 // "Requena-Plens"/"Requena Plens" (not a bare "Requena") so a
@@ -356,7 +356,7 @@ const collectionSchema = {
           // Schema.org: an article `isPartOf` its venue. A journal is a
           // Periodical; conference proceedings are a CreativeWork (Periodical
           // would wrongly imply a recurring magazine). A thesis has no such
-          // parent — its awarding school becomes `publisher` instead.
+          // parent; its awarding school becomes `publisher` instead.
           ...(() => {
             const venue = stripTrailingPunctuation(
               String(pub["container-title"] || pub.publisher || ""),
@@ -829,9 +829,9 @@ const faqNode =
   }
 
   .pub-year-group {
-    /* Saltar el layout de los años bajo el pliegue (mismo patrón que
-       .prose > * en base.css); el filtro por tipo usa [hidden] por ítem y
-       no depende del render de los grupos. */
+    /* Skip the layout of the years below the fold (same pattern as
+       .prose > * in base.css); the type filter uses [hidden] per item and
+       does not depend on the groups being rendered. */
 
     /* Height-only estimate. The shorthand (auto 600px) also declares a 600px
        INTRINSIC WIDTH, and inside the pub-layout 1fr track (whose auto floor
@@ -842,7 +842,7 @@ const faqNode =
     content-visibility: auto;
   }
 
-  /* Year label: small mono kicker with hairline rule below — matches mockup
+  /* Year label: small mono kicker with hairline rule below; matches mockup
      (display heading style replaced by the Lab system's mono-label pattern). */
   .pub-year-group__title {
     padding-bottom: 12px;

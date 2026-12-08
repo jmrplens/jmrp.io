@@ -1,7 +1,7 @@
 /* =============================================================================
-   base.css: jmrp.io · reset + estilos base de elementos
-   Consume exclusivamente los tokens de tokens.css. No hay valores mágicos:
-   cualquier color/tamaño sale de una variable. Requiere tokens.css cargado antes.
+   base.css: jmrp.io · reset + base element styles
+   Consumes only the tokens from tokens.css. No magic values: every
+   color/size comes from a variable. Requires tokens.css to load first.
 ============================================================================= */
 
 /* ===== Reset ================================================================ */
@@ -11,45 +11,45 @@
   box-sizing: border-box;
 }
 
-/* El atributo hidden solo aplica display:none desde la hoja del NAVEGADOR
-   (origen UA), así que cualquier `display: flex/grid` de autor lo anula: los
-   filtros de tags/búsqueda del blog y el de publicaciones ponían
-   `el.hidden = true` sin efecto visual (.post-card es flex, .featured-post es
-   grid). Regla estándar de endurecimiento del reset; until-found se excluye
-   para no romper la búsqueda-en-página nativa si algún día se usa. */
+/* The hidden attribute applies display:none only from the BROWSER stylesheet
+   (UA origin), so any author `display: flex/grid` overrides it: the blog's
+   tag/search filters and the publications filter set `el.hidden = true`
+   with no visual effect (.post-card is flex, .featured-post is grid).
+   Standard reset hardening rule; until-found is excluded so native
+   find-in-page is not broken if it is ever used. */
 [hidden]:not([hidden="until-found"]) {
   display: none !important;
 }
 
 html {
-  /* Reserva el hueco de la barra de scroll en escritorio con barras
-     clásicas: al navegar entre una página corta (sin scroll) y una larga el
-     ancho útil no cambia, y las View Transitions no "saltan" lateralmente. */
+  /* Reserves the scrollbar gutter on desktops with classic scrollbars:
+     navigating between a short page (no scroll) and a long one keeps the
+     usable width, and View Transitions do not "jump" sideways. */
   scrollbar-gutter: stable;
   font-family: var(--font-body);
-  font-size: 100%; /* 16px base: respeta el zoom del usuario */
+  font-size: 100%; /* 16px base: respects the user's zoom */
   line-height: 1.6;
   color: var(--color-text);
   background-color: var(--color-bg);
 
-  /* Evita el "font boosting" de móvil sin bloquear el zoom accesible */
+  /* Prevents mobile "font boosting" without blocking accessible zoom */
   /* stylelint-disable-next-line property-no-vendor-prefix */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 
 body {
-  position: relative; /* contexto para la rejilla ambiental a página completa */
+  position: relative; /* context for the full-page ambient grid */
   display: flex;
   flex-direction: column;
   width: 100%;
   min-height: 100vh;
   padding: 0;
   margin: 0;
-  overflow-x: hidden; /* sin scroll horizontal global */
-  overflow-wrap: break-word; /* palabras largas no rompen el layout */
-  isolation: isolate; /* stacking context propio: la rejilla (z-index:-1) queda
-                         tras el contenido pero sobre el fondo del body */
+  overflow-x: hidden; /* no global horizontal scroll */
+  overflow-wrap: break-word; /* long words do not break the layout */
+  isolation: isolate; /* own stacking context: the grid (z-index:-1) sits
+                         behind the content but above the body background */
 }
 
 img,
@@ -61,7 +61,7 @@ svg:not(.inline-icon) {
   height: auto;
 }
 
-/* Iconos SVG en texto/botones: mantienen el flujo inline */
+/* SVG icons in text/buttons: keep the inline flow */
 svg.inline-icon {
   display: inline-block;
   vertical-align: middle;
@@ -72,7 +72,7 @@ pre {
   overflow-x: auto;
 }
 
-/* ===== Enlaces ============================================================== */
+/* ===== Links ================================================================ */
 a {
   font-weight: var(--fw-semibold);
   color: var(--color-accent);
@@ -86,23 +86,23 @@ a:hover {
   text-decoration-thickness: 2px;
 }
 
-/* ===== Foco visible (no se quita el outline sin sustituto) ================
-   El outline se mantiene siempre (visible en Windows High Contrast, donde
-   box-shadow no se pinta); el ring (--focus-ring, token global promovido
-   desde Header.astro) añade el refuerzo visual en navegadores normales. */
+/* ===== Visible focus (the outline is never removed without a substitute) ==
+   The outline always stays (visible in Windows High Contrast, where
+   box-shadow is not painted); the ring (--focus-ring, a global token promoted
+   from Header.astro) adds the visual reinforcement in regular browsers. */
 :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 
-/* ===== Selección de texto ================================================== */
+/* ===== Text selection ======================================================= */
 ::selection {
   color: var(--color-on-primary);
   background: var(--color-primary);
 }
 
-/* ===== Encabezados ========================================================== */
+/* ===== Headings ============================================================= */
 h1,
 h2,
 h3,
@@ -115,9 +115,9 @@ h6 {
   color: var(--color-text-heading);
   letter-spacing: -0.02em;
 
-  /* Reparte las palabras entre líneas en títulos multilínea (evita una
-     última línea con una sola palabra). Mejora progresiva; los navegadores
-     sin soporte lo ignoran. */
+  /* Spreads the words across lines in multi-line headings (avoids a last
+     line holding a single word). Progressive enhancement; browsers without
+     support ignore it. */
   text-wrap: balance;
   scroll-margin-top: calc(var(--header-height) + 1rem);
 }
@@ -144,30 +144,30 @@ h4 {
   font-size: 1.1em;
 }
 
-/* ===== Contenido largo (.prose) ============================================
-   Escala tipográfica del contenido según el mockup ("Post completo"):
-   cuerpo 17px / interlineado 1.78 (IBM Plex Sans); h2 26px y h3 19px en
-   Space Grotesk con peso MEDIO (500), no negrita: los títulos de sección del
-   diseño son medium; sólo los títulos hero/post (h1) van en 700. */
+/* ===== Long-form content (.prose) ==========================================
+   Content type scale per the mockup ("Post completo"): body 17px / line
+   height 1.78 (IBM Plex Sans); h2 26px and h3 19px in Space Grotesk at
+   MEDIUM weight (500), not bold: the design's section headings are medium;
+   only the hero/post headings (h1) use 700. */
 .prose {
   font-size: 1.0625rem; /* 17px */
   line-height: 1.78;
 }
 
-/* Optimización: saltar el layout del contenido fuera de pantalla.
-   Debe aplicarse a los HIJOS, no al contenedor: el artículo empieza dentro
-   del viewport, así que un `content-visibility: auto` en .prose entero
-   interseca siempre y no se salta nada (medido: 3,8 s de Style & Layout en
-   el post 003 con la regla en el contenedor). Por hijo, cada bloque bajo el
-   pliegue se salta individualmente. `contain-intrinsic-height: auto <est>`
-   deja que el navegador recuerde el tamaño real tras el primer render.
-   Nota: esto desactiva el colapso de márgenes entre hermanos del prose:
-   verificado que el delta de altura total del documento es insignificante. */
+/* Optimization: skip layout for off-screen content.
+   It must apply to the CHILDREN, not the container: the article starts inside
+   the viewport, so a `content-visibility: auto` on the whole .prose always
+   intersects and nothing is skipped (measured: 3.8 s of Style & Layout on
+   post 003 with the rule on the container). Per child, each block below the
+   fold is skipped individually. `contain-intrinsic-height: auto <est>`
+   lets the browser remember the real size after the first render.
+   Note: this disables margin collapsing between prose siblings: the change
+   in total document height was verified to be negligible. */
 .prose > * {
-  /* Solo altura: el shorthand declara también un ANCHO intrínseco, inocuo en
-     flujo de bloque pero que infla cualquier pista grid/flex con mínimo auto
-     (recortó /publications/ en móvil). */
-  contain-intrinsic-height: auto 170px; /* ≈ altura media real de un hijo del prose (43.7k px / 256): cuanto más fiel, menor error de scroll-a-ancla sobre contenido aún no renderizado */
+  /* Height only: the shorthand also declares an intrinsic WIDTH, harmless in
+     block flow but it inflates any grid/flex track with an auto minimum
+     (it clipped /publications/ on mobile). */
+  contain-intrinsic-height: auto 170px; /* ≈ real average height of a prose child (43.7k px / 256): the closer it is, the smaller the scroll-to-anchor error over content not yet rendered */
   content-visibility: auto;
 }
 
@@ -206,14 +206,14 @@ h4 {
 .prose p {
   margin-bottom: 1.375rem; /* 22px */
 
-  /* Evita palabras huérfanas al final de los párrafos (mejora progresiva). */
+  /* Avoids orphan words at the end of paragraphs (progressive enhancement). */
   text-wrap: pretty;
 }
 
-/* Inline code (una sola comilla invertida): chip mono neutro sobre surface2.
-   Texto en color-heading (sin tono) para que resalte por brillo/peso, no por
-   color: el ámbar queda reservado a enlaces y foco, evitando el ruido cromático.
-   Excluye el código dentro de <pre> (bloques Shiki), que tiene su propio estilo. */
+/* Inline code (a single backtick): neutral mono chip on surface2.
+   Text in color-heading (no tint) so it stands out by brightness/weight, not
+   by color: amber stays reserved for links and focus, avoiding color noise.
+   Excludes code inside <pre> (Shiki blocks), which has its own style. */
 .prose :not(pre) > code {
   padding: 1px 6px;
   font-family: var(--font-mono);
@@ -271,7 +271,7 @@ h4 {
   list-style-type: lower-alpha;
 }
 
-/* Enlaces en texto: subrayado obligatorio (indicador no cromático) */
+/* Links in text: underline required (non-color indicator) */
 .prose a {
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -283,13 +283,13 @@ h4 {
   text-decoration-thickness: 2px;
 }
 
-/* Área táctil de los enlaces de contenido en móvil. Inline, NO inline-block:
-   un inline-block es una caja atómica, así que un enlace de varias palabras
-   saltaba entero a la línea siguiente, y la puntuación que lo sigue (la coma
-   tras la ↗ de un enlace externo) podía caer sola en otra línea. El padding
-   vertical de un inline agranda la zona táctil sin mover las líneas, y un
-   enlace dentro de una frase está exento del mínimo de 24px (WCAG 2.5.8,
-   excepción "inline"; axe target-size tampoco lo mide). */
+/* Touch area of content links on mobile. Inline, NOT inline-block:
+   an inline-block is an atomic box, so a multi-word link jumped whole to
+   the next line, and the punctuation after it (the comma after the ↗ of an
+   external link) could land alone on another line. Vertical padding on an
+   inline enlarges the touch area without moving the lines, and a link
+   inside a sentence is exempt from the 24px minimum (WCAG 2.5.8, "inline"
+   exception; axe target-size does not measure it either). */
 @media (width <= 900px) {
   .prose a {
     position: relative;
@@ -307,9 +307,9 @@ h4 {
   }
 }
 
-/* ===== Bloques de código Shiki (tema dual claro/oscuro) ====================
-   Shiki emite color: (claro) + --shiki-dark (oscuro). En oscuro sobreescribimos
-   con var(--shiki-dark); en claro dejamos que gane el color: de la clase. */
+/* ===== Shiki code blocks (dual light/dark theme) ===========================
+   Shiki emits color: (light) + --shiki-dark (dark). In dark we override
+   with var(--shiki-dark); in light we let the class's color: win. */
 .astro-code,
 .astro-code span {
   margin: 0 !important;
@@ -337,7 +337,7 @@ h4 {
   text-decoration: var(--shiki-dark-text-decoration) !important;
 }
 
-/* Estado por defecto (sin data-theme) = oscuro; el @media lo neutraliza en claro */
+/* Default state (no data-theme) = dark; the @media neutralizes it in light */
 @media not (prefers-color-scheme: light) {
   :root:not([data-theme]) .astro-code span {
     font-style: var(--shiki-dark-font-style) !important;
@@ -347,7 +347,7 @@ h4 {
   }
 }
 
-/* ===== Movimiento reducido: respeto global de la preferencia ============= */
+/* ===== Reduced motion: the preference is honored globally ================ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -359,7 +359,7 @@ h4 {
   }
 }
 
-/* ===== Ajustes móviles globales ============================================ */
+/* ===== Global mobile adjustments =========================================== */
 @media (width <= 900px) {
   /* Same specificity as the tokens.css :root and the html rule above, and
      later in the cascade: these win by order, no !important needed. */

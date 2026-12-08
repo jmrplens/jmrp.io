@@ -1,7 +1,7 @@
 ---
 /**
- * Página de Post — ruta ES `/es/blog/[slug]/`.
- * Mantiene getStaticPaths, delega renderizado a BlogPost.
+ * Blog Post Page: ES route `/es/blog/[slug]/`.
+ * Keeps getStaticPaths for route generation, delegates rendering to BlogPost.
  */
 import BlogPost from "@components/pages/BlogPost.astro";
 import { getPostsForLocale, type LocalizedPost } from "@utils/blog";

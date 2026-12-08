@@ -10,7 +10,7 @@
 
 /* Index/tag header: each consumer (BlogIndex, BlogTagPage, ToolLayout) defines
    its own scoped .page-header (left kicker pattern). There is intentionally NO
-   centered global definition here — it was dead CSS that contradicted the real
+   centered global definition here: it was dead CSS that contradicted the real
    pattern (P9). */
 
 .subtitle {
@@ -45,7 +45,7 @@
   gap: var(--space-sm);
   align-items: center;
 
-  /* WCAG 2.5.8: enlace independiente → área táctil >=24px (texto: 21px) */
+  /* WCAG 2.5.8: standalone link → touch target >=24px (text: 21px) */
   min-height: 24px;
   padding-block: 2px;
   margin-bottom: var(--space-md);
@@ -60,8 +60,8 @@
 }
 
 .back-link a {
-  /* En BlogTagPage/ToolCategoryPage .back-link es un div contenedor: el
-     área táctil debe ir también en el ancla anidada (WCAG 2.5.8). */
+  /* In BlogTagPage/ToolCategoryPage .back-link is a container div: the
+     touch target must also be on the nested anchor (WCAG 2.5.8). */
   display: inline-flex;
   gap: inherit;
   align-items: center;

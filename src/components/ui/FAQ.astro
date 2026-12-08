@@ -122,9 +122,9 @@ const headingId = "faq";
     border-block-end: var(--border-hair);
   }
 
-  /* Apertura/cierre animados del <details> nativo (mejora progresiva:
-     requiere interpolate-size + ::details-content, Chromium 131+; el resto
-     de navegadores abre/cierra al instante como siempre). */
+  /* Animated open/close of the native <details> (progressive enhancement:
+     needs interpolate-size + ::details-content, Chromium 131+; other
+     browsers open/close instantly as always). */
   @media (prefers-reduced-motion: no-preference) {
     .faq__item {
       interpolate-size: allow-keywords;

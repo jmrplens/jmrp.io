@@ -180,6 +180,7 @@ exclude = [
                                        # every GPL project on /projects/)
     'cursor\.directory',               # Cursor directory: 429 rate-limit to bots
     'glama\.ai',                       # Glama MCP directory: slow, times out in CI
+    'ieee-security\.org',             # IEEE S&P paper archive: times out from CI runners (PR #734)
     'cs\.android\.com',                # Android Code Search: JS SPA, 404s to bots
     'learn\.microsoft\.com',           # MS Learn: 403s to bots
     'icu\.unicode\.org',               # ICU design docs: bot-blocked

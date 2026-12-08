@@ -63,7 +63,7 @@ const colors = {
 
 /**
  * Runs a single verification step as a child process and resolves with its
- * outcome — it never rejects and never throws synchronously, so it composes
+ * outcome: it never rejects and never throws synchronously, so it composes
  * cleanly with `Promise.allSettled` for parallel phases. In particular, a
  * `condition` function that throws is caught and reported as a failed step
  * rather than escaping the (synchronous) `Array.prototype.map` call in
@@ -71,10 +71,10 @@ const colors = {
  * that batch before they even ran.
  *
  * Two output modes:
- * - `stream: false` (default) — output is captured silently and only
+ * - `stream: false` (default): output is captured silently and only
  *   printed if the step fails. Required for steps that run concurrently
  *   with others, so their output doesn't interleave.
- * - `stream: true` — output is inherited live (used for the single, serial
+ * - `stream: true`: output is inherited live (used for the single, serial
  *   Build and E2E steps, where seeing progress matters more than avoiding
  *   interleaving).
  *
@@ -237,7 +237,7 @@ async function runVerify() {
     `${colors.magenta}${colors.bright}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${colors.reset}\n`,
   );
 
-  // --- Phase 1: static analysis — parallel, accumulate ALL failures ---
+  // --- Phase 1: static analysis (parallel, accumulate ALL failures) ---
   const staticStepDefs = [
     {
       name: "Static: Astro Check",
@@ -264,7 +264,7 @@ async function runVerify() {
     },
     // node:test units for the scripts/ helpers. They never touch dist/, so they
     // belong in the static phase. NOTE: on this host `pnpm verify` phase 2 is a
-    // production deploy, so this is not the cheap way to run them — the
+    // production deploy, so this is not the cheap way to run them; the
     // `sa-unit` CI job is. Both are required.
     { name: "Static: Unit tests", command: "pnpm test:unit" },
     { name: "Lint: Spelling (CSpell)", command: "pnpm exec cspell lint ." },
@@ -278,14 +278,14 @@ async function runVerify() {
   const staticFailed = staticResults.filter((r) => !r.success);
   if (staticFailed.length > 0) {
     console.error(
-      `${colors.red}${colors.bright}💥 Static phase failed — build was NOT started.${colors.reset}`,
+      `${colors.red}${colors.bright}💥 Static phase failed: build was NOT started.${colors.reset}`,
     );
     return printSummary(staticFailed, elapsed());
   }
 
   const failedSteps = [];
 
-  // --- Phase 2: build — serial, hard stop on failure ---
+  // --- Phase 2: build (serial, hard stop on failure) ---
   const buildResult = await runStep(
     "Build: Production Build",
     "pnpm run build",
@@ -296,12 +296,12 @@ async function runVerify() {
   if (!buildResult.success) {
     failedSteps.push(buildResult);
     console.error(
-      `${colors.red}${colors.bright}💥 Build failed — dist-dependent checks, Sonar and E2E were skipped.${colors.reset}`,
+      `${colors.red}${colors.bright}💥 Build failed: dist-dependent checks, Sonar and E2E were skipped.${colors.reset}`,
     );
     return printSummary(failedSteps, elapsed());
   }
 
-  // --- Phase 3: dist-dependent checks — parallel, accumulate ---
+  // --- Phase 3: dist-dependent checks (parallel, accumulate) ---
   const distStepDefs = [
     {
       name: "ATS: CV Compatibility",
@@ -356,8 +356,12 @@ async function runVerify() {
       // unquoted `dist/**/*.html` reached only `dist/*/*.html`, 12 of the
       // 130 pages, so the home page, every post, every tool and every
       // Spanish subpage went unchecked (GEO audit #11).
+      // The contributions pages are left to the anchor check below: every
+      // external link on them comes from the GitHub and GitLab APIs, and
+      // their 400+ gitlab.com merge request links meet its rate limit, which
+      // took a cold run past 7 minutes (PR #734). Same exclusion as CI.
       name: "Lint: Broken Links (Lychee)",
-      command: 'lychee --config lychee.toml --root-dir dist "dist/**/*.html"',
+      command: String.raw`lychee --config lychee.toml --exclude-path "(^|/)projects/contributions/index\.html$" --root-dir dist "dist/**/*.html"`,
     },
     {
       // Every `#fragment` of an internal link must exist on the page it
@@ -374,7 +378,7 @@ async function runVerify() {
   const distResults = await runParallel(distStepDefs);
   failedSteps.push(...distResults.filter((r) => !r.success));
 
-  // --- Phase 4: Sonar — serial, non-blocking (unchanged behavior) ---
+  // --- Phase 4: Sonar (serial, non-blocking, unchanged behavior) ---
   const sonarScanResult = await runStep(
     "Security: SonarCloud Analysis",
     "pnpm exec sonar-scanner-npm",
@@ -383,7 +387,7 @@ async function runVerify() {
   if (!sonarScanResult.success && !sonarScanResult.skipped) {
     // Security: SonarCloud Analysis is just the upload phase now. The actual
     // failure logic is handled by "Analyze: SonarCloud Issues" below, so this
-    // step never blocks the run — only warns.
+    // step never blocks the run; it only warns.
     console.warn(
       `${colors.yellow}⚠️ ${sonarScanResult.name} finished with warnings, continuing...${colors.reset}`,
     );
@@ -401,7 +405,7 @@ async function runVerify() {
     failedSteps.push(sonarIssuesResult);
   }
 
-  // --- Phase 5: E2E — serial, always last ---
+  // --- Phase 5: E2E (serial, always last) ---
   const e2eResult = await runStep("Tests: Playwright E2E", "pnpm test:e2e", {
     stream: true,
   });

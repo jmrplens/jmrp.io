@@ -1,10 +1,10 @@
 /* =============================================================================
-   global.css — jmrp.io · punto de entrada de estilos globales
-   Sustituye al global.css anterior. Se importa UNA vez en el layout raíz:
+   global.css: jmrp.io · entry point for the global styles
+   Replaces the previous global.css. Imported ONCE in the root layout:
        import "../styles/global.css";
-   El orden importa: tokens (variables) → base (reset/elementos) → utilities.
-   Vite/Astro resuelve estos @import en build (postcss-import); no añaden
-   peticiones extra en producción.
+   Order matters: tokens (variables) → base (reset/elements) → utilities.
+   Vite/Astro resolves these @import rules at build time (postcss-import);
+   they add no extra requests in production.
 ============================================================================= */
 
 @import url("./tokens.css");
