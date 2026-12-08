@@ -57,10 +57,14 @@ import type {
   CollectionPage,
   CreativeWork,
   Dataset,
+  DefinedTerm,
+  DefinedTermSet,
+  IdReference,
   ItemList,
   Person,
   Question,
   Report,
+  Role,
   SoftwareSourceCode,
   Text,
 } from "schema-dts";
@@ -550,8 +554,43 @@ function severityName(severity: string): string {
   return advisorySeverityLabel(severity, null, t, locale);
 }
 
-// Each advisory as the Report it is: published by the project, with the
-// person credited as a contributor, and its GHSA id as the report number.
+// The weakness catalogue the advisories classify themselves by. Stated once
+// and referenced by @id from every CWE term below.
+const cweSet = {
+  "@type": "DefinedTermSet",
+  "@id": "https://cwe.mitre.org/#cwe",
+  name: "Common Weakness Enumeration",
+  url: "https://cwe.mitre.org/",
+  sameAs: "https://www.wikidata.org/wiki/Q2682392",
+} satisfies DefinedTermSet;
+
+/**
+ * A CWE id the page prints ("CWE-863") as a term of that catalogue, linked
+ * to its definition page.
+ *
+ * @param cwe - The id as GitHub reports it.
+ * @returns The DefinedTerm, or null for an id that is not "CWE-<number>".
+ */
+function cweTerm(cwe: string): DefinedTerm | null {
+  const number = /^CWE-(\d+)$/u.exec(cwe)?.[1];
+  if (!number) return null;
+  return {
+    "@type": "DefinedTerm",
+    termCode: cwe,
+    name: cwe,
+    url: `https://cwe.mitre.org/data/definitions/${number}.html`,
+    inDefinedTermSet: { "@id": cweSet["@id"] },
+  };
+}
+
+// Each advisory as the Report it is, its GHSA id as the report number.
+// schema.org has no security advisory type, and Wikidata no item for the
+// concept to name in `additionalType`, so Report is as close as it gets.
+// The person is a contributor in the role GitHub credits ("reporter",
+// "finder"), the CWE ids the row prints are `keywords` from that
+// catalogue, and the severity stays visible-only: no schema.org property
+// holds a CVSS score. None of the four has a CVE id yet; when one does, it
+// belongs in `identifier` next to the GHSA.
 const advisoriesList = {
   "@type": "ItemList",
   "@id": `${pageUrl}#advisories`,
@@ -573,7 +612,18 @@ const advisoriesList = {
         datePublished: a.publishedAt,
         // The advisory is in English, whatever the page's language.
         inLanguage: "en",
-        contributor: personRef,
+        contributor: advisoryCreditLabel(a.credit, t)
+          ? ({
+              "@type": "Role",
+              roleName: a.credit,
+              contributor: personRef,
+            } satisfies Role<IdReference, "contributor">)
+          : personRef,
+        ...(a.cwes.some((cwe) => cweTerm(cwe)) && {
+          keywords: a.cwes
+            .map((cwe) => cweTerm(cwe))
+            .filter((term) => term !== null),
+        }),
         about: upstreamNode(
           project,
           a.fullName,
@@ -653,6 +703,9 @@ const schema = {
     upstreamList,
     ...(highlights.length > 0 ? [highlightList] : []),
     ...(advisories.length > 0 ? [advisoriesList] : []),
+    ...(advisories.some((a) => a.cwes.some((cwe) => cweTerm(cwe)))
+      ? [cweSet]
+      : []),
     ...(ledgerDataset && projectEntries.length > 0 ? [ledgerDataset] : []),
     ...(answersShown.length > 0 ? [answersList] : []),
   ],

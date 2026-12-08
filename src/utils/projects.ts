@@ -78,6 +78,8 @@ export interface Project {
   repo?: string;
   docs: string;
   docsEs?: string;
+  /** The project's code reference, apart from `docs`; see the schema. */
+  reference?: string;
   /** Docs-site sitemap path relative to `docs`, when not `sitemap-index.xml`. */
   sitemap?: string;
   /** Page documenting a public running instance (see the schema for why it stays out of JSON-LD). */
@@ -598,7 +600,21 @@ export function buildProjectSchema(
     maintainer: personRef,
     about: topicThing(about),
     ...(mentions.length > 0 && { mentions: mentions.map(topicThing) }),
-    ...(articles.length > 0 && { subjectOf: [...articles] }),
+    ...((articles.length > 0 || project.reference) && {
+      subjectOf: [
+        ...articles,
+        ...(project.reference
+          ? [
+              {
+                "@type": "WebSite" as const,
+                name: `${project.name} API reference`,
+                url: project.reference,
+                inLanguage: "en",
+              },
+            ]
+          : []),
+      ],
+    }),
     ...(aliases.length > 0 && { sameAs: aliases }),
     // The MCP Registry publishes no page for a server, so its name cannot be a
     // `sameAs` URL: it is an identifier in a namespace, and PropertyValue is

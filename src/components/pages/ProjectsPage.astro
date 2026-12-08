@@ -624,6 +624,23 @@ const faqNode =
                       {t("pages.projects.docs")}
                     </a>
                   )}
+                  {project.reference && (
+                    <a
+                      href={project.reference}
+                      target="_blank"
+                      rel="external noopener noreferrer"
+                      aria-label={cardLinkName(
+                        t("pages.projects.reference"),
+                        project,
+                      )}
+                    >
+                      <span
+                        class="i-mdi:code-braces"
+                        aria-hidden="true"
+                      />
+                      {t("pages.projects.reference")}
+                    </a>
+                  )}
                   {(project.listings ?? []).map((listing) => (
                     <a
                       href={listing.url}

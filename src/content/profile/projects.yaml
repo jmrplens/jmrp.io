@@ -496,8 +496,8 @@ projects:
   # markdown twins call it the project site because of the status.
   #
   # Kleidos: `name`, `summary`, `alternateName`, `disambiguatingDescription`,
-  # `keywords`, `licenseUrl`, `sameAs` (the project's YouTube channel, by id
-  # and by handle), `copyrightHolder`, `isAccessibleForFree` and
+  # `keywords`, `licenseUrl`, the YouTube entries of `sameAs` (the project's
+  # channel, by id and by handle), `copyrightHolder`, `isAccessibleForFree` and
   # `runtimePlatform` are verbatim the `#software` node its own site
   # publishes at the same @id, last compared 2026-11-21 (GEO audit #13 found
   # this copy still spelling the vendor "LilyGO" where the site writes
@@ -512,6 +512,14 @@ projects:
   # `schemaType` is that node's @type. The site moved from
   # docs.jmrp.io/kleidos/ to its own domain on 2026-10-22; GitHub 301s every
   # old path to kleidos.dev.
+  #
+  # `sameAs` also names the project's other presences, added on 2026-12-08
+  # before kleidos.dev lists them: the GitHub organization (`kleidos-dev`,
+  # named Kleidos, kleidos.dev verified as its domain) and the MakerTube
+  # channel (owned by makertube.net/accounts/jmrplens). The drift check
+  # reports only entries their site has and this list lacks, so being ahead
+  # is not a contradiction. `reference` is the code reference at
+  # api.kleidos.dev, emitted as a `subjectOf` WebSite.
   #
   # No `repo`: it is private. `license` is the GPL-3.0-or-later its site
   # states for the firmware, although GitHub does not detect it in the
@@ -530,10 +538,13 @@ projects:
     docs: https://kleidos.dev/
     kicker: Hardware · password manager
     docsEs: https://kleidos.dev/es/
+    reference: https://api.kleidos.dev/
     sitemap: sitemap.xml
     sameAs:
       - https://www.youtube.com/channel/UCFoq2KqUch9rWRslqb5UeFQ
       - https://www.youtube.com/@kleidos
+      - https://github.com/kleidos-dev
+      - https://makertube.net/c/kleidos
     copyrightHolder: person
     isAccessibleForFree: true
     runtimePlatform: ESP-IDF

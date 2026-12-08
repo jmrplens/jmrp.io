@@ -496,6 +496,9 @@ function projectCardLines(
     ...(p.repo ? [`- ${t("pages.projects.twin.repository")}: ${p.repo}`] : []),
     // A project in development links its own site, not documentation.
     `- ${t(p.status === "upcoming" ? "pages.projects.twin.site" : "pages.projects.twin.documentation")}: ${locale === "es" ? (p.docsEs ?? p.docs) : p.docs}`,
+    ...(p.reference
+      ? [`- ${t("pages.projects.reference")}: ${p.reference}`]
+      : []),
     ...extraLinkLines(p, hosted, t),
     ...seriesLines(p, locale),
     "",
