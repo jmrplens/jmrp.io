@@ -18,13 +18,20 @@
  *   diff size a pull/merge request prints (lines added, removed, files).
  * - `issuesByProject`: whole (they are counts).
  * - `acceptedAnswers`: repository and number, in the displayed order.
+ * - `securityAdvisories`: every published advisory as the page prints it
+ *   (GHSA id, repository, title, severity, CVSS, CWEs, credit, publication
+ *   day) and the count still pending publication, so a report going into
+ *   triage or getting published rebuilds the page.
  * - `achievements`: platform, id, name, tier name and number, and the
  *   progress `count` / `nextThreshold` ONLY when the badge shelf prints
  *   them (GitHub badge, not Galaxy Brain, `agrees`, a next tier exists and
  *   the count is known), mirroring `AchievementShelf.astro`; for GitLab,
  *   also `timesAwarded` (a repeated award prints "x2").
- * - `highlights`: the curated entries (repository, number, kind, platform,
- *   both `why` texts, the summed diff size and the language they print).
+ * - `highlights` and `alsoNotable`: the curated entries (repository,
+ *   number, kind, platform, both `why`, `headline` and `domain` texts, the
+ *   tags, the summed diff size and the language they print, the merged
+ *   count, the months of the first and last merge, and each chip's number
+ *   and title).
  * - `contributedTo`: membership and order, with the star count rounded
  *   EXACTLY as `formatCompactStars` prints it (38012 and 38044 are both
  *   "38k"), the main language, and the month of the latest merge (the strip
@@ -239,6 +246,32 @@ export function compactStars(value) {
 }
 
 /**
+ * One highlight (or also-notable entry) as its card prints it: the merge
+ * span only to the month, because the card shows month and year.
+ *
+ * @param {Record<string, any>} h - A dataset highlight.
+ * @returns {Record<string, unknown>} Its projection.
+ */
+function projectHighlight(h) {
+  return {
+    repo: h.repo,
+    number: h.number,
+    kind: h.kind,
+    platform: h.platform ?? "github",
+    why: h.why ?? null,
+    headline: h.headline ?? null,
+    domain: h.domain ?? null,
+    tags: h.tags ?? [],
+    size: h.size ?? null,
+    language: h.language ?? null,
+    merged: h.merged ?? null,
+    mergedFromMonth: h.mergedFrom ? String(h.mergedFrom).slice(0, 7) : null,
+    mergedToMonth: h.mergedTo ? String(h.mergedTo).slice(0, 7) : null,
+    refs: (h.refs ?? []).map((r) => ({ number: r.number, title: r.title })),
+  };
+}
+
+/**
  * Whether `AchievementShelf.astro` prints a progress count for this badge.
  *
  * @param {{platform?: string, achievement: string, agrees?: boolean,
@@ -340,15 +373,8 @@ export function projectDisplay(dataset) {
       codeOrDocsOpen: split.codeOrDocs?.open ?? null,
       answersCount: dataset.summary?.answersCount ?? null,
     },
-    highlights: (dataset.highlights ?? []).map((h) => ({
-      repo: h.repo,
-      number: h.number,
-      kind: h.kind,
-      platform: h.platform ?? "github",
-      why: h.why ?? null,
-      size: h.size ?? null,
-      language: h.language ?? null,
-    })),
+    highlights: (dataset.highlights ?? []).map(projectHighlight),
+    alsoNotable: (dataset.alsoNotable ?? []).map(projectHighlight),
     upstreamStrip: selectUpstreamStrip(
       dataset.contributedTo ?? [],
       dataset.asOf,
@@ -365,6 +391,19 @@ export function projectDisplay(dataset) {
       fullName: a.fullName,
       number: a.number,
     })),
+    securityAdvisories: {
+      published: (dataset.securityAdvisories?.published ?? []).map((a) => ({
+        ghsa: a.ghsa,
+        fullName: a.fullName,
+        summary: a.summary,
+        severity: a.severity,
+        cvss: a.cvss ?? null,
+        cwes: a.cwes ?? [],
+        credit: a.credit ?? null,
+        publishedDay: a.publishedAt ? a.publishedAt.slice(0, 10) : null,
+      })),
+      pending: dataset.securityAdvisories?.pending ?? 0,
+    },
     ledger: projectLedger(dataset.ledgerByYear),
     issuesByProject: dataset.issuesByProject ?? {},
     cardRows: Object.fromEntries(

@@ -1179,9 +1179,9 @@ const projectsSchema = z.object({
 });
 
 /**
- * One hand-picked upstream contribution shown as a "Highlight": the first 3
- * (authored order) render on /projects/, up to 6 on
- * /projects/contributions/. See `plan/projects-ghchronicle/destacadas.md` for
+ * One hand-picked upstream contribution shown as a "Highlight" card on
+ * /projects/contributions/ (up to 8, authored order; the first two are the
+ * lead cards). See `plan/projects-ghchronicle/destacadas.md` for
  * how these were chosen and verified (merged, released where applicable, no
  * pending-disclosure security content).
  */
@@ -1203,6 +1203,18 @@ const ContributionsFeatured = z.object({
    * sums them. Defaults to `[number]`.
    */
   numbers: z.array(z.number().int().positive()).min(1).optional(),
+  /**
+   * The PRs/MRs shown as reference chips on the card, a subset of `numbers`
+   * that shows the range of a series. Defaults to the first five of
+   * `numbers`.
+   */
+  refs: z.array(z.number().int().positive()).min(1).optional(),
+  /** The area of the work, one to three words ("Firmware", "Commit signing"). */
+  domain: LocalizedString.optional(),
+  /** What was done, as the card's title; the `repo #n` chips stay below it. */
+  headline: LocalizedString.optional(),
+  /** Language-neutral technical terms shown on the two lead cards. */
+  tags: z.array(z.string()).default([]),
   /** One-line "why this matters", never a restatement of the PR title. */
   why: LocalizedString,
 });
@@ -1318,6 +1330,11 @@ const contributionsSchema = z.object({
    * allow-listed until reviewed. See PLAN.md 8.2 #10.
    */
   securityTitleAllow: z.array(z.string()).default([]),
+  /**
+   * The second tier under the highlights: one PR/MR each, with a one-line
+   * `why` (no headline, domain or tags).
+   */
+  alsoNotable: z.array(ContributionsFeatured).default([]),
 });
 
 const profile = defineCollection({

@@ -5,16 +5,16 @@
  *
  * Each function below reproduces one "idea" from
  * `plan/projects-ghchronicle/datos.md` section 3 (the verified, CORRECTED
- * SQL — never the original SQL from section 2, which the same document
+ * SQL: never the original SQL from section 2, which the same document
  * documents as wrong in several cases: idea 5's `max(url)` picked the wrong
  * comment, idea 7's `gh_issue.pull_request` filter dropped PR-closed issues,
  * idea 17's `min(age_days)` was a day short). The doc comment on each
  * function names its idea number so a reviewer can cross-check the SQL
  * against that verdict.
  *
- * Every query is time-bounded (the InfluxDB 3 "10000 Parquet files" limit —
+ * Every query is time-bounded (the InfluxDB 3 "10000 Parquet files" limit:
  * see `datos.md`, several families) and every per-repo query filters through
- * an explicit `roster.mjs` allowlist — never an open `GROUP BY owner` or a
+ * an explicit `roster.mjs` allowlist: never an open `GROUP BY owner` or a
  * deny-list. That is the privacy boundary the whole `github` database needs:
  * `gh_repo`, `gh_commit`, `gh_issue` and friends mix in private repos
  * (kleidos, phonometry-archive, a11y-diagrams, ghfeed, github-scout,
@@ -62,7 +62,7 @@ function str(value) {
 }
 
 /**
- * Coerces a nullable numeric cell to `number | null` — for fields where the
+ * Coerces a nullable numeric cell to `number | null`: for fields where the
  * plan requires NULL to survive as "no data" rather than collapsing to 0
  * (release-download deltas, stars deltas: `datos.md` idea 19 "negative
  * deltas to NULL").
@@ -93,14 +93,14 @@ function medianOf(values) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// external-contrib — header/summary numbers (idea 0, 1)
+// external-contrib: header/summary numbers (idea 0, 1)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
  * Deduplicated, latest-row-per-item view of `gh_external_contribution`,
  * shared by every query below that needs the full ledger. Open items are
  * re-stamped daily, and a state change (open → merged/closed) creates a new
- * series under the same `(full_name, number, kind)` — always take the latest
+ * series under the same `(full_name, number, kind)`: always take the latest
  * row (`datos.md`, idea 0's "Advertencias"). Rows whose repository is
  * private are dropped after that pick: the collector runs its searches with
  * the account's token, so an organization's private repository can come back
@@ -126,7 +126,7 @@ function dedupedContributionsCte() {
 /**
  * Header stats: PRs (merged/open/closed) and issues (open/closed) outside
  * the account's own repos, plus repo/owner counts. Idea 0, corrected
- * (2026-09-26 reejecución): 59 PR = 33/15/11, 43 issues = 24/19, 51 repos of
+ * (2026-09-26 re-run): 59 PR = 33/15/11, 43 issues = 24/19, 51 repos of
  * 47 owners, 18 repos with a merged PR.
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
@@ -252,13 +252,13 @@ export async function getCodeVsListingSplit(config, listingRepos) {
  */
 
 // ─────────────────────────────────────────────────────────────────────────
-// external-contrib — upstream projects with merged code (idea 2)
+// external-contrib: upstream projects with merged code (idea 2)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
  * Every `owner/repo` with at least one PR (any kind), for the build-time
  * "Contributed to" strip and the subpage. Caller applies
- * `contributions.yaml`'s `listingRepos` filter and `displayName` folding —
+ * `contributions.yaml`'s `listingRepos` filter and `displayName` folding:
  * this function returns the raw per-repo counts (idea 2's SQL, unfiltered).
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
@@ -284,7 +284,7 @@ export async function getUpstreamRepos(config) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// external-contrib — full ledger for the /projects/contributions/ subpage (idea 3)
+// external-contrib: full ledger for the /projects/contributions/ subpage (idea 3)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
@@ -296,7 +296,7 @@ export async function getUpstreamRepos(config) {
  * `contributions.yaml`'s `exclude` list is applied by the caller
  * (`build-data.mjs`), not here: this function returns everything the
  * dedup filter (`user = 'jmrplens'`; `gh_external_contribution` only ever
- * holds this account's OUTBOUND, non-own contributions by construction —
+ * holds this account's OUTBOUND, non-own contributions by construction:
  * see the collector notes in `datos.md`) allows, so a reviewer can see
  * exactly what got excluded and why.
  *
@@ -354,17 +354,17 @@ export async function getFullLedger(config) {
  */
 
 // ─────────────────────────────────────────────────────────────────────────
-// external-contrib — monthly activity (idea 4)
+// external-contrib: monthly activity (idea 4)
 // ─────────────────────────────────────────────────────────────────────────
 
 // ─────────────────────────────────────────────────────────────────────────
-// external-contrib — accepted answers (idea 5, CORRECTED)
+// external-contrib: accepted answers (idea 5, CORRECTED)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
  * Accepted GitHub Discussions answers. Idea 5's ORIGINAL SQL used
  * `max(url)`, which picks the lexicographically greatest comment URL, not
- * the accepted one — wrong in 3 of 13 rows on 2026-09-26. This is the
+ * the accepted one: wrong in 3 of 13 rows on 2026-09-26. This is the
  * CORRECTED query from `datos.md` section 3: group by `url` too, so
  * `answer_url` is the one row's own URL.
  *
@@ -402,6 +402,135 @@ export async function getAcceptedAnswers(config) {
 }
 
 /**
+ * Advisory states that are still on their way to publication: a report the
+ * maintainers have not answered yet (`triage`) or one they accepted and are
+ * preparing (`draft`). `closed` and `withdrawn` will never be public.
+ */
+const PENDING_ADVISORY_STATES = new Set(["triage", "draft"]);
+
+/**
+ * @typedef {object} PublishedAdvisory
+ * @property {string} ghsa - GHSA id, e.g. `GHSA-67rw-6x6r-23jr`.
+ * @property {string} fullName - `owner/repo` the advisory belongs to.
+ * @property {string} summary - The advisory's public title.
+ * @property {string} url - The advisory page on GitHub.
+ * @property {string} severity - `low`, `medium`, `high` or `critical`.
+ * @property {number | null} cvss - CVSS base score, when the advisory has one.
+ * @property {string[]} cwes - CWE ids, e.g. `["CWE-22", "CWE-863"]`.
+ * @property {string} credit - The account's credit type (`reporter`, `finder`...).
+ * @property {string} publishedAt - ISO 8601 UTC.
+ */
+
+/**
+ * Shapes the advisories the account reported in other people's repositories
+ * into what the contributions page may show: the published ones in full and,
+ * of the rest, ONLY a count of those still heading for publication. Pure.
+ *
+ * `stateRows` carry no text on purpose (GHSA id, state, time): an advisory
+ * that is not public must never reach the dataset by any field but that
+ * count. An advisory counts as published once any snapshot says so (the
+ * state cannot go back), unless its latest snapshot says `withdrawn`; its
+ * date is the first published snapshot (ghchronicle stamps that row with
+ * `published_at`) and its details come from the latest one.
+ *
+ * @param {readonly {ghsa: unknown, advisory_state: unknown, time: unknown}[]} stateRows -
+ *   Every snapshot's id, state and time.
+ * @param {readonly Record<string, unknown>[]} publishedRows - Full snapshots
+ *   whose state is `published`.
+ * @returns {{published: PublishedAdvisory[], pending: number}} Published
+ *   advisories, newest first, and the pending count.
+ */
+export function shapeReportedAdvisories(stateRows, publishedRows) {
+  /** @type {Map<string, {state: string, time: string}>} */
+  const latest = new Map();
+  for (const row of stateRows) {
+    const ghsa = str(row.ghsa);
+    const time = str(row.time);
+    if (!ghsa || !time) continue;
+    const seen = latest.get(ghsa);
+    if (!seen || time > seen.time) {
+      latest.set(ghsa, { state: str(row.advisory_state), time });
+    }
+  }
+
+  /** @type {Map<string, {first: string, row: Record<string, unknown>}>} */
+  const published = new Map();
+  for (const row of publishedRows) {
+    const ghsa = str(row.ghsa);
+    const time = str(row.time);
+    if (!ghsa || !time || latest.get(ghsa)?.state === "withdrawn") continue;
+    const seen = published.get(ghsa);
+    if (!seen) {
+      published.set(ghsa, { first: time, row });
+      continue;
+    }
+    if (time < seen.first) seen.first = time;
+    if (time > str(seen.row.time)) seen.row = row;
+  }
+
+  let pending = 0;
+  for (const [ghsa, { state }] of latest) {
+    if (!published.has(ghsa) && PENDING_ADVISORY_STATES.has(state)) {
+      pending += 1;
+    }
+  }
+
+  return {
+    published: [...published]
+      .map(([ghsa, { first, row }]) => ({
+        ghsa,
+        fullName: str(row.full_name),
+        summary: str(row.summary),
+        url: str(row.url),
+        severity: str(row.severity).toLowerCase(),
+        cvss: numOrNull(row.cvss),
+        cwes: str(row.cwes)
+          .split(",")
+          .map((cwe) => cwe.trim())
+          .filter(Boolean),
+        credit: str(row.credit),
+        publishedAt: influxTimeToIso(first),
+      }))
+      .toSorted(
+        (a, b) =>
+          b.publishedAt.localeCompare(a.publishedAt) ||
+          a.ghsa.localeCompare(b.ghsa),
+      ),
+    pending,
+  };
+}
+
+/**
+ * Security advisories the account reported in other people's repositories
+ * (ghchronicle's `gh_advisory_reported`): the published ones and the count
+ * still pending publication. Two queries so that the text of an advisory
+ * that is not public (its summary, repository, severity) never leaves
+ * InfluxDB: the first reads only ids, states and times; the second reads
+ * the full row of published snapshots only.
+ *
+ * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
+ * @returns {Promise<{published: PublishedAdvisory[], pending: number}>}
+ */
+export async function getReportedAdvisories(config) {
+  const window = `time >= now() - INTERVAL '3650 days'`;
+  const filter = `${window} AND "user" = '${OWNER}' AND owner <> '${OWNER}'`;
+  const [stateRows, publishedRows] = await Promise.all([
+    queryInflux(
+      `SELECT ghsa, advisory_state, time FROM gh_advisory_reported
+        WHERE ${filter}`,
+      config,
+    ),
+    queryInflux(
+      `SELECT ghsa, full_name, summary, url, severity, cvss, cwes, credit, time
+        FROM gh_advisory_reported
+        WHERE ${filter} AND advisory_state = 'published'`,
+      config,
+    ),
+  ]);
+  return shapeReportedAdvisories(stateRows, publishedRows);
+}
+
+/**
  * Total discussions and repos the account has commented in (own repos
  * excluded), for the "13 accepted out of 65 discussions in 43 repositories"
  * honesty line (idea 5's "Cambios").
@@ -425,7 +554,7 @@ export async function getDiscussionTotals(config) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// external-contrib — community contributors on the owner's own repos (idea 7, CORRECTED)
+// external-contrib: community contributors on the owner's own repos (idea 7, CORRECTED)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
@@ -439,7 +568,7 @@ const KNOWN_BOT_LOGINS = new Set(["codacy-badger", "fossabot"]);
 /**
  * People who opened issues on the account's OWN public repos, excluding the
  * account itself and bots. Idea 7, CORRECTED: the original SQL's
- * `pull_request = 0 OR pull_request IS NULL` filter is wrong — in
+ * `pull_request = 0 OR pull_request IS NULL` filter is wrong: in
  * `gh_issue`, `pull_request` holds the number of the PR that CLOSED the
  * issue, not a boolean flag, so it silently dropped every issue that was
  * resolved by a pull request. The fix removes that filter entirely.
@@ -450,7 +579,7 @@ const KNOWN_BOT_LOGINS = new Set(["codacy-badger", "fossabot"]);
 export async function getCommunityIssueContributors(config) {
   // `codacy-badger` is excluded inline (not via KNOWN_BOT_LOGINS post-filter,
   // unlike getCommunityPrContributors below) because this query never
-  // selects `author`, only the aggregate counts — there is no per-row login
+  // selects `author`, only the aggregate counts: there is no per-row login
   // left to filter after the fact. Any FUTURE bot login this SQL misses must
   // be added here, in the WHERE clause, not to KNOWN_BOT_LOGINS.
   const sql = `SELECT repo, count(DISTINCT number) AS issues,
@@ -480,7 +609,7 @@ export async function getCommunityPrContributors(config) {
   // `NOT LIKE '%bot'` (no hyphen) is the fix for the leak `datos.md` found in
   // the ORIGINAL idea-7 SQL, which used `NOT LIKE '%-bot'` and missed
   // `fossabot` (no hyphen before "bot"). `codacy-badger` matches neither
-  // "%[bot]" nor "%bot", so it needs its own exclusion — found the same way
+  // "%[bot]" nor "%bot", so it needs its own exclusion: found the same way
   // the issues query above needed one, by checking every login this repo's
   // PRs actually carry (verified 2026-09-26: Cloudflare-DNS-Updater's non-bot
   // PR authors are exactly Mikkel-Coder, alexandrewillame, honzahommer).
@@ -515,7 +644,7 @@ export async function getCommunityPrContributors(config) {
  * (for the 4 tiered ones) community-sourced progress. Idea 8.
  *
  * NEVER print `count` for Pull Shark as a public figure (it includes ~90
- * private-repo PRs) — that filtering is a presentation decision for the
+ * private-repo PRs): that filtering is a presentation decision for the
  * caller, documented here so it is not lost: render the tier word, not the
  * raw count, for `pull-shark`.
  *
@@ -562,7 +691,7 @@ export async function getAchievements(config) {
  */
 
 // ─────────────────────────────────────────────────────────────────────────
-// repo-stats — stars, releases, downloads (idea 16, 17, 18, 19, all CORRECTED)
+// repo-stats: stars, releases, downloads (idea 16, 17, 18, 19, all CORRECTED)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
@@ -792,7 +921,7 @@ export async function getHeaderActivityBand(config) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// contribution-activity — active days, streak, per-card maintenance (idea 11, 12, 13, 14)
+// contribution-activity: active days, streak, per-card maintenance (idea 11, 12, 13, 14)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
@@ -861,12 +990,12 @@ export async function getMaintenanceActiveDays(config, repos = ACTIVE_REPOS) {
 }
 
 /**
- * Last commit BY THE OWNER (author filter mandatory — see `datos.md`, idea
+ * Last commit BY THE OWNER (author filter mandatory: see `datos.md`, idea
  * 11's warning about `jmrplens/jmrplens`'s 2,646 automated profile-README
  * commits) per ACTIVE roster repo, from `gh_commit`.
  *
  * `phonometry`'s history was rewritten (moved to the private
- * `phonometry-archive`), so `gh_commit` only covers it from 2026-09-18 — use
+ * `phonometry-archive`), so `gh_commit` only covers it from 2026-09-18: use
  * {@link getLastOwnerActivity} for that repo instead.
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
@@ -940,7 +1069,7 @@ export async function getUpstreamLandedCommits(config) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// ci-quality — CI matrix, pass rate, CodeQL, Dependabot, hygiene (idea 22-26)
+// ci-quality: CI matrix, pass rate, CodeQL, Dependabot, hygiene (idea 22-26)
 // ─────────────────────────────────────────────────────────────────────────
 
 /** Maps a GitHub Actions runner label to a human OS name. */
@@ -1027,7 +1156,7 @@ export async function getCiPassRate(config, repos = MAINTENANCE_REPOS) {
 /**
  * CodeQL languages covered and the most recent scan of `main`, per
  * MAINTENANCE roster repo (idea 25). Deliberately never selects the
- * `results` column (open/dismissed finding count — never public portfolio
+ * `results` column (open/dismissed finding count: never public portfolio
  * content).
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
@@ -1057,7 +1186,7 @@ export async function getCodeQlCoverage(config, repos = MAINTENANCE_REPOS) {
 
 /**
  * Dependabot alerts fixed and the exact median time-to-fix (JS-computed, not
- * `approx_percentile_cont`), across the MAINTENANCE roster (idea 24 — an
+ * `approx_percentile_cont`), across the MAINTENANCE roster (idea 24: an
  * owner-decision feature; see PLAN.md 8.2 #7). Never selects alert titles,
  * CVE/GHSA ids or severities.
  *
@@ -1222,11 +1351,11 @@ export async function getDocsPublished(config, fullNames) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// meta-private — freshness stamp (idea 27)
+// meta-private: freshness stamp (idea 27)
 // ─────────────────────────────────────────────────────────────────────────
 
 /**
- * Oldest "last successful sweep" among the given collector families — the
+ * Oldest "last successful sweep" among the given collector families: the
  * conservative freshness stamp (idea 27's "Cambios": "sello por bloque o
  * min(max(time)) sobre una lista IN explícita"). NEVER selects `error` or
  * repo-scope rows (they name private repos and internal addresses).

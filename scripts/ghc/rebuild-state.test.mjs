@@ -58,7 +58,29 @@ function makeDataset() {
         kind: "pull_request",
         platform: "github",
         why: { en: "Why", es: "Por qué" },
+        headline: { en: "Headline", es: "Titular" },
+        domain: { en: "Certificates", es: "TLS" },
+        tags: ["ACME"],
         redacted: false,
+        merged: 1,
+        mergedFrom: "2026-09-10T13:56:24.000Z",
+        mergedTo: "2026-09-10T13:56:24.000Z",
+        refs: [{ number: 7237, title: "Poll the current order" }],
+      },
+    ],
+    alsoNotable: [
+      {
+        repo: "gitlab-org/gitaly",
+        number: 9429,
+        kind: "pull_request",
+        platform: "gitlab",
+        why: { en: "One line", es: "Una línea" },
+        tags: [],
+        redacted: false,
+        merged: 1,
+        mergedFrom: "2026-11-02T10:00:00.000Z",
+        mergedTo: "2026-11-02T10:00:00.000Z",
+        refs: [{ number: 9429, title: "pktline" }],
       },
     ],
     contributedTo: [
@@ -79,6 +101,22 @@ function makeDataset() {
         stars: 708,
       },
     ],
+    securityAdvisories: {
+      published: [
+        {
+          ghsa: "GHSA-aaaa-bbbb-cccc",
+          fullName: "x/y",
+          summary: "Path traversal",
+          url: "https://github.com/x/y/security/advisories/GHSA-aaaa-bbbb-cccc",
+          severity: "high",
+          cvss: 8.8,
+          cwes: ["CWE-22"],
+          credit: "reporter",
+          publishedAt: "2026-11-14T22:13:57.000Z",
+        },
+      ],
+      pending: 5,
+    },
     acceptedAnswers: [
       {
         fullName: "a/b",
@@ -263,6 +301,8 @@ test("volatile fields do not change the hash", () => {
     // Galaxy Brain prints the accepted-answers count, not its own count.
     (d) => (d.achievements[1].count = 12),
     (d) => (d.achievements[0].percent = 70),
+    // The card prints the merge month, not the moment.
+    (d) => (d.highlights[0].mergedFrom = "2026-09-30T23:00:00.000Z"),
     // Ledger order as returned by the query is not displayed order.
     (d) => {
       d.ledgerByYear[2026]["acme.sh"] =
@@ -314,9 +354,26 @@ test("displayed changes do change the hash", () => {
     // window is: acme.sh's last merge is 2026-09-10.
     (d) => (d.asOf = "2027-09-11T00:00:00"),
     (d) => (d.issuesByProject.Kong.closed = 1),
+    // A report going into triage, and one being published.
+    (d) => (d.securityAdvisories.pending = 6),
+    (d) => (d.securityAdvisories.published[0].severity = "critical"),
+    (d) => {
+      d.securityAdvisories.published.push({
+        ...d.securityAdvisories.published[0],
+        ghsa: "GHSA-dddd-eeee-ffff",
+      });
+    },
     (d) => (d.summary.contributionTotals.prMerged = 60),
     (d) => (d.summary.answersCount = 3),
     (d) => (d.highlights[0].why.en = "New reason"),
+    (d) => (d.highlights[0].headline.es = "Otro titular"),
+    (d) => (d.highlights[0].domain.en = "TLS"),
+    (d) => (d.highlights[0].tags = ["ACME", "DNS"]),
+    (d) => (d.highlights[0].merged = 2),
+    (d) => (d.highlights[0].mergedTo = "2026-10-01T00:00:00.000Z"),
+    (d) => (d.highlights[0].refs[0].title = "Another title"),
+    (d) => (d.alsoNotable[0].why.en = "Another line"),
+    (d) => d.alsoNotable.pop(),
     // A card row appearing or disappearing in the markdown twin (N7).
     (d) => (d.cardFacts.ghchronicle.stars = 1),
     (d) => (d.cardFacts["portainer-mcp"].stars30d = 0),

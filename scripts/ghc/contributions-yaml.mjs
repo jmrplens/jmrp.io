@@ -1,12 +1,12 @@
 /**
  * Reads `src/content/profile/contributions.yaml` outside of Astro's content
- * loader — the same reason `scripts/ci/build-projects.mjs` reads
+ * loader, for the same reason `scripts/ci/build-projects.mjs` reads
  * `projects.yaml` directly with `js-yaml`: these are plain `.mjs` scripts,
  * run from a pre-build hook or a systemd timer, neither of which can import
  * `astro:content`.
  *
  * The shape returned here must stay in lockstep with `contributionsSchema`
- * in `src/content.config.ts` — that file is the schema Astro itself
+ * in `src/content.config.ts`: that file is the schema Astro itself
  * validates against at build time; this loader only reads the same bytes for
  * scripts that cannot go through Astro. `astro check` is what catches a
  * malformed YAML file; this module trusts the file once `astro check` has.
@@ -34,6 +34,13 @@ export const CONTRIBUTIONS_YAML_PATH = "src/content/profile/contributions.yaml";
  * @property {number[]} numbers - Every PR/MR the highlight stands for, in
  *   the same repository (the MCP Go SDK entry covers five); defaults to
  *   `[number]`. Its size line sums them.
+ * @property {number[]} refs - The PRs/MRs shown as reference chips, a
+ *   subset of `numbers`; defaults to the first five of them.
+ * @property {{en: string, es: string} | null} domain - The area of the
+ *   work, or null when the entry declares none.
+ * @property {{en: string, es: string} | null} headline - What was done, as
+ *   the card's title, or null.
+ * @property {string[]} tags - Technical terms for the lead cards.
  * @property {{en: string, es: string}} why
  */
 
@@ -59,6 +66,7 @@ export const CONTRIBUTIONS_YAML_PATH = "src/content/profile/contributions.yaml";
  *   `owner/repo` (or GitLab path) that stands for a folded project, when
  *   the merge count alone cannot decide it. See {@link pickPrimaryRepo}.
  * @property {FeaturedContribution[]} featured - Curated highlights, ordered.
+ * @property {FeaturedContribution[]} alsoNotable - The second tier, ordered.
  * @property {string[]} securityTitleAllow - Regex source strings allow-listed
  *   past the default security-title filter.
  * @property {Record<string, string>} listingAliases - Lowercase, alternate
@@ -108,14 +116,10 @@ export function loadContributionsConfig(root = process.cwd()) {
       raw.canonicalRepo && typeof raw.canonicalRepo === "object"
         ? raw.canonicalRepo
         : {},
-    featured: raw.featured.map((entry) => ({
-      ...entry,
-      platform: entry.platform === "gitlab" ? "gitlab" : "github",
-      numbers:
-        Array.isArray(entry.numbers) && entry.numbers.length > 0
-          ? entry.numbers.map(Number)
-          : [Number(entry.number)],
-    })),
+    featured: raw.featured.map(shapeFeatured),
+    alsoNotable: Array.isArray(raw.alsoNotable)
+      ? raw.alsoNotable.map(shapeFeatured)
+      : [],
     securityTitleAllow: Array.isArray(raw.securityTitleAllow)
       ? raw.securityTitleAllow
       : [],
@@ -125,6 +129,40 @@ export function loadContributionsConfig(root = process.cwd()) {
         : {},
     gitlab: shapeGitlabSettings(raw.gitlab),
     language: shapeLanguageOverrides(raw.language),
+  };
+}
+
+/**
+ * Shapes one `featured` or `alsoNotable` entry: platform, the numbers it
+ * stands for, the chips it shows and the optional card texts, defaulted.
+ *
+ * @param {Record<string, any>} entry - The raw YAML entry.
+ * @returns {FeaturedContribution} The entry.
+ * @throws {Error} When a chip is not one of the entry's numbers.
+ */
+function shapeFeatured(entry) {
+  const numbers =
+    Array.isArray(entry.numbers) && entry.numbers.length > 0
+      ? entry.numbers.map(Number)
+      : [Number(entry.number)];
+  const refs =
+    Array.isArray(entry.refs) && entry.refs.length > 0
+      ? entry.refs.map(Number)
+      : numbers.slice(0, 5);
+  const stray = refs.filter((n) => !numbers.includes(n));
+  if (stray.length > 0) {
+    throw new Error(
+      `${CONTRIBUTIONS_YAML_PATH}: ${String(entry.repo)} refs ${stray.join(", ")} are not in its numbers`,
+    );
+  }
+  return {
+    ...entry,
+    platform: entry.platform === "gitlab" ? "gitlab" : "github",
+    numbers,
+    refs,
+    domain: entry.domain ?? null,
+    headline: entry.headline ?? null,
+    tags: Array.isArray(entry.tags) ? entry.tags.map(String) : [],
   };
 }
 
@@ -195,7 +233,7 @@ export function itemKey(item) {
  * code did; corrected 2026-10-30), with this file able to override the
  * label per repo; the bare-repo
  * default (2026-09-26 fix) already reads right for most upstreams
- * (`acmesh-official/acme.sh` → `"acme.sh"`) — only a repo whose display name
+ * (`acmesh-official/acme.sh` → `"acme.sh"`); only a repo whose display name
  * needs recasing or expanding past its own repo name
  * (`renovatebot/renovate` → `"Renovate"`, `TriliumNext/Trilium` →
  * `"Trilium Notes"`) needs an explicit entry in `contributions.yaml`.
@@ -242,13 +280,13 @@ export function pickPrimaryRepo(candidates, canonical) {
 
 /**
  * Matches a listing PR's title against every roster project id (and
- * `listingAliases`), returning the ids it mentions — a distribution PR's own
+ * `listingAliases`), returning the ids it mentions. A distribution PR's own
  * project is derived from its title rather than hand-mapped per
  * `owner/repo#number`, because a single PR can name more than one project
  * (`docker/mcp-registry`'s "Add libgen-mcp and gitlab-mcp-server, two remote
  * servers…" covers both) and because deriving stays correct as new listing
  * PRs land, with no `contributions.yaml` edit required for the common case.
- * Matching is case-insensitive substring search — every roster id already
+ * Matching is case-insensitive substring search: every roster id already
  * appears verbatim in its own listing titles (`"jmrplens.gitlab-mcp-server
  * version 2.7.5"`, `"Add mikroscope to Monitoring"`); `listingAliases`
  * covers the one exception, a pre-rename spelling.

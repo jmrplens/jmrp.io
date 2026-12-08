@@ -3,14 +3,14 @@
  * `src/data/ghc/projects-contributions.json`: everything the
  * "Contributions to other projects" block, the /projects/contributions/
  * subpage and the "How I maintain projects" table render that is NOT a live
- * `PRJ_*` token — curated highlights, the full ledger grouped by year and
+ * `PRJ_*` token: curated highlights, the full ledger grouped by year and
  * project, the "Contributed to" strip, achievements, per-card maintenance
  * signals (CI, CodeQL, Dependabot, docs-published, active days) and repo
  * hygiene.
  *
  * Falls back to the committed `src/data/ghc/fixture.json` (a real snapshot,
  * privacy-filtered exactly like every live run) when InfluxDB is
- * unreachable — CI runners and worktrees have no route to
+ * unreachable: CI runners and worktrees have no route to
  * `192.168.0.40:50107`, and the build must still produce a page. This
  * mirrors `ensureDownloadsData`/`setupDownloads` in
  * `src/integrations/pre-build/downloads.ts`.
@@ -61,6 +61,7 @@ import {
   getLatestRelease,
   getMaintenanceActiveDays,
   getRepoHygiene,
+  getReportedAdvisories,
   getStars,
   getUpstreamLandedCommits,
   getUpstreamRepoMeta,
@@ -86,7 +87,7 @@ export const DATA_PATH = "src/data/ghc/projects-contributions.json";
 /** Path of the committed fallback fixture, relative to the repository root. */
 export const FIXTURE_PATH = "src/data/ghc/fixture.json";
 
-/** How many of this module's InfluxDB queries may run at once — see
+/** How many of this module's InfluxDB queries may run at once: see
  * `scripts/utils/concurrency.mjs`'s doc comment: this collector's ~20-query
  * main batch (plus a 9-query per-repo follow-up) intermittently aborted
  * under `influx.mjs`'s 20 s timeout when fired all at once. */
@@ -107,7 +108,7 @@ const FRESHNESS_FAMILIES = [
  * Filters achievements to {@link SHOWN_ACHIEVEMENTS} and redacts Pull
  * Shark's raw `count` (2382 on 2026-09-26): it is an AUTHENTICATED search
  * total that includes ~90 private-repo PRs, and `datos.md` is explicit that
- * it must never be printed as a public figure — the tier (`tierName`
+ * it must never be printed as a public figure: the tier (`tierName`
  * "gold", `tierNumber` 4, `percent` 100) already says everything that is
  * safe to show, and it is at max tier so no progress bar is needed either.
  * Also drops ghchronicle's `image` URL: the badge is self-hosted under a
@@ -134,7 +135,7 @@ const DEFAULT_SECURITY_TITLE_RE = /security|cve|vulnerab/i;
 
 /**
  * Whether a ledger item's title/URL must be redacted from the detailed
- * listing — either it is in `contributions.yaml`'s `exclude` list, or its
+ * listing: either it is in `contributions.yaml`'s `exclude` list, or its
  * title matches the default security pattern and nothing in
  * `securityTitleAllow` clears it.
  *
@@ -381,6 +382,64 @@ export function highlightSize(entry, items) {
 }
 
 /**
+ * @typedef {object} HighlightFacts
+ * @property {number} merged - How many of the entry's numbers the ledger
+ *   holds as merged.
+ * @property {string | null} mergedFrom - ISO time of the first merge.
+ * @property {string | null} mergedTo - ISO time of the last merge.
+ * @property {{number: number, title: string | null}[]} refs - The chips, in
+ *   the entry's order, each with its title (null when redacted or unknown).
+ */
+
+/**
+ * The facts a highlight card prints besides its size: how many of its
+ * PRs/MRs merged, when the first and last of them merged, and the title of
+ * each chip, all read from the ledger of its platform.
+ *
+ * @param {{repo: string, platform: string, numbers: readonly number[],
+ *   refs: readonly number[]}} entry - A featured or also-notable entry.
+ * @param {readonly {platform: string, kind: string, fullName: string,
+ *   number: number, state: string, createdAt: string,
+ *   hoursToMerge?: number | null, title?: string | null}[]} items - Raw
+ *   ledger items, both platforms (not yet redacted).
+ * @param {import('./contributions-yaml.mjs').ContributionsConfig} contributions -
+ *   Curation config: a chip's title is withheld exactly when the ledger
+ *   withholds it ({@link isRedacted}).
+ * @returns {HighlightFacts} The facts.
+ */
+export function highlightFacts(entry, items, contributions) {
+  const own = items.filter(
+    (item) =>
+      item.platform === entry.platform &&
+      item.kind === "pull_request" &&
+      item.fullName === entry.repo,
+  );
+  const byNumber = new Map(own.map((item) => [item.number, item]));
+  const mergedTimes = entry.numbers
+    .map((n) => byNumber.get(n))
+    .filter((item) => item?.state === "merged")
+    .map((item) =>
+      new Date(
+        Date.parse(item.createdAt) + (item.hoursToMerge ?? 0) * 3_600_000,
+      ).toISOString(),
+    )
+    .sort((a, b) => a.localeCompare(b));
+  return {
+    merged: mergedTimes.length,
+    mergedFrom: mergedTimes[0] ?? null,
+    mergedTo: mergedTimes.at(-1) ?? null,
+    refs: entry.refs.map((n) => {
+      const item = byNumber.get(n);
+      return {
+        number: n,
+        title:
+          item?.title && !isRedacted(item, contributions) ? item.title : null,
+      };
+    }),
+  };
+}
+
+/**
  * The language a highlight shows: its project's, as the "Contributed to"
  * row carries it (overrides applied), else the override alone.
  *
@@ -440,6 +499,7 @@ export async function collectDataset(
     hygiene,
     cardStars,
     cardReleases,
+    securityAdvisories,
   ] = await runWithConcurrency(
     [
       () => getContributionTotals(config),
@@ -462,6 +522,7 @@ export async function collectDataset(
       () => getRepoHygiene(config, MAINTENANCE_REPOS),
       () => getStars(config, ACTIVE_REPOS),
       () => getLatestRelease(config, ACTIVE_REPOS),
+      () => getReportedAdvisories(config),
     ],
     QUERY_CONCURRENCY,
   );
@@ -494,8 +555,22 @@ export async function collectDataset(
   // every list (it still counts in the live summary, which must match
   // GitHub's own search). Closed listing PRs are superseded attempts and are
   // dropped. ──
+  const allItems = [...fullLedger, ...gitlab.items];
+  // A highlight names its PRs/MRs by hand; say so when the ledger does not
+  // hold one of them as merged, since its card counts only merged ones.
+  for (const entry of [
+    ...contributions.featured,
+    ...contributions.alsoNotable,
+  ]) {
+    const { merged } = highlightFacts(entry, allItems, contributions);
+    if (merged < entry.numbers.length) {
+      warn(
+        `contributions.yaml: ${entry.repo} lists ${entry.numbers.length} numbers, the ledger holds ${merged} of them as merged.`,
+      );
+    }
+  }
   const { ledgerByYear, issuesByProject, listingsByOwnProject, listedRepos } =
-    splitLedger([...fullLedger, ...gitlab.items], contributions, listingSet);
+    splitLedger(allItems, contributions, listingSet);
 
   // ── `contributedTo`: folded projects with merged code/docs, ordered by
   // star count (fetched live from GitHub, cached). The subpage's ItemList
@@ -555,7 +630,7 @@ export async function collectDataset(
 
   // Hours to merge of every merged code/docs PR or MR, both platforms, for
   // the combined median.
-  const codeMergeHours = [...fullLedger, ...gitlab.items]
+  const codeMergeHours = allItems
     .filter(
       (item) =>
         item.kind === "pull_request" &&
@@ -589,11 +664,23 @@ export async function collectDataset(
     highlights: contributions.featured.map((entry) => ({
       ...entry,
       redacted: false,
-      size: highlightSize(entry, [...fullLedger, ...gitlab.items]),
+      size: highlightSize(entry, allItems),
       language: highlightLanguage(entry, contributedTo, contributions),
+      ...highlightFacts(entry, allItems, contributions),
+    })),
+    // The second tier under the highlights, with the same facts.
+    alsoNotable: contributions.alsoNotable.map((entry) => ({
+      ...entry,
+      redacted: false,
+      size: highlightSize(entry, allItems),
+      language: highlightLanguage(entry, contributedTo, contributions),
+      ...highlightFacts(entry, allItems, contributions),
     })),
     contributedTo,
     acceptedAnswers,
+    // Advisories reported in other people's repositories: the published
+    // ones in full, the rest only as a count (never their text).
+    securityAdvisories,
     ledgerByYear,
     issuesByProject,
     listingsByOwnProject,
@@ -739,7 +826,7 @@ export async function buildDataset({
     warn(`Could not build the /projects contributions dataset (${message}).`);
     if (!fs.existsSync(fixturePath)) {
       warn(
-        `No fixture at ${FIXTURE_PATH} either — leaving ${DATA_PATH} untouched.`,
+        `No fixture at ${FIXTURE_PATH} either; leaving ${DATA_PATH} untouched.`,
       );
       return { wrote: false, fromFixture: false };
     }

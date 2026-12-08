@@ -1074,6 +1074,40 @@ export const common = {
       snapshotIntro:
         "Snapshot as of {date} · {prs} pull and merge requests and {issues} issues in {repos} repositories that are not mine, on GitHub and GitLab.",
       highlightsHeading: "Highlights",
+      highlightsAside:
+        "{count} picks out of {total} merged changes, largest projects and deepest fixes first.",
+      highlightSeriesPrs: "pull requests",
+      highlightSeriesMrs: "merge requests",
+      highlightMore: "+ {count} more in the ledger",
+      highlightAdvisories:
+        "{count} security advisories published in this project",
+      highlightAdvisoriesOne:
+        "{count} security advisory published in this project",
+      highlightMerged: "Merged {when}",
+      highlightMergedSpan: "{from} to {to}",
+      alsoNotableHeading: "Also notable",
+      advisoriesPublishedLabel: "published",
+      advisoriesPendingLabel: "in triage, not public yet",
+      advisoriesBySeverity: "Published, by severity",
+      advisoriesGroupCount: "{count} advisories",
+      advisoriesGroupCountOne: "{count} advisory",
+      advisoriesRelated: "My merged code in this project:",
+      advisoriesPendingHeading: "Not public yet",
+      advisoriesHeading: "Security advisories ({count})",
+      advisoriesListName: "Security advisories reported to other projects",
+      advisoriesIntro:
+        "Vulnerabilities I reported privately to each project's maintainers, listed once they published the advisory.",
+      advisoriesPending:
+        "{count} more reports are not public yet: each one appears here once its maintainers publish the advisory.",
+      advisoriesPendingOne:
+        "{count} more report is not public yet: it appears here once its maintainers publish the advisory.",
+      advisorySeverityCritical: "Critical",
+      advisorySeverityHigh: "High",
+      advisorySeverityMedium: "Medium",
+      advisorySeverityLow: "Low",
+      advisoryPublishedOn: "published {date}",
+      advisoryCreditReporter: "credited as reporter",
+      advisoryCreditFinder: "credited as finder",
       ledgerHeading: "Code and documentation",
       // Names of the JSON-LD lists: the projects a change was merged into,
       // and the answers without the count the visible heading carries.

@@ -9,7 +9,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { collectGitlab, getProjectDetails } from "./collect.mjs";
+import {
+  collectGitlab,
+  getProjectDetails,
+  parseChangesCount,
+} from "./collect.mjs";
 
 const SETTINGS = {
   username: "jmrp",
@@ -299,4 +303,91 @@ test("getProjectDetails keeps one query for a project with no merge requests", a
   assert.doesNotMatch(queries[0], /mergeRequests/);
   assert.equal(details.language, "Go");
   assert.equal(details.sizes.size, 0);
+});
+
+test("getProjectDetails takes the file count from REST when GraphQL says 0", async () => {
+  // gitlab-runner !7679 as GitLab answered it on 2026-12-08: the lines, but
+  // fileCount 0. Its REST changes_count is "4".
+  const gets = [];
+  const client = {
+    async graphql() {
+      return {
+        project: {
+          languages: [{ name: "Go", share: 95 }],
+          mergeRequests: {
+            nodes: [
+              {
+                iid: "7635",
+                diffStatsSummary: {
+                  additions: 367,
+                  deletions: 3,
+                  fileCount: 4,
+                },
+              },
+              {
+                iid: "7679",
+                diffStatsSummary: {
+                  additions: 651,
+                  deletions: 11,
+                  fileCount: 0,
+                },
+              },
+              {
+                iid: "7680",
+                diffStatsSummary: { additions: 9, deletions: 1, fileCount: 0 },
+              },
+              {
+                iid: "7681",
+                diffStatsSummary: { additions: 0, deletions: 0, fileCount: 0 },
+              },
+              { iid: "7682", diffStatsSummary: null },
+            ],
+          },
+        },
+      };
+    },
+    async get(path) {
+      gets.push(path);
+      if (path.endsWith("/7679")) return { changes_count: "4" };
+      throw new Error("GitLab: HTTP 500");
+    },
+  };
+  const details = await getProjectDetails(
+    client,
+    "gitlab-org/gitlab-runner",
+    [7635, 7679, 7680, 7681, 7682],
+  );
+
+  // REST is asked only for the ones with lines and no file count.
+  assert.deepEqual(
+    gets.toSorted((a, b) => a.localeCompare(b)),
+    [
+      `/projects/${encodeURIComponent("gitlab-org/gitlab-runner")}/merge_requests/7679`,
+      `/projects/${encodeURIComponent("gitlab-org/gitlab-runner")}/merge_requests/7680`,
+    ],
+  );
+  assert.deepEqual(details.sizes.get(7635), {
+    additions: 367,
+    deletions: 3,
+    changedFiles: 4,
+  });
+  assert.deepEqual(details.sizes.get(7679), {
+    additions: 651,
+    deletions: 11,
+    changedFiles: 4,
+  });
+  // A failed REST request leaves that one without a size, and the
+  // collection goes on.
+  assert.equal(details.sizes.has(7680), false);
+  assert.equal(details.sizes.has(7681), false);
+  assert.equal(details.sizes.has(7682), false);
+});
+
+test("parseChangesCount reads GitLab's changes_count", () => {
+  assert.equal(parseChangesCount("4"), 4);
+  assert.equal(parseChangesCount("1000+"), 1000);
+  assert.equal(parseChangesCount(" 12 "), 12);
+  assert.equal(parseChangesCount("0"), null);
+  assert.equal(parseChangesCount(null), null);
+  assert.equal(parseChangesCount("n/a"), null);
 });

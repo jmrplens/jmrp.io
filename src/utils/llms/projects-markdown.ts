@@ -1,5 +1,10 @@
 import rawContributionsData from "@data/ghc/projects-contributions.json";
 import { formatDate, formatNumber, useTranslations } from "@i18n/utils";
+import {
+  advisoriesPendingText,
+  advisoryCreditLabel,
+  advisorySeverityLabel,
+} from "@utils/advisory-labels";
 import { listedContributionCounts } from "@utils/contribution-counts";
 import {
   itemRef,
@@ -8,6 +13,7 @@ import {
   repoUrl,
 } from "@utils/contribution-links";
 import { diffSizeText, itemDiffSize, languageCounts } from "@utils/diff-size";
+import { mergedSpan, shownHighlights } from "@utils/highlight-span";
 import { getPageFaq, pageFaqLines } from "@utils/page-faq";
 import {
   dependabotSentence,
@@ -443,21 +449,101 @@ export async function contributionsPageMarkdown(
   const contributedToStars = new Map(
     contributionsData.contributedTo.map((row) => [row.project, row.stars]),
   );
-  const highlightLines = contributionsData.highlights.flatMap((h) => {
+  // A highlight as its card reads: headline and area, then the project, how
+  // many merged and when, the reference PRs/MRs, the size, and the why.
+  const highlightLine = (h: (typeof contributionsData.highlights)[number]) => {
+    const platform = platformOf(h.platform);
     const project = foldProjectName(h.repo, displayName);
     const stars = contributedToStars.get(project);
-    const notes = [
+    const numbers = h.numbers ?? [h.number];
+    const count = h.merged ?? numbers.length;
+    const refs = (h.refs ?? [{ number: h.number, title: null }]).map(
+      (r) =>
+        `[${itemRef({ ...h, number: r.number })}](${itemUrl({ ...h, fullName: h.repo, number: r.number })})`,
+    );
+    const more = count - refs.length;
+    const span = mergedSpan(h.mergedFrom, h.mergedTo, locale, t);
+    const diff = h.size ?? null;
+    const size =
+      diff === null
+        ? null
+        : diffSizeText({ ...diff, prs: 1 }, platform, locale)?.plain;
+    const unit = t(
+      platform === "gitlab"
+        ? "pages.projectsContributions.highlightSeriesMrs"
+        : "pages.projectsContributions.highlightSeriesPrs",
+    );
+    const facts = [
+      numbers.length > 1 ? `${formatNumber(count, locale)} ${unit}` : null,
+      span
+        ? t("pages.projectsContributions.highlightMerged", { when: span })
+        : null,
+      refs.join(" ") +
+        (more > 0
+          ? ` ${t("pages.projectsContributions.highlightMore", { count: formatNumber(more, locale) })}`
+          : ""),
       h.language,
-      diffSizeText(h.size, platformOf(h.platform), locale)?.plain,
+      size,
       stars ? `${stars}★` : null,
     ]
       .filter(Boolean)
       .join(", ");
-    const metaNote = notes ? ` (${notes})` : "";
-    return [
-      `- **${h.repo} ${itemRef(h)}**${metaNote}: ${h.why[locale]} (${platformName(h.platform, t)}, ${itemUrl({ ...h, fullName: h.repo })})`,
-    ];
-  });
+    const title = h.headline?.[locale] ?? `${h.repo} ${itemRef(h)}`;
+    const domain = h.domain?.[locale] ? ` (${h.domain[locale]})` : "";
+    return `- **${title}**${domain}, ${project} (${platformName(h.platform, t)}): ${h.why[locale]} ${facts}.`;
+  };
+  const highlightLines = shownHighlights(contributionsData.highlights).map(
+    highlightLine,
+  );
+  const alsoNotableLines = (contributionsData.alsoNotable ?? []).map(
+    highlightLine,
+  );
+
+  // The published advisories, as the page lists them (newest first), and
+  // the count of reports not public yet.
+  const advisories = contributionsData.securityAdvisories?.published ?? [];
+  const advisoriesPending = contributionsData.securityAdvisories?.pending ?? 0;
+  const advisoryLine = (a: (typeof advisories)[number]) => {
+    const linkText = a.summary.replaceAll(/[[\]]/g, String.raw`\$&`);
+    const meta = [
+      a.ghsa,
+      advisorySeverityLabel(a.severity, a.cvss, t, locale),
+      ...(a.cwes.length > 0 ? [a.cwes.join(", ")] : []),
+      t("pages.projectsContributions.advisoryPublishedOn", {
+        date: formatDate(new Date(a.publishedAt), locale),
+      }),
+      advisoryCreditLabel(a.credit, t),
+    ].filter(Boolean);
+    return `- [${linkText}](${a.url}): ${meta.join(", ")}`;
+  };
+  // Grouped by project as the page's panel groups them, then the reports
+  // not public yet under a heading of their own.
+  const advisoryGroups = [
+    ...Map.groupBy(advisories, (a) => foldProjectName(a.fullName, displayName)),
+  ];
+  const advisoryBlock =
+    advisories.length > 0 || advisoriesPending > 0
+      ? [
+          `## ${t("pages.projectsContributions.advisoriesHeading", { count: advisories.length })}`,
+          "",
+          t("pages.projectsContributions.advisoriesIntro"),
+          "",
+          ...advisoryGroups.flatMap(([project, list]) => [
+            `### ${project} (${t(list.length === 1 ? "pages.projectsContributions.advisoriesGroupCountOne" : "pages.projectsContributions.advisoriesGroupCount", { count: list.length })})`,
+            "",
+            ...list.map(advisoryLine),
+            "",
+          ]),
+          ...(advisoriesPending > 0
+            ? [
+                `### ${t("pages.projectsContributions.advisoriesPendingHeading")}`,
+                "",
+                advisoriesPendingText(advisoriesPending, t),
+                "",
+              ]
+            : []),
+        ]
+      : [];
 
   // One entry per project across every year, like the page itself.
   const notMerged = listed.codeNotMerged;
@@ -607,6 +693,15 @@ export async function contributionsPageMarkdown(
     "",
     ...highlightLines,
     "",
+    ...(alsoNotableLines.length > 0
+      ? [
+          `### ${t("pages.projectsContributions.alsoNotableHeading")}`,
+          "",
+          ...alsoNotableLines,
+          "",
+        ]
+      : []),
+    ...advisoryBlock,
     `## ${t("pages.projectsContributions.ledgerHeading")}`,
     "",
     t("pages.projectsContributions.ledgerIntro"),

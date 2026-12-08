@@ -10,6 +10,7 @@ import {
   compareVersionTags,
   influxTimeToIso,
   pickLatestReleases,
+  shapeReportedAdvisories,
 } from "./queries.mjs";
 
 describe("pickLatestReleases", () => {
@@ -91,5 +92,85 @@ describe("compareVersionTags", () => {
 
   it("ranks a full version above the floating major tag of the same day", () => {
     assert.ok(compareVersionTags("v1.0.0", "v1") > 0);
+  });
+});
+
+describe("shapeReportedAdvisories", () => {
+  const published = (ghsa, time, extra = {}) => ({
+    ghsa,
+    full_name: "x/y",
+    summary: `Title of ${ghsa}`,
+    url: `https://github.com/x/y/security/advisories/${ghsa}`,
+    severity: "High",
+    cvss: 8.8,
+    cwes: "CWE-22, CWE-863",
+    credit: "reporter",
+    time,
+    ...extra,
+  });
+
+  it("lists published advisories newest first, dated by their first published snapshot", () => {
+    const out = shapeReportedAdvisories(
+      [
+        { ghsa: "A", advisory_state: "triage", time: "2026-10-01T00:00:00" },
+        { ghsa: "A", advisory_state: "published", time: "2026-10-05T10:00:00" },
+        { ghsa: "B", advisory_state: "published", time: "2026-11-01T10:00:00" },
+      ],
+      [
+        published("A", "2026-10-05T10:00:00"),
+        published("A", "2026-10-09T00:00:00", { summary: "Edited title" }),
+        published("B", "2026-11-01T10:00:00", { cvss: null, cwes: "" }),
+      ],
+    );
+    assert.deepEqual(
+      out.published.map((a) => [a.ghsa, a.publishedAt, a.summary]),
+      [
+        ["B", "2026-11-01T10:00:00.000Z", "Title of B"],
+        ["A", "2026-10-05T10:00:00.000Z", "Edited title"],
+      ],
+    );
+    assert.equal(out.published[0].cvss, null);
+    assert.deepEqual(out.published[0].cwes, []);
+    assert.deepEqual(out.published[1].cwes, ["CWE-22", "CWE-863"]);
+    assert.equal(out.published[1].severity, "high");
+    assert.equal(out.pending, 0);
+  });
+
+  it("counts only triage and draft as pending, never closed or withdrawn", () => {
+    const out = shapeReportedAdvisories(
+      [
+        { ghsa: "T", advisory_state: "triage", time: "2026-12-08T00:00:00" },
+        { ghsa: "D", advisory_state: "draft", time: "2026-12-08T00:00:00" },
+        { ghsa: "C", advisory_state: "triage", time: "2026-11-01T00:00:00" },
+        { ghsa: "C", advisory_state: "closed", time: "2026-11-02T00:00:00" },
+        { ghsa: "W", advisory_state: "withdrawn", time: "2026-11-02T00:00:00" },
+      ],
+      [],
+    );
+    assert.equal(out.pending, 2);
+    assert.deepEqual(out.published, []);
+  });
+
+  it("a published advisory is never pending, even behind a later triage snapshot", () => {
+    const out = shapeReportedAdvisories(
+      [
+        { ghsa: "P", advisory_state: "published", time: "2026-12-07T23:00:00" },
+        { ghsa: "P", advisory_state: "triage", time: "2026-12-08T00:00:00" },
+      ],
+      [published("P", "2026-12-07T23:00:00")],
+    );
+    assert.equal(out.pending, 0);
+    assert.equal(out.published.length, 1);
+  });
+
+  it("drops an advisory withdrawn after publication", () => {
+    const out = shapeReportedAdvisories(
+      [
+        { ghsa: "P", advisory_state: "published", time: "2026-11-01T00:00:00" },
+        { ghsa: "P", advisory_state: "withdrawn", time: "2026-11-05T00:00:00" },
+      ],
+      [published("P", "2026-11-01T00:00:00")],
+    );
+    assert.deepEqual(out, { published: [], pending: 0 });
   });
 });

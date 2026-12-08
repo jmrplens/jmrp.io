@@ -1482,27 +1482,35 @@ test.describe("Projects and contributions graphs", () => {
         );
       }
 
-      // Highlights: the visible list, name, link and "why" as printed.
+      // Highlights: one node per card, in order, with the card's headline
+      // and "why" as printed and the lead PR/MR among the card's links.
       const highlights = listItems(listById(`${pageUrl}#highlights`));
       const visibleHighlights = await page
-        .locator("ol.hl > li")
+        .locator("ol.hl-grid > li.hl-card")
         .evaluateAll((els) =>
-          els.map((el) => {
-            const link = el.querySelector(":scope .hl__title a");
-            return {
-              name: link?.textContent?.trim() ?? "",
-              url: link?.getAttribute("href") ?? "",
-              why: el.querySelector(".hl__why")?.textContent?.trim() ?? "",
-            };
-          }),
+          els.map((el) => ({
+            headline:
+              el.querySelector(".hl-card__title")?.textContent?.trim() ?? "",
+            why: el.querySelector(".hl-card__why")?.textContent?.trim() ?? "",
+            links: [...el.querySelectorAll("a.hl-chip")].map(
+              (a) => a.getAttribute("href") ?? "",
+            ),
+          })),
         );
+      expect(visibleHighlights.length).toBeGreaterThan(0);
       expect(
         highlights.map((h) => ({
-          name: h.name,
-          url: h.url,
+          headline: (h.headline as { "@value"?: string } | undefined)?.[
+            "@value"
+          ],
           why: (h.description as { "@value"?: string })["@value"],
         })),
-      ).toEqual(visibleHighlights);
+      ).toEqual(
+        visibleHighlights.map(({ headline, why }) => ({ headline, why })),
+      );
+      highlights.forEach((h, index) => {
+        expect(visibleHighlights[index]?.links).toContain(String(h.url));
+      });
       for (const h of highlights) {
         expect(h["@type"]).toBe("CreativeWork");
         expect(refId(h.author)).toBe(PERSON_ID);

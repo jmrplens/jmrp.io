@@ -570,9 +570,9 @@ export const common = {
     },
     homelab: {
       kicker: "Infraestructura",
-      // Descripción estable de la infraestructura, renderizada en servidor.
-      // Ver la nota en la versión inglesa: sin esto, el HTML estático de la
-      // página no contenía ningún dato.
+      // A stable, server-rendered description of the infrastructure. See the
+      // note on the English version: without it the page's static HTML held
+      // no data at all.
       summaryAriaLabel: "Qué corre en este homelab",
       summary1:
         "Todo lo que se describe aquí corre en hardware que es mío y que pago yo, sobre una línea de fibra doméstica en Valencia, España, y no en una plataforma gestionada. El router es un MikroTik RB5009 que termina el enlace del ISP por PPPoE con un prefijo IPv6 delegado; los servicios cuelgan de él en mini PCs y un NAS, con dos VPS para lo que tiene que seguir accesible cuando la casa no lo está.",
@@ -605,7 +605,7 @@ export const common = {
       nodesUnit: "nodos",
       nodesLiveHint: "carga en vivo · inyectada al servir",
       nodesAriaLabel: "Carga de recursos de los nodos de infraestructura",
-      // Guion largo, no "sin datos": ver la nota en la versión inglesa.
+      // A long dash, not "sin datos": see the note on the English version.
       noData: "\u{2014}",
       nodeCpu: "CPU",
       nodeRam: "RAM",
@@ -712,8 +712,8 @@ export const common = {
       statusUnknown: "Desconocido",
       // ServiceStats
       serviceUnavailable: "Servicio No Disponible",
-      // Espejado por SERVICE_WORDS en /etc/nginx/lua/homelab_ssr_metrics.lua:
-      // nginx inyecta estas palabras por servicio al servir (HLM_SVC_*).
+      // Mirrored by SERVICE_WORDS in /etc/nginx/lua/homelab_ssr_metrics.lua:
+      // nginx injects these per-service words when it serves (HLM_SVC_*).
       online: "En Línea",
       offline: "Inactivo",
       knownInstances: "Instancias Conocidas",
@@ -952,9 +952,8 @@ export const common = {
       downloadsSourceLead:
         "La regla exacta, y la lista completa de canales contados y descartados:",
       topicsLabel: "Temas que cubre {project}",
-      // Ver el comentario del bloque equivalente en en/common.ts: el nombre
-      // accesible del disparador se compone de su propio contenido, no de un
-      // aria-label.
+      // See the comment on the same block in en/common.ts: the trigger's
+      // accessible name comes from its own content, not from an aria-label.
       listingsButton: "Todos los listados",
       listingsButtonContext: "(directorios y registros de {project})",
       listingsTitle: "Dónde está publicado {project}",
@@ -975,7 +974,7 @@ export const common = {
         endpoint: "Endpoint",
         alsoAt: "También en",
       },
-      // ── Banda de actividad (tokens SSR vivos, los sustituye nginx) ───────
+      // ── Activity band (live SSR tokens, nginx-substituted) ──────────────
       activity: {
         regionLabel: "Actividad reciente en GitHub",
         releases90d: "releases publicadas en 90 días",
@@ -984,7 +983,7 @@ export const common = {
         streak: "racha actual, en días",
         liveLabel: "En vivo desde GitHub · actualizado {time}",
       },
-      // ── Metadatos vivos por tarjeta ───────────────────────────────────────
+      // ── Live metadata per card ──────────────────────────────────────────
       card: {
         starsLabel: "Estrellas",
         stars30dSuffix: "+{count} en 30 d",
@@ -1003,7 +1002,7 @@ export const common = {
       upstreamPointerLead: "Más abajo:",
       upstreamPointerLink:
         "código y documentación que he escrito para proyectos que no mantengo",
-      // ── Bloque «Aportaciones a otros proyectos» ───────────────────────────
+      // ── "Contributions to other projects" block ─────────────────────────
       upstream: {
         kicker: "UPSTREAM",
         heading: "Aportaciones a otros proyectos",
@@ -1021,7 +1020,7 @@ export const common = {
           "En vivo desde GitHub vía ghchronicle y desde GitLab · actualizado {time}",
         subpageLink: "Todas las aportaciones, por proyecto →",
       },
-      // ── «Cómo mantengo los proyectos» ─────────────────────────────────────
+      // ── "How I maintain the projects" ───────────────────────────────────
       maintenance: {
         kicker: "INGENIERÍA",
         heading: "Cómo mantengo los proyectos",
@@ -1051,6 +1050,40 @@ export const common = {
       snapshotIntro:
         "Foto a fecha de {date} · {prs} pull requests y merge requests y {issues} issues en {repos} repositorios que no son míos, en GitHub y GitLab.",
       highlightsHeading: "Destacadas",
+      highlightsAside:
+        "{count} elegidas de {total} cambios fusionados, primero los proyectos más grandes y los arreglos más profundos.",
+      highlightSeriesPrs: "pull requests",
+      highlightSeriesMrs: "merge requests",
+      highlightMore: "+ {count} más en el registro",
+      highlightAdvisories:
+        "{count} avisos de seguridad publicados en este proyecto",
+      highlightAdvisoriesOne:
+        "{count} aviso de seguridad publicado en este proyecto",
+      highlightMerged: "Fusionado {when}",
+      highlightMergedSpan: "de {from} a {to}",
+      alsoNotableHeading: "También a destacar",
+      advisoriesPublishedLabel: "publicados",
+      advisoriesPendingLabel: "en triaje, aún no públicos",
+      advisoriesBySeverity: "Publicados, por severidad",
+      advisoriesGroupCount: "{count} avisos",
+      advisoriesGroupCountOne: "{count} aviso",
+      advisoriesRelated: "Mi código fusionado en este proyecto:",
+      advisoriesPendingHeading: "Aún no públicos",
+      advisoriesHeading: "Avisos de seguridad ({count})",
+      advisoriesListName: "Avisos de seguridad reportados a otros proyectos",
+      advisoriesIntro:
+        "Vulnerabilidades que reporté en privado a los mantenedores de cada proyecto, listadas cuando publicaron el aviso.",
+      advisoriesPending:
+        "Otros {count} reportes aún no son públicos: cada uno aparecerá aquí cuando sus mantenedores publiquen el aviso.",
+      advisoriesPendingOne:
+        "Otro reporte aún no es público: aparecerá aquí cuando sus mantenedores publiquen el aviso.",
+      advisorySeverityCritical: "Crítica",
+      advisorySeverityHigh: "Alta",
+      advisorySeverityMedium: "Media",
+      advisorySeverityLow: "Baja",
+      advisoryPublishedOn: "publicado el {date}",
+      advisoryCreditReporter: "acreditado como informante",
+      advisoryCreditFinder: "acreditado como descubridor",
       ledgerHeading: "Código y documentación",
       upstreamListName: "Proyectos con código o documentación fusionados",
       answersListName: "Respuestas aceptadas en GitHub Discussions",

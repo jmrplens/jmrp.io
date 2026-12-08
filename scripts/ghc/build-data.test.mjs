@@ -1,7 +1,7 @@
 /**
  * Guards the build-time dataset's privacy filtering (`isRedacted`,
  * `shapeAchievements`) and the fixture-fallback behavior of `buildDataset`
- * / `ensureDataset` — the parts that must degrade to the committed snapshot
+ * / `ensureDataset`: the parts that must degrade to the committed snapshot
  * instead of failing the build when InfluxDB is unreachable (every CI
  * runner and most worktrees).
  *
@@ -20,6 +20,7 @@ import {
   DATA_PATH,
   ensureDataset,
   FIXTURE_PATH,
+  highlightFacts,
   highlightSize,
   isRedacted,
   mergeContributedTo,
@@ -31,6 +32,7 @@ const CONTRIBUTIONS = {
   exclude: ["ARM-software/MDK-Middleware#131", "openobserve/openobserve#14252"],
   displayName: {},
   featured: [],
+  alsoNotable: [],
   securityTitleAllow: [],
 };
 
@@ -547,4 +549,62 @@ test("highlightSize sums every listed PR and stays null without sizes", () => {
     ]),
     { prs: 1, additions: null, deletions: null, changedFiles: 4 },
   );
+});
+
+test("highlightFacts counts merged numbers, spans their merges and withholds a security-shaped chip title", () => {
+  const item = (number, state, createdAt, hours, extra = {}) => ({
+    platform: "gitlab",
+    kind: "pull_request",
+    fullName: "g/p",
+    number,
+    state,
+    createdAt,
+    hoursToMerge: hours,
+    title: `MR ${number}`,
+    ...extra,
+  });
+  const items = [
+    item(1, "merged", "2026-10-01T00:00:00.000Z", 48),
+    item(2, "merged", "2026-12-01T00:00:00.000Z", 1),
+    item(3, "open", "2026-12-05T00:00:00.000Z", null),
+    item(4, "merged", "2026-11-01T00:00:00.000Z", 0, {
+      title: "Fix a CVE in the token check",
+    }),
+    {
+      ...item(1, "merged", "2020-01-01T00:00:00.000Z", 0),
+      fullName: "g/other",
+    },
+  ];
+  const facts = highlightFacts(
+    {
+      repo: "g/p",
+      platform: "gitlab",
+      numbers: [1, 2, 3, 4, 9],
+      refs: [2, 4, 9],
+    },
+    items,
+    CONTRIBUTIONS,
+  );
+  assert.equal(facts.merged, 3);
+  assert.equal(facts.mergedFrom, "2026-10-03T00:00:00.000Z");
+  assert.equal(facts.mergedTo, "2026-12-01T01:00:00.000Z");
+  assert.deepEqual(facts.refs, [
+    { number: 2, title: "MR 2" },
+    { number: 4, title: null },
+    { number: 9, title: null },
+  ]);
+});
+
+test("highlightFacts has no span when nothing merged", () => {
+  const facts = highlightFacts(
+    { repo: "o/r", platform: "github", numbers: [1], refs: [1] },
+    [],
+    CONTRIBUTIONS,
+  );
+  assert.deepEqual(facts, {
+    merged: 0,
+    mergedFrom: null,
+    mergedTo: null,
+    refs: [{ number: 1, title: null }],
+  });
 });
