@@ -206,6 +206,17 @@ social_links:
     url: "https://keyoxide.org/0A993B268654DBBA52B7E8D3FCF653391E2C91FC"
     icon: "i-mdi:key"
     rel: "me noopener noreferrer"
+  # MakerTube, the PeerTube instance for makers: the account behind the
+  # Kleidos video channel, @jmrplens@makertube.net on the fediverse
+  # (WebFinger resolves it to https://makertube.net/accounts/jmrplens; this
+  # is the profile page that id redirects people to). Titled with his full
+  # name and the same bio as the other profiles (checked 2026-12-08).
+  # Listed here, not in `person.sameAs`, so it also gets its rel="me" link.
+  # The nav drawer shows only the networks it names, so not this one.
+  - name: "MakerTube"
+    url: "https://makertube.net/a/jmrplens/"
+    icon: "i-simple-icons:peertube"
+    rel: "me noopener noreferrer"
 
 shortcuts:
   - name: "Blog"

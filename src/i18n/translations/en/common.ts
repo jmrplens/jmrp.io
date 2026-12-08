@@ -960,6 +960,7 @@ export const common = {
       repo: "Source",
       docs: "Docs",
       hosted: "Live instance",
+      reference: "API reference",
       downloads: "Downloads",
       twinIntro:
         "Every open-source project the author maintains, and the author's contributions to other projects. Stars, releases and the recent-activity figures are substituted by nginx as this document is served, from the capture timestamped below; this file is never cached.",

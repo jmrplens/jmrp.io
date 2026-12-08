@@ -1727,7 +1727,18 @@ test.describe("Projects and contributions graphs", () => {
         name: "C++",
       });
 
-      const articles = [node.subjectOf].flat() as JsonLdSchema[];
+      const works = [node.subjectOf].flat() as JsonLdSchema[];
+      // Besides the posts, `subjectOf` names the code reference
+      // (projects.yaml `reference`), last: a WebSite, not an article.
+      expect(works.filter((work) => work["@type"] === "WebSite")).toEqual([
+        {
+          "@type": "WebSite",
+          name: "Kleidos API reference",
+          url: "https://api.kleidos.dev/",
+          inLanguage: "en",
+        },
+      ]);
+      const articles = works.filter((work) => work["@type"] === "TechArticle");
       // Seven series posts, each in English and Spanish.
       expect(articles.map((article) => article.inLanguage)).toEqual(
         Array.from({ length: 7 }, () => ["en", "es"]).flat(),

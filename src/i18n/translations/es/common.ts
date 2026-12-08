@@ -942,6 +942,7 @@ export const common = {
       repo: "Código",
       docs: "Docs",
       hosted: "Instancia en vivo",
+      reference: "Referencia de la API",
       downloads: "Descargas",
       twinIntro:
         "Todos los proyectos de código abierto que mantiene el autor, y sus aportaciones a otros proyectos. Las estrellas, las versiones y las cifras de actividad reciente las sustituye nginx al servir el documento, a partir de la captura fechada abajo; este fichero no se cachea nunca.",

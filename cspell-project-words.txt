@@ -64,6 +64,7 @@ labkit
 littlefs
 LUKS
 magicstone
+makertube
 meshmonitor
 metabolist
 mmap
@@ -73,6 +74,7 @@ omitempty
 openwrt
 otadata
 papercite
+peertube
 petkit
 pixelfed
 pktline

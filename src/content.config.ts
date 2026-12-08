@@ -950,6 +950,14 @@ const ProjectEntry = z.object({
   /** Spanish documentation, when the project publishes a translated site. */
   docsEs: z.url().optional(),
   /**
+   * The reference of the project's code (its API documentation), when it
+   * lives apart from `docs` (Kleidos: api.kleidos.dev). A card link, a line
+   * in the markdown twin and a `WebSite` in the node's `subjectOf`: schema.org
+   * gives SoftwareSourceCode no documentation property (`softwareHelp` is
+   * SoftwareApplication's), and the reference is a work about the code.
+   */
+  reference: z.url().optional(),
+  /**
    * The project site's sitemap, as a path relative to `docs`, for the
    * documentation hub's robots.txt. Absent means `sitemap-index.xml`, the
    * file every Starlight site publishes; set it only for a site that
