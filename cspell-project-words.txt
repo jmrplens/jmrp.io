@@ -362,6 +362,7 @@ cstack
 cstdint
 Csvg
 curso
+cwes
 d'acoustique
 daemonizes
 dakfl

@@ -1051,6 +1051,21 @@ export const common = {
       snapshotIntro:
         "Foto a fecha de {date} · {prs} pull requests y merge requests y {issues} issues en {repos} repositorios que no son míos, en GitHub y GitLab.",
       highlightsHeading: "Destacadas",
+      advisoriesHeading: "Avisos de seguridad ({count})",
+      advisoriesListName: "Avisos de seguridad reportados a otros proyectos",
+      advisoriesIntro:
+        "Vulnerabilidades que reporté en privado a los mantenedores de cada proyecto, listadas cuando publicaron el aviso.",
+      advisoriesPending:
+        "Otros {count} reportes aún no son públicos: cada uno aparecerá aquí cuando sus mantenedores publiquen el aviso.",
+      advisoriesPendingOne:
+        "Otro reporte aún no es público: aparecerá aquí cuando sus mantenedores publiquen el aviso.",
+      advisorySeverityCritical: "Crítica",
+      advisorySeverityHigh: "Alta",
+      advisorySeverityMedium: "Media",
+      advisorySeverityLow: "Baja",
+      advisoryPublishedOn: "publicado el {date}",
+      advisoryCreditReporter: "acreditado como informante",
+      advisoryCreditFinder: "acreditado como descubridor",
       ledgerHeading: "Código y documentación",
       upstreamListName: "Proyectos con código o documentación fusionados",
       answersListName: "Respuestas aceptadas en GitHub Discussions",

@@ -18,6 +18,10 @@
  *   diff size a pull/merge request prints (lines added, removed, files).
  * - `issuesByProject`: whole (they are counts).
  * - `acceptedAnswers`: repository and number, in the displayed order.
+ * - `securityAdvisories`: every published advisory as the page prints it
+ *   (GHSA id, repository, title, severity, CVSS, CWEs, credit, publication
+ *   day) and the count still pending publication, so a report going into
+ *   triage or getting published rebuilds the page.
  * - `achievements`: platform, id, name, tier name and number, and the
  *   progress `count` / `nextThreshold` ONLY when the badge shelf prints
  *   them (GitHub badge, not Galaxy Brain, `agrees`, a next tier exists and
@@ -365,6 +369,19 @@ export function projectDisplay(dataset) {
       fullName: a.fullName,
       number: a.number,
     })),
+    securityAdvisories: {
+      published: (dataset.securityAdvisories?.published ?? []).map((a) => ({
+        ghsa: a.ghsa,
+        fullName: a.fullName,
+        summary: a.summary,
+        severity: a.severity,
+        cvss: a.cvss ?? null,
+        cwes: a.cwes ?? [],
+        credit: a.credit ?? null,
+        publishedDay: a.publishedAt ? a.publishedAt.slice(0, 10) : null,
+      })),
+      pending: dataset.securityAdvisories?.pending ?? 0,
+    },
     ledger: projectLedger(dataset.ledgerByYear),
     issuesByProject: dataset.issuesByProject ?? {},
     cardRows: Object.fromEntries(

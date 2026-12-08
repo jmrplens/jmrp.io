@@ -442,6 +442,64 @@
       "answeredAt": "2025-12-18T02:18:42"
     }
   ],
+  "securityAdvisories": {
+    "published": [
+      {
+        "ghsa": "GHSA-fwwh-23g6-28fh",
+        "fullName": "TriliumNext/Trilium",
+        "summary": "ETAPI login issues a token without the TOTP second factor",
+        "url": "https://github.com/TriliumNext/Trilium/security/advisories/GHSA-fwwh-23g6-28fh",
+        "severity": "medium",
+        "cvss": null,
+        "cwes": [
+          "CWE-288"
+        ],
+        "credit": "finder",
+        "publishedAt": "2026-12-01T09:20:24.000Z"
+      },
+      {
+        "ghsa": "GHSA-w3ch-hjhx-q4w9",
+        "fullName": "getarcaneapp/arcane",
+        "summary": "Upgrade jobs bypass the environment scope of system:upgrade and disclose other environments' upgrade details",
+        "url": "https://github.com/getarcaneapp/arcane/security/advisories/GHSA-w3ch-hjhx-q4w9",
+        "severity": "medium",
+        "cvss": 4.7,
+        "cwes": [
+          "CWE-863"
+        ],
+        "credit": "reporter",
+        "publishedAt": "2026-11-27T02:44:32.000Z"
+      },
+      {
+        "ghsa": "GHSA-67rw-6x6r-23jr",
+        "fullName": "getarcaneapp/arcane",
+        "summary": "Decoded image path parameters reach other Docker API endpoints (path traversal)",
+        "url": "https://github.com/getarcaneapp/arcane/security/advisories/GHSA-67rw-6x6r-23jr",
+        "severity": "high",
+        "cvss": 8.8,
+        "cwes": [
+          "CWE-22",
+          "CWE-863"
+        ],
+        "credit": "reporter",
+        "publishedAt": "2026-11-14T22:13:57.000Z"
+      },
+      {
+        "ghsa": "GHSA-fq4c-jvch-7jr8",
+        "fullName": "TriliumNext/Trilium",
+        "summary": "Failed setup-wizard authentication is not counted by the login rate limiter",
+        "url": "https://github.com/TriliumNext/Trilium/security/advisories/GHSA-fq4c-jvch-7jr8",
+        "severity": "low",
+        "cvss": null,
+        "cwes": [
+          "CWE-307"
+        ],
+        "credit": "finder",
+        "publishedAt": "2026-10-25T20:17:29.000Z"
+      }
+    ],
+    "pending": 0
+  },
   "ledgerByYear": {
     "2021": {
       "al-folio": [

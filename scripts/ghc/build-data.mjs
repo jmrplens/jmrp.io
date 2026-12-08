@@ -3,14 +3,14 @@
  * `src/data/ghc/projects-contributions.json`: everything the
  * "Contributions to other projects" block, the /projects/contributions/
  * subpage and the "How I maintain projects" table render that is NOT a live
- * `PRJ_*` token — curated highlights, the full ledger grouped by year and
+ * `PRJ_*` token: curated highlights, the full ledger grouped by year and
  * project, the "Contributed to" strip, achievements, per-card maintenance
  * signals (CI, CodeQL, Dependabot, docs-published, active days) and repo
  * hygiene.
  *
  * Falls back to the committed `src/data/ghc/fixture.json` (a real snapshot,
  * privacy-filtered exactly like every live run) when InfluxDB is
- * unreachable — CI runners and worktrees have no route to
+ * unreachable: CI runners and worktrees have no route to
  * `192.168.0.40:50107`, and the build must still produce a page. This
  * mirrors `ensureDownloadsData`/`setupDownloads` in
  * `src/integrations/pre-build/downloads.ts`.
@@ -61,6 +61,7 @@ import {
   getLatestRelease,
   getMaintenanceActiveDays,
   getRepoHygiene,
+  getReportedAdvisories,
   getStars,
   getUpstreamLandedCommits,
   getUpstreamRepoMeta,
@@ -86,7 +87,7 @@ export const DATA_PATH = "src/data/ghc/projects-contributions.json";
 /** Path of the committed fallback fixture, relative to the repository root. */
 export const FIXTURE_PATH = "src/data/ghc/fixture.json";
 
-/** How many of this module's InfluxDB queries may run at once — see
+/** How many of this module's InfluxDB queries may run at once: see
  * `scripts/utils/concurrency.mjs`'s doc comment: this collector's ~20-query
  * main batch (plus a 9-query per-repo follow-up) intermittently aborted
  * under `influx.mjs`'s 20 s timeout when fired all at once. */
@@ -107,7 +108,7 @@ const FRESHNESS_FAMILIES = [
  * Filters achievements to {@link SHOWN_ACHIEVEMENTS} and redacts Pull
  * Shark's raw `count` (2382 on 2026-09-26): it is an AUTHENTICATED search
  * total that includes ~90 private-repo PRs, and `datos.md` is explicit that
- * it must never be printed as a public figure — the tier (`tierName`
+ * it must never be printed as a public figure: the tier (`tierName`
  * "gold", `tierNumber` 4, `percent` 100) already says everything that is
  * safe to show, and it is at max tier so no progress bar is needed either.
  * Also drops ghchronicle's `image` URL: the badge is self-hosted under a
@@ -134,7 +135,7 @@ const DEFAULT_SECURITY_TITLE_RE = /security|cve|vulnerab/i;
 
 /**
  * Whether a ledger item's title/URL must be redacted from the detailed
- * listing — either it is in `contributions.yaml`'s `exclude` list, or its
+ * listing: either it is in `contributions.yaml`'s `exclude` list, or its
  * title matches the default security pattern and nothing in
  * `securityTitleAllow` clears it.
  *
@@ -440,6 +441,7 @@ export async function collectDataset(
     hygiene,
     cardStars,
     cardReleases,
+    securityAdvisories,
   ] = await runWithConcurrency(
     [
       () => getContributionTotals(config),
@@ -462,6 +464,7 @@ export async function collectDataset(
       () => getRepoHygiene(config, MAINTENANCE_REPOS),
       () => getStars(config, ACTIVE_REPOS),
       () => getLatestRelease(config, ACTIVE_REPOS),
+      () => getReportedAdvisories(config),
     ],
     QUERY_CONCURRENCY,
   );
@@ -594,6 +597,9 @@ export async function collectDataset(
     })),
     contributedTo,
     acceptedAnswers,
+    // Advisories reported in other people's repositories: the published
+    // ones in full, the rest only as a count (never their text).
+    securityAdvisories,
     ledgerByYear,
     issuesByProject,
     listingsByOwnProject,
@@ -739,7 +745,7 @@ export async function buildDataset({
     warn(`Could not build the /projects contributions dataset (${message}).`);
     if (!fs.existsSync(fixturePath)) {
       warn(
-        `No fixture at ${FIXTURE_PATH} either — leaving ${DATA_PATH} untouched.`,
+        `No fixture at ${FIXTURE_PATH} either; leaving ${DATA_PATH} untouched.`,
       );
       return { wrote: false, fromFixture: false };
     }

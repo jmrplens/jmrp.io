@@ -79,6 +79,22 @@ function makeDataset() {
         stars: 708,
       },
     ],
+    securityAdvisories: {
+      published: [
+        {
+          ghsa: "GHSA-aaaa-bbbb-cccc",
+          fullName: "x/y",
+          summary: "Path traversal",
+          url: "https://github.com/x/y/security/advisories/GHSA-aaaa-bbbb-cccc",
+          severity: "high",
+          cvss: 8.8,
+          cwes: ["CWE-22"],
+          credit: "reporter",
+          publishedAt: "2026-11-14T22:13:57.000Z",
+        },
+      ],
+      pending: 5,
+    },
     acceptedAnswers: [
       {
         fullName: "a/b",
@@ -314,6 +330,15 @@ test("displayed changes do change the hash", () => {
     // window is: acme.sh's last merge is 2026-09-10.
     (d) => (d.asOf = "2027-09-11T00:00:00"),
     (d) => (d.issuesByProject.Kong.closed = 1),
+    // A report going into triage, and one being published.
+    (d) => (d.securityAdvisories.pending = 6),
+    (d) => (d.securityAdvisories.published[0].severity = "critical"),
+    (d) => {
+      d.securityAdvisories.published.push({
+        ...d.securityAdvisories.published[0],
+        ghsa: "GHSA-dddd-eeee-ffff",
+      });
+    },
     (d) => (d.summary.contributionTotals.prMerged = 60),
     (d) => (d.summary.answersCount = 3),
     (d) => (d.highlights[0].why.en = "New reason"),

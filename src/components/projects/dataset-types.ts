@@ -6,14 +6,14 @@
  *
  * Why a cast instead of relying on `resolveJsonModule`'s inferred type:
  * TypeScript infers a JSON import's object-valued fields as their EXACT
- * literal shape from the file on disk — `ledgerByYear`'s keys become the
+ * literal shape from the file on disk: `ledgerByYear`'s keys become the
  * literal union of the year strings the current dataset happens to have
  * (`"2018" | "2021" | ...`), with no index signature, so indexing it with a
  * plain `string` (`ledgerByYear[year]`) is a type error. That shape is
  * correct for the exact file that produced it and wrong for the type this
  * data actually has: this is generated, refreshed content, whose keys are
  * only known at runtime. Casting once, here, to a real `Record<string, …>`
- * shape is the honest fix — narrowing every call site's `year`/`project`
+ * shape is the honest fix: narrowing every call site's `year`/`project`
  * variable individually would fight the inferred type forever.
  *
  * @module
@@ -86,6 +86,28 @@ export interface AcceptedAnswerItem {
   readonly answerUrl: string;
   /** ISO date the answer was posted. */
   readonly answeredAt: string;
+}
+
+/** A published security advisory the owner reported upstream. */
+export interface PublishedAdvisoryItem {
+  /** GHSA id, e.g. `GHSA-67rw-6x6r-23jr`. */
+  readonly ghsa: string;
+  /** Repository the advisory belongs to. */
+  readonly fullName: string;
+  /** The advisory's public title (upstream text, untranslated). */
+  readonly summary: string;
+  /** The advisory page on GitHub. */
+  readonly url: string;
+  /** `low`, `medium`, `high` or `critical`. */
+  readonly severity: string;
+  /** CVSS base score, when the advisory has one. */
+  readonly cvss: number | null;
+  /** CWE ids, e.g. `["CWE-22"]`. */
+  readonly cwes: readonly string[];
+  /** The owner's credit type (`reporter`, `finder`, ...). */
+  readonly credit: string;
+  /** ISO date the advisory was published. */
+  readonly publishedAt: string;
 }
 
 /** One PR or issue in the full external-contributions ledger. */
@@ -306,6 +328,16 @@ export interface ContributionsDataset {
   readonly contributedTo: readonly ContributedToItem[];
   /** Accepted GitHub Discussions answers. */
   readonly acceptedAnswers: readonly AcceptedAnswerItem[];
+  /**
+   * Security advisories reported in other people's repositories: the
+   * published ones, newest first, and how many are still pending
+   * publication (only a count: their text is never collected). Absent in
+   * datasets written before it existed.
+   */
+  readonly securityAdvisories?: {
+    readonly published: readonly PublishedAdvisoryItem[];
+    readonly pending: number;
+  };
   /** Code and docs pull/merge requests by year, then project. */
   readonly ledgerByYear: LedgerByYear;
   /** Issues opened in other people's repositories, by folded project. */
@@ -372,7 +404,7 @@ export interface ContributionsDataset {
 
 /**
  * Casts the statically-imported JSON to {@link ContributionsDataset}. Routed
- * through `unknown` deliberately — see the module doc comment.
+ * through `unknown` deliberately: see the module doc comment.
  *
  * @param data - The raw JSON import.
  * @returns The same object, typed.

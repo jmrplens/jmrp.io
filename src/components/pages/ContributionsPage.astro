@@ -24,6 +24,11 @@ import {
   useTranslations,
 } from "@i18n/utils";
 import BaseLayout from "@layouts/BaseLayout.astro";
+import {
+  advisoriesPendingText,
+  advisoryCreditLabel,
+  advisorySeverityLabel,
+} from "@utils/advisory-labels";
 import { listedContributionCounts } from "@utils/contribution-counts";
 import {
   itemRef,
@@ -54,6 +59,7 @@ import type {
   ItemList,
   Person,
   Question,
+  Report,
   SoftwareSourceCode,
   Text,
 } from "schema-dts";
@@ -446,6 +452,60 @@ const answersList = {
   }),
 } satisfies ItemList;
 
+// Security advisories reported upstream: the published ones in full, the
+// rest only as a count (the dataset never holds their text).
+const advisories = contributionsData.securityAdvisories?.published ?? [];
+const advisoriesPending = contributionsData.securityAdvisories?.pending ?? 0;
+
+/**
+ * The severity pill's colour class: red for high and critical, gold for
+ * medium, muted for low. The pill's text names the level, so colour is never
+ * the only cue.
+ *
+ * @param severity - The advisory's severity.
+ * @returns The pill classes.
+ */
+function severityPillClass(severity: string): string {
+  if (severity === "critical" || severity === "high") return "pill pill--high";
+  if (severity === "medium") return "pill pill--open";
+  return "pill pill--no";
+}
+
+// Each advisory as the Report it is: published by the project, with the
+// person credited as a contributor, and its GHSA id as the report number.
+const advisoriesList = {
+  "@type": "ItemList",
+  "@id": `${pageUrl}#advisories`,
+  name: t("pages.projectsContributions.advisoriesListName"),
+  numberOfItems: advisories.length,
+  itemListOrder: "https://schema.org/ItemListOrderDescending",
+  itemListElement: advisories.map((a, index) => {
+    const project = foldProjectName(a.fullName, displayName);
+    return {
+      "@type": "ListItem" as const,
+      position: index + 1,
+      item: {
+        "@type": "Report",
+        "@id": a.url,
+        name: a.summary,
+        url: a.url,
+        reportNumber: a.ghsa,
+        identifier: a.ghsa,
+        datePublished: a.publishedAt,
+        // The advisory is in English, whatever the page's language.
+        inLanguage: "en",
+        contributor: personRef,
+        about: upstreamNode(
+          project,
+          a.fullName,
+          "github",
+          languageByProject.get(project),
+        ),
+      } satisfies Report,
+    };
+  }),
+} satisfies ItemList;
+
 // GitHub's tier words ("Gold") are translated on the page; achievement and
 // brand names are not. Base-tier badges show no tier word.
 const AWARD_TIER_KEY = {
@@ -513,6 +573,7 @@ const schema = {
   mainEntity: [
     upstreamList,
     ...(mergedHighlights.length > 0 ? [highlightList] : []),
+    ...(advisories.length > 0 ? [advisoriesList] : []),
     ...(ledgerDataset && projectEntries.length > 0 ? [ledgerDataset] : []),
     ...(answersShown.length > 0 ? [answersList] : []),
   ],
@@ -630,6 +691,74 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
             </li>
           ))}
         </ol>
+      </section>
+    )}
+
+    {(advisories.length > 0 || advisoriesPending > 0) && (
+      <section
+        id="advisories"
+        aria-labelledby="advisories-heading"
+      >
+        <h2
+          id="advisories-heading"
+          class="contrib-h2"
+        >
+          {t("pages.projectsContributions.advisoriesHeading", {
+            count: advisories.length,
+          })}
+        </h2>
+        <p class="contrib-intro">
+          {t("pages.projectsContributions.advisoriesIntro")}
+        </p>
+        {advisories.length > 0 && (
+          <ol class="hl adv">
+            {advisories.map((a) => {
+              const credit = advisoryCreditLabel(a.credit, t);
+              return (
+                <li>
+                  <span class={severityPillClass(a.severity)}>
+                    {advisorySeverityLabel(a.severity, a.cvss, t, locale)}
+                  </span>
+                  <span class="hl__title">
+                    {/* One line on purpose, as the highlights' anchor. */}
+                    {/* prettier-ignore */}
+                    <a class="external-link" href={a.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: a.summary })}><span lang="en">{a.summary}</span></a>
+                  </span>
+                  <p class="hl__meta">
+                    <span lang="en">
+                      {foldProjectName(a.fullName, displayName)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span lang="en">{a.ghsa}</span>
+                    {a.cwes.length > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span lang="en">{a.cwes.join(", ")}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {t("pages.projectsContributions.advisoryPublishedOn", {
+                        date: formatDate(new Date(a.publishedAt), locale),
+                      })}
+                    </span>
+                    {credit && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{credit}</span>
+                      </>
+                    )}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {advisoriesPending > 0 && (
+          <p class="contrib-footnote">
+            {advisoriesPendingText(advisoriesPending, t)}
+          </p>
+        )}
       </section>
     )}
 
@@ -1019,6 +1148,10 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
 
   .pill--no {
     color: var(--color-text-muted);
+  }
+
+  .pill--high {
+    color: var(--color-danger, var(--color-accent));
   }
 
   .hl__title {

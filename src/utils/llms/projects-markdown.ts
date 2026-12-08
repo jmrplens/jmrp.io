@@ -1,5 +1,10 @@
 import rawContributionsData from "@data/ghc/projects-contributions.json";
 import { formatDate, formatNumber, useTranslations } from "@i18n/utils";
+import {
+  advisoriesPendingText,
+  advisoryCreditLabel,
+  advisorySeverityLabel,
+} from "@utils/advisory-labels";
 import { listedContributionCounts } from "@utils/contribution-counts";
 import {
   itemRef,
@@ -459,6 +464,38 @@ export async function contributionsPageMarkdown(
     ];
   });
 
+  // The published advisories, as the page lists them (newest first), and
+  // the count of reports not public yet.
+  const advisories = contributionsData.securityAdvisories?.published ?? [];
+  const advisoriesPending = contributionsData.securityAdvisories?.pending ?? 0;
+  const advisoryLines = advisories.map((a) => {
+    const linkText = a.summary.replaceAll(/[[\]]/g, String.raw`\$&`);
+    const meta = [
+      foldProjectName(a.fullName, displayName),
+      a.ghsa,
+      advisorySeverityLabel(a.severity, a.cvss, t, locale),
+      ...(a.cwes.length > 0 ? [a.cwes.join(", ")] : []),
+      t("pages.projectsContributions.advisoryPublishedOn", {
+        date: formatDate(new Date(a.publishedAt), locale),
+      }),
+      advisoryCreditLabel(a.credit, t),
+    ].filter(Boolean);
+    return `- [${linkText}](${a.url}): ${meta.join(", ")}`;
+  });
+  const advisoryBlock =
+    advisories.length > 0 || advisoriesPending > 0
+      ? [
+          `## ${t("pages.projectsContributions.advisoriesHeading", { count: advisories.length })}`,
+          "",
+          t("pages.projectsContributions.advisoriesIntro"),
+          "",
+          ...(advisoryLines.length > 0 ? [...advisoryLines, ""] : []),
+          ...(advisoriesPending > 0
+            ? [advisoriesPendingText(advisoriesPending, t), ""]
+            : []),
+        ]
+      : [];
+
   // One entry per project across every year, like the page itself.
   const notMerged = listed.codeNotMerged;
   const ledgerLines = [
@@ -607,6 +644,7 @@ export async function contributionsPageMarkdown(
     "",
     ...highlightLines,
     "",
+    ...advisoryBlock,
     `## ${t("pages.projectsContributions.ledgerHeading")}`,
     "",
     t("pages.projectsContributions.ledgerIntro"),
