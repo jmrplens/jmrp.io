@@ -1,7 +1,7 @@
 /**
  * Guards the build-time dataset's privacy filtering (`isRedacted`,
  * `shapeAchievements`) and the fixture-fallback behavior of `buildDataset`
- * / `ensureDataset` — the parts that must degrade to the committed snapshot
+ * / `ensureDataset`: the parts that must degrade to the committed snapshot
  * instead of failing the build when InfluxDB is unreachable (every CI
  * runner and most worktrees).
  *

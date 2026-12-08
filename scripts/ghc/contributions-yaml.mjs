@@ -1,12 +1,12 @@
 /**
  * Reads `src/content/profile/contributions.yaml` outside of Astro's content
- * loader — the same reason `scripts/ci/build-projects.mjs` reads
+ * loader, for the same reason `scripts/ci/build-projects.mjs` reads
  * `projects.yaml` directly with `js-yaml`: these are plain `.mjs` scripts,
  * run from a pre-build hook or a systemd timer, neither of which can import
  * `astro:content`.
  *
  * The shape returned here must stay in lockstep with `contributionsSchema`
- * in `src/content.config.ts` — that file is the schema Astro itself
+ * in `src/content.config.ts`: that file is the schema Astro itself
  * validates against at build time; this loader only reads the same bytes for
  * scripts that cannot go through Astro. `astro check` is what catches a
  * malformed YAML file; this module trusts the file once `astro check` has.
@@ -233,7 +233,7 @@ export function itemKey(item) {
  * code did; corrected 2026-10-30), with this file able to override the
  * label per repo; the bare-repo
  * default (2026-09-26 fix) already reads right for most upstreams
- * (`acmesh-official/acme.sh` → `"acme.sh"`) — only a repo whose display name
+ * (`acmesh-official/acme.sh` → `"acme.sh"`); only a repo whose display name
  * needs recasing or expanding past its own repo name
  * (`renovatebot/renovate` → `"Renovate"`, `TriliumNext/Trilium` →
  * `"Trilium Notes"`) needs an explicit entry in `contributions.yaml`.
@@ -280,13 +280,13 @@ export function pickPrimaryRepo(candidates, canonical) {
 
 /**
  * Matches a listing PR's title against every roster project id (and
- * `listingAliases`), returning the ids it mentions — a distribution PR's own
+ * `listingAliases`), returning the ids it mentions. A distribution PR's own
  * project is derived from its title rather than hand-mapped per
  * `owner/repo#number`, because a single PR can name more than one project
  * (`docker/mcp-registry`'s "Add libgen-mcp and gitlab-mcp-server, two remote
  * servers…" covers both) and because deriving stays correct as new listing
  * PRs land, with no `contributions.yaml` edit required for the common case.
- * Matching is case-insensitive substring search — every roster id already
+ * Matching is case-insensitive substring search: every roster id already
  * appears verbatim in its own listing titles (`"jmrplens.gitlab-mcp-server
  * version 2.7.5"`, `"Add mikroscope to Monitoring"`); `listingAliases`
  * covers the one exception, a pre-rename spelling.
