@@ -47,3 +47,23 @@ export function mergedSpan(
     to: last,
   });
 }
+
+/** How many highlights the page shows as cards. */
+export const HIGHLIGHT_CARDS = 8;
+
+/**
+ * The highlights the page and its twin show, in order: the curated list,
+ * without one that has nothing merged (a declined change is not upstream
+ * code), up to {@link HIGHLIGHT_CARDS}. A dataset written before the merged
+ * count existed shows every entry, as it did then.
+ *
+ * @param highlights - The dataset's highlights.
+ * @returns The ones to show.
+ */
+export function shownHighlights<T extends { merged?: number | null }>(
+  highlights: readonly T[],
+): T[] {
+  return highlights
+    .filter((h) => (h.merged ?? 1) > 0)
+    .slice(0, HIGHLIGHT_CARDS);
+}

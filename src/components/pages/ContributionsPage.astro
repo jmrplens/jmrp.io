@@ -37,7 +37,7 @@ import {
   repoUrl,
 } from "@utils/contribution-links";
 import { itemDiffSize, languageCounts } from "@utils/diff-size";
-import { mergedSpan } from "@utils/highlight-span";
+import { mergedSpan, shownHighlights } from "@utils/highlight-span";
 import { CC_BY_4_0 } from "@utils/license";
 import { markdownTwinHref } from "@utils/llms/twin-routes";
 import { getPageFaq, pageFaqNode } from "@utils/page-faq";
@@ -170,7 +170,7 @@ function shapeHighlight(h: (typeof rawHighlights)[number]) {
   };
 }
 
-const highlights = rawHighlights.slice(0, 8).map(shapeHighlight);
+const highlights = shownHighlights(rawHighlights).map(shapeHighlight);
 const alsoNotable = (contributionsData.alsoNotable ?? []).map(shapeHighlight);
 
 // Projects with merged code per main language, for the one-line summary.
@@ -298,6 +298,12 @@ const projectEntries: LedgerProject[] = ledgerProjects(
   ...entry,
   platform: platformOf(entry.items[0]?.platform),
 }));
+// The ledger boxes that exist: a highlight's "more in the ledger" link
+// names one only when the build has it (a fixture build's older ledger can
+// lack a project a newer highlight belongs to).
+const ledgerIds = new Set(
+  projectEntries.map((entry) => ledgerId(entry.project)),
+);
 const notMergedCount = listed.codeNotMerged;
 
 // ── Issues reported, folded by project ─────────────────────────────────────
@@ -363,24 +369,17 @@ const upstreamList = {
   })),
 } satisfies ItemList;
 
-// The curated highlights, as the visible list shows them: name and link as
-// printed, the localized "why" as the description. Only merged changes (a
-// declined PR is not part of the upstream code), and no dates, because the
-// page shows none.
-const mergedKeys = new Set(
-  projectEntries
-    .flatMap((entry) => entry.items)
-    .filter((item) => item.state === "merged")
-    .map((item) => itemUrl(item)),
-);
-const mergedHighlights = highlights.filter((h) => mergedKeys.has(h.url));
+// The curated highlights, exactly the cards the page shows (only ones with
+// merged work, see shownHighlights): the lead PR/MR as the node, the
+// localized headline and "why", and no dates, because the card prints a
+// month span, not a date.
 const highlightList = {
   "@type": "ItemList",
   "@id": `${pageUrl}#highlights`,
   name: t("pages.projectsContributions.highlightsHeading"),
-  numberOfItems: mergedHighlights.length,
+  numberOfItems: highlights.length,
   itemListOrder: "https://schema.org/ItemListOrderAscending",
-  itemListElement: mergedHighlights.map((h, index) => ({
+  itemListElement: highlights.map((h, index) => ({
     "@type": "ListItem" as const,
     position: index + 1,
     item: {
@@ -652,7 +651,7 @@ const schema = {
   // the Schema Markup Validator reports as a severe error (GEO audit #10, M2).
   mainEntity: [
     upstreamList,
-    ...(mergedHighlights.length > 0 ? [highlightList] : []),
+    ...(highlights.length > 0 ? [highlightList] : []),
     ...(advisories.length > 0 ? [advisoriesList] : []),
     ...(ledgerDataset && projectEntries.length > 0 ? [ledgerDataset] : []),
     ...(answersShown.length > 0 ? [answersList] : []),
@@ -809,7 +808,7 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
                         )}
                       </>
                     ))}
-                    {h.more > 0 && (
+                    {h.more > 0 && ledgerIds.has(h.ledger) && (
                       <a
                         class="hl-card__more"
                         href={`#${h.ledger}`}

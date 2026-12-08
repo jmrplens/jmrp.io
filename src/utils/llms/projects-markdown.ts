@@ -13,7 +13,7 @@ import {
   repoUrl,
 } from "@utils/contribution-links";
 import { diffSizeText, itemDiffSize, languageCounts } from "@utils/diff-size";
-import { mergedSpan } from "@utils/highlight-span";
+import { mergedSpan, shownHighlights } from "@utils/highlight-span";
 import { getPageFaq, pageFaqLines } from "@utils/page-faq";
 import {
   dependabotSentence,
@@ -492,7 +492,9 @@ export async function contributionsPageMarkdown(
     const domain = h.domain?.[locale] ? ` (${h.domain[locale]})` : "";
     return `- **${title}**${domain}, ${project} (${platformName(h.platform, t)}): ${h.why[locale]} ${facts}.`;
   };
-  const highlightLines = contributionsData.highlights.map(highlightLine);
+  const highlightLines = shownHighlights(contributionsData.highlights).map(
+    highlightLine,
+  );
   const alsoNotableLines = (contributionsData.alsoNotable ?? []).map(
     highlightLine,
   );
