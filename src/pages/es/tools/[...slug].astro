@@ -1,7 +1,7 @@
 ---
 /**
- * Página de Herramienta — ruta ES `/es/tools/[slug]/`.
- * Mantiene getStaticPaths, delega renderizado a ToolPage.
+ * Tool Page: ES route `/es/tools/[slug]/`.
+ * Keeps getStaticPaths for route generation, delegates rendering to ToolPage.
  */
 import ToolPage from "@components/pages/ToolPage.astro";
 import { getToolsForLocale, type LocalizedTool } from "@utils/tools";

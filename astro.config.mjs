@@ -515,9 +515,9 @@ export default defineConfig({
       // Increased threshold to accommodate large rendering (mermaid) chunks.
       // Optimization is handled via ViteImageOptimizer and CSS extraction in post-build.
       chunkSizeWarningLimit: 1000,
-      // No calcules el gzip de cada chunk solo para decorar el log del build:
-      // los presupuestos de tamaño los vigila el job de bundle-size en CI y
-      // la compresión real (brotli 11) ocurre en el post-build.
+      // Do not compute the gzip size of every chunk just to decorate the build
+      // log: the size budgets are watched by the bundle-size job in CI, and
+      // the real compression (brotli 11) happens in the post-build.
       reportCompressedSize: false,
       // `rolldownOptions` and `onLog`, verified: Vite 8 reads the user's hooks
       // from `build.rolldownOptions`, and `onLog` is the one it invokes for
@@ -554,11 +554,11 @@ export default defineConfig({
     // inlining the big sheet meant re-downloading it on every navigation.
     // CSP-safe: `style-src 'self' 'nonce-…'` already allows a same-origin
     // <link rel="stylesheet">; the nonce is only needed for inline <style>.
-    // Decisión 2026-08-04: "always" elimina el CSS render-blocking y la primera
-    // visita pesa menos (27 KiB br en 1 petición vs ~37 KiB en 3). Revierte el
-    // "auto" del PR #378: aquel priorizaba CSS externo cacheable entre páginas,
-    // pero con el worker edge-nonce cacheando el HTML completo en el edge ese
-    // beneficio ya no compensa las 2 peticiones bloqueantes.
+    // Decision 2026-08-04: "always" removes the render-blocking CSS and the
+    // first visit weighs less (27 KiB br in 1 request vs ~37 KiB in 3). It
+    // reverts the "auto" of PR #378: that one favored external CSS cacheable
+    // across pages, but with the edge-nonce worker caching the full HTML at
+    // the edge, that benefit no longer outweighs the 2 blocking requests.
     inlineStylesheets: "always",
     // Parallelize page rendering (default: 1). The real ceiling here is NOT
     // page count (EN + ES) but Chromium RAM: Mermaid SSR runs via Playwright

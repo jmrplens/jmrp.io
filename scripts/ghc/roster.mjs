@@ -3,7 +3,7 @@
  * pipeline (ghchronicle → InfluxDB 3 → this repo).
  *
  * Every query in `queries.mjs` that touches a per-project table filters on an
- * explicit allowlist built from these constants — NEVER a deny-list and NEVER
+ * explicit allowlist built from these constants: NEVER a deny-list and NEVER
  * an open `GROUP BY owner`. `gh_repo`, `gh_commit` and friends mix in private
  * repositories (kleidos, phonometry-archive, a11y-diagrams, ...); the only
  * safe query shape is "give me rows for these named public repos".
@@ -64,8 +64,8 @@ export const ALL_ROSTER_REPOS = /** @type {const} */ ([
 /**
  * Active software projects that get an engineering/maintenance row ("How I
  * maintain projects"): CI matrix, CodeQL, Dependabot, repo hygiene. Excludes
- * TFG-TFM_EPS, a LaTeX thesis template, not software with CI in that sense —
- * PLAN.md section 5: "No sale en las tarjetas MATLAB ni académicas".
+ * TFG-TFM_EPS, a LaTeX thesis template, not software with CI in that sense
+ * (PLAN.md section 5: it does not appear on the MATLAB or academic cards).
  */
 export const MAINTENANCE_REPOS = ACTIVE_REPOS.filter(
   (repo) => repo !== "TFG-TFM_EPS",
@@ -76,7 +76,7 @@ export const OWNER = "jmrplens";
 
 /**
  * Validates a repo name is one of the shapes this module hard-codes (letters,
- * digits, dot, dash, underscore — GitHub's own repo-name alphabet), and
+ * digits, dot, dash, underscore: GitHub's own repo-name alphabet), and
  * returns it quoted for a SQL `IN (...)` list.
  *
  * Defense in depth, not the actual privacy boundary: the real boundary is
@@ -156,7 +156,7 @@ export function projectTokenId(repoId) {
  * The only 4 badges the owner decided to show (task brief, and
  * `datos.md`'s "Nunca publicar" for `profile-achievements`): Pull Shark,
  * Pair Extraordinaire, Galaxy Brain, Starstruck. Arctic Code Vault
- * Contributor, Public Sponsor, Quickdraw and YOLO are dropped entirely —
+ * Contributor, Public Sponsor, Quickdraw and YOLO are dropped entirely:
  * the last two read as trivia or a negative to a recruiter, and the first
  * two carry no progress.
  */

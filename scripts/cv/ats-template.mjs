@@ -49,10 +49,10 @@ export function documentPreamble({
   const babelOptions =
     babelLang === "spanish" ? "spanish,es-noindentfirst,es-nolists" : babelLang;
   return String.raw`% =====================================================================
-%  CV de José Manuel Requena Plens, versión ATS
-%  GENERADO automáticamente desde src/content/cv/{es,en}.yaml.
-%  NO editar a mano: los cambios se sobrescriben. Editar el YAML + el generador
-%  (scripts/cv/generate-ats.mjs). Motor: LuaLaTeX + fontspec.
+%  CV of José Manuel Requena Plens, ATS version
+%  GENERATED automatically from src/content/cv/{es,en}.yaml.
+%  Do NOT edit by hand: changes are overwritten. Edit the YAML + the generator
+%  (scripts/cv/generate-ats.mjs). Engine: LuaLaTeX + fontspec.
 % =====================================================================
 % Fixed RNG seed BEFORE \DocumentMetadata: tagpdf's user-namespace UUID is
 % drawn with \int_rand at load time; with SOURCE_DATE_EPOCH (compile_cv.sh)
@@ -61,7 +61,7 @@ export function documentPreamble({
 \DocumentMetadata{lang=${docLang}, pdfversion=2.0, testphase={phase-III}}
 \documentclass[${fontSize},a4paper]{article}
 
-% ---- Codificación / idioma ----
+% ---- Encoding / language ----
 \usepackage{fontspec}
 \usepackage[${babelOptions}]{babel}
 \usepackage{microtype}
@@ -77,10 +77,10 @@ export function documentPreamble({
 \sloppy
 \emergencystretch=3em
 
-% ---- Geometría (márgenes ajustados pero legibles) ----
+% ---- Geometry (tight but readable margins) ----
 \usepackage[a4paper,top=1.2cm,bottom=1.1cm,left=1.5cm,right=1.5cm]{geometry}
 
-% ---- Color (un solo acento = morado de jmrp.io) ----
+% ---- Color (a single accent) ----
 \usepackage{xcolor}
 % Site light palette. KEEP-IN-SYNC: light-tokens in src/styles/tokens.css
 % (the redesign's amber brand; the old purple B509AC predates it). The page
@@ -90,7 +90,7 @@ export function documentPreamble({
 \definecolor{ink}{HTML}{46453F}        % --color-text (body)
 \definecolor{muted}{HTML}{666560}      % --color-text-muted
 
-% ---- Tipografía: Inter ----
+% ---- Typography: Inter ----
 \setmainfont{Inter}[
   UprightFont = *-Regular,
   BoldFont    = *-SemiBold,
@@ -125,14 +125,14 @@ export function documentPreamble({
   label=\small\textcolor{accent}{\textbullet}
 }
 
-% ---- Secciones (versalitas + regla fina en acento) ----
+% ---- Sections (small caps + a thin rule in the accent color) ----
 \usepackage{titlesec}
 \titleformat{\section}
   {\headingfont\large\color{accent}}
   {}{0em}{}[\vspace{-0.55em}{\color{accent}\rule{\linewidth}{0.8pt}}]
 \titlespacing*{\section}{0pt}{0.45em}{0.35em}
 
-% Evita encabezados de sección huérfanos al final de página.
+% Avoids orphaned section headings at the bottom of a page.
 \usepackage{needspace}
 \let\jmrpsection\section
 \renewcommand{\section}[1]{\needspace{4\baselineskip}\jmrpsection{#1}}
@@ -180,9 +180,9 @@ export function documentPreamble({
 \newenvironment{cvkeep}{\par\samepage}{\par}
 
 % =====================================================================
-%  Comandos de ayuda
+%  Helper commands
 % =====================================================================
-% Entrada de experiencia/formación: {cargo}{organización}{lugar}{fechas}.
+% Experience/education entry: {position}{organization}{place}{dates}.
 % KEEP the \hfill. It LOOKS like the classic ATS hazard (right-aligned dates
 % become a second text column, and one parse did split an entry once), but a
 % controlled A/B/C test against Affinda on identical content (2026-08-26)
@@ -196,12 +196,12 @@ export function documentPreamble({
   {\leavevmode\color{muted}\textit{#2}\hfill\textit{#3}}\par\nopagebreak
   \vspace{2pt}
 }
-% Proyecto: {nombre}{stack}{métricas}. Métricas en su propia línea a la
-% izquierda (no \hfill a la derecha) para que la extracción ATS vea una sola columna.
-% Sin métricas no hay línea: antes quedaba un renglón vacío bajo el título.
-% \cvproject pone la pila entre paréntesis (perfil conciso); \cvprojectdash la
-% separa con raya (perfil extendido). La diferencia es medida, no estética: ver
-% projectMacro en generate-ats.mjs.
+% Project: {name}{stack}{metrics}. Metrics on a line of their own on the
+% left (not \hfill to the right) so that ATS extraction sees a single column.
+% No metrics, no line: an empty line used to be left under the title.
+% \cvproject puts the stack in parentheses (concise profile); \cvprojectdash
+% sets it off with a dash (extended profile). The difference is measured, not
+% aesthetic: see projectMacro in generate-ats.mjs.
 \newcommand{\cvprojectline}[2]{%
   #1\par\nopagebreak
   \if\relax\detokenize{#2}\relax\else{\small\textcolor{accent}{#2}}\par\nopagebreak\fi
@@ -213,17 +213,17 @@ export function documentPreamble({
 \newcommand{\cvprojectdash}[3]{%
   \cvprojectline{\textbf{#1}\,\textcolor{muted}{\small\textemdash{} #2}}{#3}%
 }
-% Skill: {categoría}{items}
+% Skill: {category}{items}
 \newcommand{\cvskill}[2]{\textbf{#1:} #2\par\vspace{2pt}}
-% Subencabezado dentro de una sección (p.ej. categoría de certificados)
+% Subheading inside a section (e.g. a certificate category)
 % \Needspace keeps the heading with its first item: the tagged PDF puts a
 % structure mark at the start of each list, and the glue after it is a legal
 % break that no penalty here can forbid. (The lowercase \needspace misjudged
 % the space left on the page and pushed whole entries over.)
 \newcommand{\cvsubhead}[1]{\Needspace{3\baselineskip}\vspace{2pt}{\leavevmode\color{ink}\textbf{#1}}\par\nopagebreak\vspace{1pt}}
-% Divisor inline. Sin \raisebox: un bullet elevado obtiene una línea base
-% distinta y los extractores PDF lo leen como una "línea" suelta de un solo
-% "•" → rompe la heurística de una sola columna. En la línea base se agrupa bien.
+% Inline divider. No \raisebox: a raised bullet gets a baseline of its own
+% and PDF extractors read it as a stray "line" holding a single "•", which
+% breaks the single-column heuristic. On the baseline it groups correctly.
 \newcommand{\divider}{\textcolor{muted}{\ \scriptsize\textbullet\ }}
 `;
 }

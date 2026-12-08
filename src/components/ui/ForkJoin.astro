@@ -12,7 +12,7 @@
  * middle. A branch is one node, or an array of nodes for a lane that is a
  * chain of its own (drawn top to bottom with arrows, its tail line running
  * down to the join). Optional `beforeLabel` / `afterLabel` tag the two phases
- * (e.g. build-time vs runtime). Best with 2–3 branches.
+ * (e.g. build-time vs runtime). Best with 2 to 3 branches.
  *
  * @example
  * <ForkJoin
@@ -73,7 +73,7 @@ const locale = (Astro.currentLocale ?? defaultLocale) as Locale;
 const t = useTranslations(locale);
 
 const n = branches.length;
-// Center x (0–100) of each branch column, used as the SVG fan endpoints.
+// Center x (0 to 100) of each branch column, used as the SVG fan endpoints.
 const centers = branches.map((_, i) =>
   Number((((i + 0.5) / n) * 100).toFixed(2)),
 );
@@ -319,10 +319,10 @@ const summary =
     overflow-wrap: break-word;
   }
 
-  /* Los nodos de rama llevan un tinte de acento al 12% de fondo que hunde el
-     muted (#8c8a82, calibrado AA para superficies estándar) a 4.22:1 en tema
-     oscuro — texto de 11.5px necesita 4.5. Sobre el chip tintado la nota usa
-     el color de texto principal. */
+  /* Branch nodes carry a 12% accent tint as background, which sinks the
+     muted color (#8c8a82, calibrated to AA on standard surfaces) to 4.22:1 in
+     the dark theme, while 11.5px text needs 4.5. On the tinted chip the note
+     uses the main text color. */
   .fj__node--branch .fj__note {
     color: var(--color-text);
   }

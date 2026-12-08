@@ -53,10 +53,10 @@ export function designPreamble({
   const babelOptions =
     babelLang === "spanish" ? "spanish,es-noshorthands" : babelLang;
   return String.raw`% =====================================================================
-%  CV: José Manuel Requena Plens, versión diseño (sidebar/paracol)
-%  GENERADO automáticamente desde src/content/cv/{es,en}.yaml + papers.bib.
-%  NO editar a mano: los cambios se sobrescriben. Editar el YAML + el generador
-%  (scripts/cv/generate-design.mjs). Motor: LuaLaTeX + fontspec.
+%  CV: José Manuel Requena Plens, design version (sidebar/paracol)
+%  GENERATED automatically from src/content/cv/{es,en}.yaml + papers.bib.
+%  Do NOT edit by hand: changes are overwritten. Edit the YAML + the generator
+%  (scripts/cv/generate-design.mjs). Engine: LuaLaTeX + fontspec.
 % =====================================================================
 % NO \DocumentMetadata here, deliberately: tagging (tagpdf) does not support
 % paracol: the column re-processing re-creates structure objects and the run
