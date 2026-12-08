@@ -37,6 +37,7 @@ import {
   repoUrl,
 } from "@utils/contribution-links";
 import { itemDiffSize, languageCounts } from "@utils/diff-size";
+import { mergedSpan } from "@utils/highlight-span";
 import { CC_BY_4_0 } from "@utils/license";
 import { markdownTwinHref } from "@utils/llms/twin-routes";
 import { getPageFaq, pageFaqNode } from "@utils/page-faq";
@@ -109,19 +110,68 @@ const contributedToStarsByProject = new Map(
   contributedTo.map((row) => [row.project, row.stars]),
 );
 
-const highlights = rawHighlights.slice(0, 8).map((h) => ({
-  repo: h.repo,
-  number: h.number,
-  kind: h.kind,
-  platform: platformOf(h.platform),
-  why: h.why[locale],
-  url: itemUrl({ ...h, fullName: h.repo }),
-  stars:
-    contributedToStarsByProject.get(foldProjectName(h.repo, displayName)) ??
-    null,
-  size: h.size ?? null,
-  language: h.language ?? null,
-}));
+/** A fragment id from a project name or repository path. */
+function slugId(text: string): string {
+  return text
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-|-$/g, "");
+}
+
+/** The ledger box of a project, as the highlights' "more in the ledger" link names it. */
+function ledgerId(project: string): string {
+  return `ledger-${slugId(project)}`;
+}
+
+/**
+ * One highlight or also-notable entry as its card prints it: the localized
+ * texts, the chips with their links, how many merged and when, and the
+ * project it folds into (for its stars, its ledger box and its advisories).
+ */
+function shapeHighlight(h: (typeof rawHighlights)[number]) {
+  const platform = platformOf(h.platform);
+  const project = foldProjectName(h.repo, displayName);
+  const numbers = h.numbers ?? [h.number];
+  const refs = (h.refs ?? [{ number: h.number, title: null }]).map((r) => {
+    const ref = { kind: h.kind, platform, number: r.number };
+    const label = itemRef(ref);
+    return {
+      ...r,
+      label,
+      spoken: [`${h.repo} ${label}`, r.title].filter(Boolean).join(": "),
+      url: itemUrl({ ...ref, fullName: h.repo }),
+    };
+  });
+  const count = h.merged ?? numbers.length;
+  const diff = h.size ?? null;
+  return {
+    id: `hl-${slugId(h.repo)}-${h.number}`,
+    repo: h.repo,
+    number: h.number,
+    kind: h.kind,
+    platform,
+    project,
+    why: h.why[locale],
+    headline: h.headline?.[locale] ?? null,
+    domain: h.domain?.[locale] ?? null,
+    tags: h.tags ?? [],
+    url: itemUrl({ ...h, fullName: h.repo }),
+    stars: contributedToStarsByProject.get(project) ?? null,
+    // The card's foot prints lines and files; a series shows its count
+    // above, so the size line does not repeat it.
+    size: diff === null ? null : { ...diff, prs: 1 },
+    language: h.language ?? null,
+    series: numbers.length > 1,
+    count,
+    refs,
+    more: Math.max(0, count - refs.length),
+    when: mergedSpan(h.mergedFrom, h.mergedTo, locale, t),
+    ledger: ledgerId(project),
+  };
+}
+
+const highlights = rawHighlights.slice(0, 8).map(shapeHighlight);
+const alsoNotable = (contributionsData.alsoNotable ?? []).map(shapeHighlight);
 
 // Projects with merged code per main language, for the one-line summary.
 const byLanguage = languageCounts(contributedTo);
@@ -349,6 +399,14 @@ const highlightList = {
         "@value": h.why,
         "@language": locale,
       } satisfies LanguageTaggedValue as unknown as Text,
+      // The card's title, written for this page in its language, like the
+      // description.
+      ...(h.headline && {
+        headline: {
+          "@value": h.headline,
+          "@language": locale,
+        } satisfies LanguageTaggedValue as unknown as Text,
+      }),
       author: personRef,
       inLanguage: "en",
       isPartOf: upstreamNode(
@@ -457,18 +515,40 @@ const answersList = {
 const advisories = contributionsData.securityAdvisories?.published ?? [];
 const advisoriesPending = contributionsData.securityAdvisories?.pending ?? 0;
 
-/**
- * The severity pill's colour class: red for high and critical, gold for
- * medium, muted for low. The pill's text names the level, so colour is never
- * the only cue.
- *
- * @param severity - The advisory's severity.
- * @returns The pill classes.
- */
-function severityPillClass(severity: string): string {
-  if (severity === "critical" || severity === "high") return "pill pill--high";
-  if (severity === "medium") return "pill pill--open";
-  return "pill pill--no";
+// The published advisories grouped by project, each group in the order of
+// its newest advisory (the list arrives newest first), with the highlight of
+// the same project when there is one: the panel links to it, and its card
+// links back.
+const advisoryGroups = [
+  ...Map.groupBy(advisories, (a) => foldProjectName(a.fullName, displayName)),
+].map(([project, list]) => ({
+  project,
+  id: `advisories-${slugId(project)}`,
+  stars: contributedToStarsByProject.get(project) ?? null,
+  list,
+  related: highlights.find((h) => h.project === project) ?? null,
+}));
+const advisoryCountByProject = new Map(
+  advisoryGroups.map((g) => [g.project, g.list.length]),
+);
+
+// Published advisories per severity, most severe first, for the panel's bar.
+const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
+const severityCounts = SEVERITY_ORDER.map((severity) => ({
+  severity,
+  count: advisories.filter((a) => a.severity === severity).length,
+})).filter((row) => row.count > 0);
+
+/** How many bars of the three-bar meter a severity lights. */
+function severityLevel(severity: string): number {
+  if (severity === "critical" || severity === "high") return 3;
+  if (severity === "medium") return 2;
+  return 1;
+}
+
+/** The localized name of a severity, without its score. */
+function severityName(severity: string): string {
+  return advisorySeverityLabel(severity, null, t, locale);
 }
 
 // Each advisory as the Report it is: published by the project, with the
@@ -646,51 +726,167 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     )}
 
     {highlights.length > 0 && (
-      <section aria-labelledby="highlights-heading">
-        <h2
-          id="highlights-heading"
-          class="contrib-h2"
-        >
-          {t("pages.projectsContributions.highlightsHeading")}
-        </h2>
-        <ol class="hl">
-          {highlights.map((h) => (
-            <li>
-              <span class="pill pill--ok">
-                {t("pages.projectsContributions.itemMergedPill")}
-              </span>
-              <span class="hl__title">
-                <PlatformMark platform={h.platform} />
-                {/* One line on purpose: Astro keeps the whitespace a reflowed
-                    child leaves inside the anchor, which would sit beside the
-                    ↗ (global.css adds its own no-break space). The lang="en"
-                    span keeps the aria-label in the page's language. */}
-                {/* prettier-ignore */}
-                <a class="external-link" href={h.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: `${h.repo} ${itemRef(h)}` })}><span lang="en">{`${h.repo} ${itemRef(h)}`}</span></a>
-              </span>
-              <p class="hl__why">{h.why}</p>
-              {(h.stars !== null || h.size !== null || h.language) && (
-                <p class="hl__meta">
-                  <LanguageTag language={h.language} />
-                  <DiffSize
-                    size={h.size}
-                    platform={h.platform}
-                  />
-                  {h.size !== null && h.stars !== null && (
-                    <span aria-hidden="true">·</span>
-                  )}
+      <section
+        id="highlights"
+        aria-labelledby="highlights-heading"
+      >
+        <div class="hl-head">
+          <h2
+            id="highlights-heading"
+            class="contrib-h2"
+          >
+            {t("pages.projectsContributions.highlightsHeading")}
+          </h2>
+          <p class="hl-head__aside">
+            {t("pages.projectsContributions.highlightsAside", {
+              count: formatNumber(highlights.length, locale),
+              total: formatNumber(listed.codeMerged, locale),
+            })}
+          </p>
+        </div>
+        <ol class="hl-grid">
+          {highlights.map((h, index) => {
+            const lead = index < 2;
+            const advisoryCount = advisoryCountByProject.get(h.project) ?? 0;
+            const group = advisoryGroups.find((g) => g.project === h.project);
+            return (
+              <li
+                id={h.id}
+                class:list={["hl-card", { "hl-card--lead": lead }]}
+              >
+                <p class="hl-card__top">
+                  <span class="hl-card__proj">
+                    <PlatformMark platform={h.platform} />
+                    <span lang="en">{h.project}</span>
+                  </span>
                   {h.stars !== null && (
-                    <span>
+                    <span class="hl-card__stars">
                       {formatCompactStars(h.stars, locale)}{" "}
                       <span aria-hidden="true">★</span>
                       <span class="sr-only">{t("aria.starsUnit")}</span>
                     </span>
                   )}
                 </p>
-              )}
-            </li>
-          ))}
+                {h.domain && <p class="hl-card__domain">{h.domain}</p>}
+                <h3 class="hl-card__title">
+                  {h.headline ?? (
+                    <span lang="en">{`${h.repo} ${itemRef(h)}`}</span>
+                  )}
+                </h3>
+                <p class="hl-card__why">{h.why}</p>
+                {lead && h.tags.length > 0 && (
+                  <ul class="hl-card__tags">
+                    {h.tags.map((tag) => (
+                      <li lang="en">{tag}</li>
+                    ))}
+                  </ul>
+                )}
+                <div class="hl-card__refs">
+                  {h.series && (
+                    <p class="hl-card__count">
+                      <b>{formatNumber(h.count, locale)}</b>{" "}
+                      {t(
+                        h.platform === "gitlab"
+                          ? "pages.projectsContributions.highlightSeriesMrs"
+                          : "pages.projectsContributions.highlightSeriesPrs",
+                      )}
+                    </p>
+                  )}
+                  <p class="hl-card__chips">
+                    {h.refs.map((r) => (
+                      <>
+                        {/* One line on purpose: Astro keeps the whitespace a
+                            reflowed child leaves inside the anchor. */}
+                        {/* prettier-ignore */}
+                        <a class="hl-chip" href={r.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: r.spoken })}><span lang="en">{r.label}</span></a>
+                        {!h.series && r.title && (
+                          <span
+                            class="hl-card__reftitle"
+                            lang="en"
+                          >
+                            {r.title}
+                          </span>
+                        )}
+                      </>
+                    ))}
+                    {h.more > 0 && (
+                      <a
+                        class="hl-card__more"
+                        href={`#${h.ledger}`}
+                      >
+                        {t("pages.projectsContributions.highlightMore", {
+                          count: formatNumber(h.more, locale),
+                        })}{" "}
+                        <span aria-hidden="true">↓</span>
+                      </a>
+                    )}
+                  </p>
+                </div>
+                {advisoryCount > 0 && group && (
+                  <p class="hl-card__adv">
+                    <a href={`#${group.id}`}>
+                      {t(
+                        advisoryCount === 1
+                          ? "pages.projectsContributions.highlightAdvisoriesOne"
+                          : "pages.projectsContributions.highlightAdvisories",
+                        { count: advisoryCount },
+                      )}{" "}
+                      <span aria-hidden="true">↓</span>
+                    </a>
+                  </p>
+                )}
+                <p class="hl-card__foot">
+                  {h.when && (
+                    <span class="hl-card__merged">
+                      <span
+                        class="i-mdi:check"
+                        aria-hidden="true"
+                      />
+                      {t("pages.projectsContributions.highlightMerged", {
+                        when: h.when,
+                      })}
+                    </span>
+                  )}
+                  <LanguageTag language={h.language} />
+                  <DiffSize
+                    size={h.size}
+                    platform={h.platform}
+                  />
+                </p>
+              </li>
+            );
+          })}
         </ol>
+        {alsoNotable.length > 0 && (
+          <>
+            <h3 class="hl-also-h">
+              {t("pages.projectsContributions.alsoNotableHeading")}
+            </h3>
+            <ul class="hl-also">
+              {alsoNotable.map((a) => (
+                <li>
+                  <p class="hl-also__head">
+                    <span class="hl-also__proj">
+                      <PlatformMark platform={a.platform} />
+                      {/* One line on purpose, as the chips above. */}
+                      {/* prettier-ignore */}
+                      <a class="external-link" href={a.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: `${a.project} ${itemRef(a)}` })}><span lang="en">{`${a.project} ${itemRef(a)}`}</span></a>
+                    </span>
+                    {a.stars !== null && (
+                      <span class="hl-card__stars">
+                        {formatCompactStars(a.stars, locale)}{" "}
+                        <span aria-hidden="true">★</span>
+                        <span class="sr-only">{t("aria.starsUnit")}</span>
+                      </span>
+                    )}
+                  </p>
+                  {a.headline && <p class="hl-also__what">{a.headline}</p>}
+                  <p class="hl-also__why">{a.why}</p>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
     )}
 
@@ -711,53 +907,175 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
           {t("pages.projectsContributions.advisoriesIntro")}
         </p>
         {advisories.length > 0 && (
-          <ol class="hl adv">
-            {advisories.map((a) => {
-              const credit = advisoryCreditLabel(a.credit, t);
-              return (
-                <li>
-                  <span class={severityPillClass(a.severity)}>
-                    {advisorySeverityLabel(a.severity, a.cvss, t, locale)}
-                  </span>
-                  <span class="hl__title">
-                    {/* One line on purpose, as the highlights' anchor. */}
-                    {/* prettier-ignore */}
-                    <a class="external-link" href={a.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: a.summary })}><span lang="en">{a.summary}</span></a>
-                  </span>
-                  <p class="hl__meta">
-                    <span lang="en">
-                      {foldProjectName(a.fullName, displayName)}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span lang="en">{a.ghsa}</span>
-                    {a.cwes.length > 0 && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span lang="en">{a.cwes.join(", ")}</span>
-                      </>
-                    )}
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {t("pages.projectsContributions.advisoryPublishedOn", {
-                        date: formatDate(new Date(a.publishedAt), locale),
-                      })}
-                    </span>
-                    {credit && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>{credit}</span>
-                      </>
-                    )}
-                  </p>
-                </li>
-              );
-            })}
-          </ol>
+          <div class="adv-panel">
+            <div class="adv-panel__side">
+              <dl class="adv-panel__nums">
+                <div>
+                  <dt>
+                    {t("pages.projectsContributions.advisoriesPublishedLabel")}
+                  </dt>
+                  <dd>{formatNumber(advisories.length, locale)}</dd>
+                </div>
+                {advisoriesPending > 0 && (
+                  <div class="adv-panel__num--pending">
+                    <dt>
+                      {t("pages.projectsContributions.advisoriesPendingLabel")}
+                    </dt>
+                    <dd>{formatNumber(advisoriesPending, locale)}</dd>
+                  </div>
+                )}
+              </dl>
+              <p class="adv-panel__label">
+                {t("pages.projectsContributions.advisoriesBySeverity")}
+              </p>
+              <ul class="sevbar">
+                {severityCounts.map((row) => (
+                  <li
+                    class={`sevbar__seg sevbar__seg--${row.severity} sevbar__seg--n${Math.min(row.count, 6)}`}
+                  >
+                    <b>{formatNumber(row.count, locale)}</b>{" "}
+                    {severityName(row.severity).toLowerCase()}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div class="adv-panel__main">
+              {advisoryGroups.map((g) => (
+                <section
+                  class="adv-grp"
+                  id={g.id}
+                  aria-labelledby={`${g.id}-h`}
+                >
+                  <div class="adv-grp__head">
+                    <h3
+                      class="adv-grp__name"
+                      id={`${g.id}-h`}
+                    >
+                      <PlatformMark platform="github" />
+                      <span lang="en">{g.project}</span>
+                    </h3>
+                    <p class="adv-grp__meta">
+                      {g.stars !== null && (
+                        <span>
+                          {formatCompactStars(g.stars, locale)}{" "}
+                          <span aria-hidden="true">★</span>
+                          <span class="sr-only">{t("aria.starsUnit")}</span>
+                        </span>
+                      )}
+                      <span>
+                        {t(
+                          g.list.length === 1
+                            ? "pages.projectsContributions.advisoriesGroupCountOne"
+                            : "pages.projectsContributions.advisoriesGroupCount",
+                          { count: g.list.length },
+                        )}
+                      </span>
+                    </p>
+                  </div>
+                  <ol class="adv-rows">
+                    {g.list.map((a) => {
+                      const credit = advisoryCreditLabel(a.credit, t);
+                      const level = severityLevel(a.severity);
+                      return (
+                        <li class="adv-row">
+                          <p class="adv-row__sev">
+                            <span class={`sev sev--${a.severity}`}>
+                              <span
+                                class="sev__meter"
+                                aria-hidden="true"
+                              >
+                                {[1, 2, 3].map((i) => (
+                                  <i class:list={{ on: i <= level }} />
+                                ))}
+                              </span>
+                              {advisorySeverityLabel(
+                                a.severity,
+                                a.cvss,
+                                t,
+                                locale,
+                              )}
+                            </span>
+                          </p>
+                          <div>
+                            <h4 class="adv-row__title">
+                              {/* One line on purpose, as the highlights' chips. */}
+                              {/* prettier-ignore */}
+                              <a class="external-link" href={a.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: a.summary })}><span lang="en">{a.summary}</span></a>
+                            </h4>
+                            <p class="adv-row__meta">
+                              <span lang="en">{a.ghsa}</span>
+                              {a.cwes.length > 0 && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span lang="en">{a.cwes.join(", ")}</span>
+                                </>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {t(
+                                  "pages.projectsContributions.advisoryPublishedOn",
+                                  {
+                                    date: formatDate(
+                                      new Date(a.publishedAt),
+                                      locale,
+                                    ),
+                                  },
+                                )}
+                              </span>
+                              {credit && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{credit}</span>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  {g.related && (
+                    <p class="adv-grp__rel">
+                      {t("pages.projectsContributions.advisoriesRelated")}{" "}
+                      <a href={`#${g.related.id}`}>
+                        {g.related.headline ??
+                          `${g.related.repo} ${itemRef(g.related)}`}{" "}
+                        <span aria-hidden="true">↑</span>
+                      </a>
+                    </p>
+                  )}
+                </section>
+              ))}
+            </div>
+          </div>
         )}
         {advisoriesPending > 0 && (
-          <p class="contrib-footnote">
-            {advisoriesPendingText(advisoriesPending, t)}
-          </p>
+          <aside
+            class="adv-pending"
+            aria-labelledby="advisories-pending-heading"
+          >
+            <span
+              class="adv-pending__slots"
+              aria-hidden="true"
+            >
+              {Array.from({ length: Math.min(advisoriesPending, 12) }, () => (
+                <i />
+              ))}
+            </span>
+            <div>
+              <h3
+                id="advisories-pending-heading"
+                class="adv-pending__h"
+              >
+                <span
+                  class="i-mdi:lock-outline"
+                  aria-hidden="true"
+                />
+                {t("pages.projectsContributions.advisoriesPendingHeading")}
+              </h3>
+              <p>{advisoriesPendingText(advisoriesPending, t)}</p>
+            </div>
+          </aside>
         )}
       </section>
     )}
@@ -774,6 +1092,7 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
       </p>
       {projectEntries.map((entry) => (
         <details
+          id={ledgerId(entry.project)}
           data-project={entry.project}
           data-merged={entry.merged}
         >
@@ -1112,22 +1431,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     font-size: 1.25rem;
   }
 
-  .hl {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-md);
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-
-  .hl li {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 2px var(--space-sm);
-    align-items: baseline;
-  }
-
   .pill {
     display: inline-flex;
     padding: 1px 8px;
@@ -1150,40 +1453,629 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     color: var(--color-text-muted);
   }
 
-  .pill--high {
-    color: var(--color-danger, var(--color-accent));
+  /* ── Highlights: cards, the first two wider (the lead) ── */
+  .hl-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space-lg);
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: var(--space-md);
   }
 
-  .hl__title {
+  .hl-head .contrib-h2 {
+    margin: 0;
+  }
+
+  .hl-head__aside {
+    max-inline-size: 40ch;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+  }
+
+  .hl-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-md);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .hl-card {
+    display: flex;
+    flex-direction: column;
+    grid-column: span 2;
+    padding: var(--space-md) var(--space-md) 0.875rem;
+    background: var(--color-bg-secondary);
+    border: var(--border-1);
+    border-radius: var(--radius-md);
+  }
+
+  .hl-card--lead {
+    grid-column: span 3;
+    padding: 1.375rem 1.375rem 1rem;
+    border-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
+  }
+
+  .hl-card__top,
+  .hl-also__head {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0;
+  }
+
+  .hl-card__proj,
+  .hl-also__proj {
     display: inline-flex;
-    flex-wrap: wrap;
     gap: 6px;
     align-items: center;
-    font-weight: var(--fw-semibold);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--fw-medium);
     color: var(--color-text-heading);
   }
 
-  .hl__title a {
+  .hl-card__stars {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+    white-space: nowrap;
+  }
+
+  .hl-card__domain {
+    margin: 0.875rem 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+  }
+
+  .hl-card__title {
+    margin: 0.3rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: var(--fw-semibold);
+    line-height: 1.25;
+    color: var(--color-text-heading);
+    text-wrap: balance;
+  }
+
+  .hl-card--lead .hl-card__title {
+    font-size: 1.375rem;
+    line-height: 1.18;
+  }
+
+  .hl-card__why {
+    margin: var(--space-sm) 0 0;
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+
+  .hl-card__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0;
+    margin: 0.75rem 0 0;
+    list-style: none;
+  }
+
+  .hl-card__tags li,
+  .hl-chip {
+    padding: 1px 8px;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-text);
+    white-space: nowrap;
+    background: var(--color-bg-subtle);
+    border: var(--border-1);
+    border-radius: var(--radius-sm);
+  }
+
+  .hl-chip {
+    text-decoration: none;
+  }
+
+  .hl-chip::after {
+    content: "\00a0↗" / "";
+  }
+
+  .hl-chip:hover,
+  .hl-chip:focus-visible {
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+  }
+
+  .hl-card__refs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    margin: 0.875rem 0 var(--space-md);
+  }
+
+  .hl-card__count {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-meta);
+  }
+
+  .hl-card__count b {
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    font-weight: var(--fw-bold);
+    color: var(--color-text-heading);
+  }
+
+  .hl-card--lead .hl-card__count b {
+    font-size: 1.875rem;
+  }
+
+  .hl-card__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: 0;
+  }
+
+  .hl-card__reftitle {
+    flex: 1 1 12ch;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: 1.5;
+    color: var(--color-meta);
+  }
+
+  .hl-card__more,
+  .hl-card__adv a,
+  .adv-grp__rel a {
+    color: var(--color-text);
+    text-decoration-color: var(--color-border);
+    text-underline-offset: 3px;
+  }
+
+  .hl-card__more {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    white-space: nowrap;
+  }
+
+  .hl-card__more:hover,
+  .hl-card__adv a:hover,
+  .adv-grp__rel a:hover {
+    color: var(--color-primary);
+  }
+
+  .hl-card__adv {
+    margin: -0.375rem 0 var(--space-md);
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+  }
+
+  .hl-card__foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px var(--space-md);
+    align-items: baseline;
+    padding-top: 0.6875rem;
+    margin: auto 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .hl-card__merged {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    color: var(--color-success);
+  }
+
+  .hl-also-h {
+    margin: var(--space-lg) 0 var(--space-sm);
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    color: var(--color-text-heading);
+  }
+
+  .hl-also {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 var(--space-lg);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .hl-also li {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .hl-also__proj a {
     color: inherit;
     text-decoration: none;
   }
 
-  .hl__why {
-    grid-column: 2;
+  .hl-also__what {
+    margin: 0.25rem 0 0;
+    font-size: var(--text-sm);
+    font-weight: var(--fw-semibold);
+    line-height: 1.4;
+    color: var(--color-text-heading);
+  }
+
+  .hl-also__why {
+    margin: 0.125rem 0 0;
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+
+  /* ── Security advisories: one panel, counts beside the projects ── */
+  .adv-panel {
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    overflow: hidden;
+    background: var(--color-bg-secondary);
+    border: var(--border-1);
+    border-radius: var(--radius-lg);
+  }
+
+  .adv-panel__side {
+    padding: 1.375rem;
+    background: var(--color-bg-subtle);
+    border-right: var(--border-1);
+  }
+
+  .adv-panel__nums {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-md);
+    margin: 0;
+  }
+
+  .adv-panel__nums div {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .adv-panel__nums dt {
+    margin-top: 6px;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: 1.4;
+    color: var(--color-meta);
+  }
+
+  .adv-panel__nums dd {
+    order: -1;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 3rem;
+    font-weight: var(--fw-bold);
+    line-height: 1;
+    color: var(--color-text-heading);
+  }
+
+  .adv-panel__num--pending dd {
+    color: var(--color-text-muted);
+  }
+
+  .adv-panel__label {
+    margin: var(--space-lg) 0 var(--space-sm);
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+  }
+
+  .sevbar {
+    display: flex;
+    gap: 4px;
+    padding: 0;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    list-style: none;
+  }
+
+  .sevbar__seg {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-top: var(--space-sm);
+    color: var(--color-meta);
+    white-space: nowrap;
+    border-top: 6px solid var(--color-text-muted);
+  }
+
+  .sevbar__seg--n2 {
+    flex-grow: 2;
+  }
+
+  .sevbar__seg--n3 {
+    flex-grow: 3;
+  }
+
+  .sevbar__seg--n4 {
+    flex-grow: 4;
+  }
+
+  .sevbar__seg--n5 {
+    flex-grow: 5;
+  }
+
+  .sevbar__seg--n6 {
+    flex-grow: 6;
+  }
+
+  .sevbar__seg b {
+    font-weight: var(--fw-medium);
+    color: var(--color-text-heading);
+  }
+
+  .sevbar__seg--critical,
+  .sevbar__seg--high {
+    border-top-color: var(--color-danger);
+  }
+
+  .sevbar__seg--medium {
+    border-top-color: var(--color-warning);
+  }
+
+  .adv-grp {
+    padding: 1.125rem 1.375rem var(--space-md);
+  }
+
+  .adv-grp + .adv-grp {
+    border-top: var(--border-1);
+  }
+
+  .adv-grp__head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--space-md);
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .adv-grp__name {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    color: var(--color-text-heading);
+  }
+
+  .adv-grp__meta {
+    display: flex;
+    gap: var(--space-md);
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+  }
+
+  .adv-rows {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .adv-row {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    gap: 4px var(--space-md);
+    align-items: baseline;
+    padding: 0.6875rem 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .adv-row__sev {
+    margin: 0;
+  }
+
+  .sev {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 1px 8px;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    white-space: nowrap;
+    border: 1px solid currentcolor;
+    border-radius: var(--radius-pill);
+  }
+
+  .sev--critical,
+  .sev--high {
+    color: var(--color-danger);
+  }
+
+  .sev--medium {
+    color: var(--color-warning);
+  }
+
+  .sev--low {
+    color: var(--color-text-muted);
+  }
+
+  .sev__meter {
+    display: inline-flex;
+    gap: 2px;
+    align-items: flex-end;
+  }
+
+  .sev__meter i {
+    inline-size: 3px;
+    block-size: 6px;
+    background: currentcolor;
+    border-radius: 1px;
+    opacity: 25%;
+  }
+
+  .sev__meter i:nth-child(2) {
+    block-size: 8px;
+  }
+
+  .sev__meter i:nth-child(3) {
+    block-size: 10px;
+  }
+
+  .sev__meter i.on {
+    opacity: 100%;
+  }
+
+  .adv-row__title {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 0.9375rem;
+    font-weight: var(--fw-semibold);
+    line-height: 1.4;
+    color: var(--color-text-heading);
+  }
+
+  .adv-row__title a {
+    color: inherit;
+  }
+
+  .adv-row__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--space-sm);
+    margin: 3px 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+  }
+
+  .adv-grp__rel {
+    margin: 0.625rem 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+  }
+
+  /* The reports not public yet: a box of its own, set apart from the
+     panel, so it never reads as part of the last project above it. */
+  .adv-pending {
+    display: flex;
+    gap: var(--space-md);
+    align-items: center;
+    padding: 0.875rem 1.375rem;
+    margin-top: var(--space-md-lg);
+    background: repeating-linear-gradient(
+      135deg,
+      transparent 0 9px,
+      var(--color-bg-subtle) 9px 10px
+    );
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .adv-pending__h {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin: 0 0 2px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--fw-medium);
+    color: var(--color-text-heading);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .adv-pending p {
     margin: 0;
     font-size: var(--text-sm);
   }
 
-  .hl__meta {
-    display: flex;
-    flex-wrap: wrap;
-    grid-column: 2;
-    gap: 4px var(--space-sm);
-    align-items: baseline;
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    color: var(--color-text-muted);
+  .adv-pending__slots {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+  }
+
+  .adv-pending__slots i {
+    inline-size: 10px;
+    block-size: 14px;
+    border: 1px dashed var(--color-text-muted);
+    border-radius: 2px;
+  }
+
+  @media (width <= 980px) {
+    .hl-card,
+    .hl-card--lead {
+      grid-column: span 3;
+    }
+
+    .hl-also {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .adv-panel {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .adv-panel__side {
+      border-right: 0;
+      border-bottom: var(--border-1);
+    }
+  }
+
+  @media (width <= 720px) {
+    .hl-grid {
+      gap: 0.75rem;
+    }
+
+    .hl-card,
+    .hl-card--lead {
+      grid-column: 1 / -1;
+      padding: var(--space-md) var(--space-md) 0.8rem;
+    }
+
+    .hl-card--lead .hl-card__title {
+      font-size: 1.1875rem;
+    }
+
+    .hl-also {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .adv-panel__side {
+      padding: 1.125rem var(--space-md);
+    }
+
+    .adv-panel__nums dd {
+      font-size: 2.5rem;
+    }
+
+    .adv-grp {
+      padding: var(--space-md);
+    }
+
+    .adv-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+
+    .adv-pending {
+      flex-direction: column;
+      gap: 0.625rem;
+      align-items: flex-start;
+      padding: var(--space-md);
+    }
   }
 
   .contrib-langs {
@@ -1355,15 +2247,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   }
 
   @media (width <= 560px) {
-    .hl li {
-      grid-template-columns: 1fr;
-    }
-
-    .hl li > * {
-      grid-column: 1;
-      justify-self: start;
-    }
-
     /* The ledger's rows (not the flat issues list): the pill sits inline
        before the title, and size and timing follow on the next line, so a
        row stops spending a line on each of them (median 122 px to about

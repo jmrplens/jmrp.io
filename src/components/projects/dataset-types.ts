@@ -42,6 +42,28 @@ export interface HighlightItem {
   readonly size?: DiffSize | null;
   /** Main language of the project, or `null`/absent when unknown or hidden. */
   readonly language?: string | null;
+  /** The area of the work, per locale; absent or `null` when not declared. */
+  readonly domain?: { readonly en: string; readonly es: string } | null;
+  /** What was done, the card's title, per locale; absent or `null` when not declared. */
+  readonly headline?: { readonly en: string; readonly es: string } | null;
+  /** Technical terms shown on the lead cards. */
+  readonly tags?: readonly string[];
+  /** How many of `numbers` the ledger holds as merged. */
+  readonly merged?: number;
+  /** ISO time of the first merge, or `null` when none merged. */
+  readonly mergedFrom?: string | null;
+  /** ISO time of the last merge, or `null` when none merged. */
+  readonly mergedTo?: string | null;
+  /** The reference chips, each with its title when it may be shown. */
+  readonly refs?: readonly HighlightRef[];
+}
+
+/** One reference chip of a highlight. */
+export interface HighlightRef {
+  /** PR number or merge request IID. */
+  readonly number: number;
+  /** Its title, or `null` when redacted or unknown. */
+  readonly title: string | null;
 }
 
 /** Summed diff size of one or more pull/merge requests. */
@@ -324,6 +346,8 @@ export interface ContributionsDataset {
   };
   /** Curated highlights, in display order. */
   readonly highlights: readonly HighlightItem[];
+  /** The second tier under the highlights; absent in older datasets. */
+  readonly alsoNotable?: readonly HighlightItem[];
   /** Upstream projects with merged work, most-starred first. */
   readonly contributedTo: readonly ContributedToItem[];
   /** Accepted GitHub Discussions answers. */

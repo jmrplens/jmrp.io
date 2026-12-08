@@ -34,6 +34,13 @@ export const CONTRIBUTIONS_YAML_PATH = "src/content/profile/contributions.yaml";
  * @property {number[]} numbers - Every PR/MR the highlight stands for, in
  *   the same repository (the MCP Go SDK entry covers five); defaults to
  *   `[number]`. Its size line sums them.
+ * @property {number[]} refs - The PRs/MRs shown as reference chips, a
+ *   subset of `numbers`; defaults to the first five of them.
+ * @property {{en: string, es: string} | null} domain - The area of the
+ *   work, or null when the entry declares none.
+ * @property {{en: string, es: string} | null} headline - What was done, as
+ *   the card's title, or null.
+ * @property {string[]} tags - Technical terms for the lead cards.
  * @property {{en: string, es: string}} why
  */
 
@@ -59,6 +66,7 @@ export const CONTRIBUTIONS_YAML_PATH = "src/content/profile/contributions.yaml";
  *   `owner/repo` (or GitLab path) that stands for a folded project, when
  *   the merge count alone cannot decide it. See {@link pickPrimaryRepo}.
  * @property {FeaturedContribution[]} featured - Curated highlights, ordered.
+ * @property {FeaturedContribution[]} alsoNotable - The second tier, ordered.
  * @property {string[]} securityTitleAllow - Regex source strings allow-listed
  *   past the default security-title filter.
  * @property {Record<string, string>} listingAliases - Lowercase, alternate
@@ -108,14 +116,10 @@ export function loadContributionsConfig(root = process.cwd()) {
       raw.canonicalRepo && typeof raw.canonicalRepo === "object"
         ? raw.canonicalRepo
         : {},
-    featured: raw.featured.map((entry) => ({
-      ...entry,
-      platform: entry.platform === "gitlab" ? "gitlab" : "github",
-      numbers:
-        Array.isArray(entry.numbers) && entry.numbers.length > 0
-          ? entry.numbers.map(Number)
-          : [Number(entry.number)],
-    })),
+    featured: raw.featured.map(shapeFeatured),
+    alsoNotable: Array.isArray(raw.alsoNotable)
+      ? raw.alsoNotable.map(shapeFeatured)
+      : [],
     securityTitleAllow: Array.isArray(raw.securityTitleAllow)
       ? raw.securityTitleAllow
       : [],
@@ -125,6 +129,40 @@ export function loadContributionsConfig(root = process.cwd()) {
         : {},
     gitlab: shapeGitlabSettings(raw.gitlab),
     language: shapeLanguageOverrides(raw.language),
+  };
+}
+
+/**
+ * Shapes one `featured` or `alsoNotable` entry: platform, the numbers it
+ * stands for, the chips it shows and the optional card texts, defaulted.
+ *
+ * @param {Record<string, any>} entry - The raw YAML entry.
+ * @returns {FeaturedContribution} The entry.
+ * @throws {Error} When a chip is not one of the entry's numbers.
+ */
+function shapeFeatured(entry) {
+  const numbers =
+    Array.isArray(entry.numbers) && entry.numbers.length > 0
+      ? entry.numbers.map(Number)
+      : [Number(entry.number)];
+  const refs =
+    Array.isArray(entry.refs) && entry.refs.length > 0
+      ? entry.refs.map(Number)
+      : numbers.slice(0, 5);
+  const stray = refs.filter((n) => !numbers.includes(n));
+  if (stray.length > 0) {
+    throw new Error(
+      `${CONTRIBUTIONS_YAML_PATH}: ${String(entry.repo)} refs ${stray.join(", ")} are not in its numbers`,
+    );
+  }
+  return {
+    ...entry,
+    platform: entry.platform === "gitlab" ? "gitlab" : "github",
+    numbers,
+    refs,
+    domain: entry.domain ?? null,
+    headline: entry.headline ?? null,
+    tags: Array.isArray(entry.tags) ? entry.tags.map(String) : [],
   };
 }
 

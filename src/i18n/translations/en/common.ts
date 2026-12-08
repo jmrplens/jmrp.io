@@ -1074,6 +1074,25 @@ export const common = {
       snapshotIntro:
         "Snapshot as of {date} · {prs} pull and merge requests and {issues} issues in {repos} repositories that are not mine, on GitHub and GitLab.",
       highlightsHeading: "Highlights",
+      highlightsAside:
+        "{count} picks out of {total} merged changes, largest projects and deepest fixes first.",
+      highlightSeriesPrs: "pull requests",
+      highlightSeriesMrs: "merge requests",
+      highlightMore: "+ {count} more in the ledger",
+      highlightAdvisories:
+        "{count} security advisories published in this project",
+      highlightAdvisoriesOne:
+        "{count} security advisory published in this project",
+      highlightMerged: "Merged {when}",
+      highlightMergedSpan: "{from} to {to}",
+      alsoNotableHeading: "Also notable",
+      advisoriesPublishedLabel: "published",
+      advisoriesPendingLabel: "in triage, not public yet",
+      advisoriesBySeverity: "Published, by severity",
+      advisoriesGroupCount: "{count} advisories",
+      advisoriesGroupCountOne: "{count} advisory",
+      advisoriesRelated: "My merged code in this project:",
+      advisoriesPendingHeading: "Not public yet",
       advisoriesHeading: "Security advisories ({count})",
       advisoriesListName: "Security advisories reported to other projects",
       advisoriesIntro:

@@ -54,7 +54,51 @@ test("loadContributionsConfig defaults optional arrays/maps", () => {
   assert.deepEqual(config.displayName, {});
   assert.deepEqual(config.securityTitleAllow, []);
   assert.deepEqual(config.listingAliases, {});
+  assert.deepEqual(config.alsoNotable, []);
   assert.equal(config.featured.length, 1);
+  assert.deepEqual(config.featured[0].numbers, [1]);
+  assert.deepEqual(config.featured[0].refs, [1]);
+  assert.equal(config.featured[0].headline, null);
+  assert.equal(config.featured[0].domain, null);
+  assert.deepEqual(config.featured[0].tags, []);
+});
+
+test("loadContributionsConfig defaults a series' chips to its first five numbers", () => {
+  const root = tempRootWith(
+    "featured:\n" +
+      "  - repo: owner/repo\n" +
+      "    number: 1\n" +
+      "    numbers: [1, 2, 3, 4, 5, 6, 7]\n" +
+      "    kind: pull_request\n" +
+      '    why: {en: "why", es: "por qué"}\n' +
+      "alsoNotable:\n" +
+      "  - repo: other/repo\n" +
+      "    number: 9\n" +
+      "    kind: pull_request\n" +
+      "    platform: gitlab\n" +
+      '    why: {en: "one line", es: "una línea"}\n',
+  );
+  const config = loadContributionsConfig(root);
+  assert.deepEqual(config.featured[0].refs, [1, 2, 3, 4, 5]);
+  assert.equal(config.alsoNotable.length, 1);
+  assert.equal(config.alsoNotable[0].platform, "gitlab");
+  assert.deepEqual(config.alsoNotable[0].numbers, [9]);
+});
+
+test("loadContributionsConfig rejects a chip that is not one of the numbers", () => {
+  const root = tempRootWith(
+    "featured:\n" +
+      "  - repo: owner/repo\n" +
+      "    number: 1\n" +
+      "    numbers: [1, 2]\n" +
+      "    refs: [3]\n" +
+      "    kind: pull_request\n" +
+      '    why: {en: "why", es: "por qué"}\n',
+  );
+  assert.throws(
+    () => loadContributionsConfig(root),
+    /refs 3 are not in its numbers/,
+  );
 });
 
 test("loadContributionsConfig throws on a missing type", () => {

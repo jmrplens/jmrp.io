@@ -126,7 +126,7 @@ function dedupedContributionsCte() {
 /**
  * Header stats: PRs (merged/open/closed) and issues (open/closed) outside
  * the account's own repos, plus repo/owner counts. Idea 0, corrected
- * (2026-09-26 reejecución): 59 PR = 33/15/11, 43 issues = 24/19, 51 repos of
+ * (2026-09-26 re-run): 59 PR = 33/15/11, 43 issues = 24/19, 51 repos of
  * 47 owners, 18 repos with a merged PR.
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.

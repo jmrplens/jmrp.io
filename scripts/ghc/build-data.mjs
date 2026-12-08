@@ -382,6 +382,64 @@ export function highlightSize(entry, items) {
 }
 
 /**
+ * @typedef {object} HighlightFacts
+ * @property {number} merged - How many of the entry's numbers the ledger
+ *   holds as merged.
+ * @property {string | null} mergedFrom - ISO time of the first merge.
+ * @property {string | null} mergedTo - ISO time of the last merge.
+ * @property {{number: number, title: string | null}[]} refs - The chips, in
+ *   the entry's order, each with its title (null when redacted or unknown).
+ */
+
+/**
+ * The facts a highlight card prints besides its size: how many of its
+ * PRs/MRs merged, when the first and last of them merged, and the title of
+ * each chip, all read from the ledger of its platform.
+ *
+ * @param {{repo: string, platform: string, numbers: readonly number[],
+ *   refs: readonly number[]}} entry - A featured or also-notable entry.
+ * @param {readonly {platform: string, kind: string, fullName: string,
+ *   number: number, state: string, createdAt: string,
+ *   hoursToMerge?: number | null, title?: string | null}[]} items - Raw
+ *   ledger items, both platforms (not yet redacted).
+ * @param {import('./contributions-yaml.mjs').ContributionsConfig} contributions -
+ *   Curation config: a chip's title is withheld exactly when the ledger
+ *   withholds it ({@link isRedacted}).
+ * @returns {HighlightFacts} The facts.
+ */
+export function highlightFacts(entry, items, contributions) {
+  const own = items.filter(
+    (item) =>
+      item.platform === entry.platform &&
+      item.kind === "pull_request" &&
+      item.fullName === entry.repo,
+  );
+  const byNumber = new Map(own.map((item) => [item.number, item]));
+  const mergedTimes = entry.numbers
+    .map((n) => byNumber.get(n))
+    .filter((item) => item?.state === "merged")
+    .map((item) =>
+      new Date(
+        Date.parse(item.createdAt) + (item.hoursToMerge ?? 0) * 3_600_000,
+      ).toISOString(),
+    )
+    .sort((a, b) => a.localeCompare(b));
+  return {
+    merged: mergedTimes.length,
+    mergedFrom: mergedTimes[0] ?? null,
+    mergedTo: mergedTimes.at(-1) ?? null,
+    refs: entry.refs.map((n) => {
+      const item = byNumber.get(n);
+      return {
+        number: n,
+        title:
+          item?.title && !isRedacted(item, contributions) ? item.title : null,
+      };
+    }),
+  };
+}
+
+/**
  * The language a highlight shows: its project's, as the "Contributed to"
  * row carries it (overrides applied), else the override alone.
  *
@@ -497,8 +555,22 @@ export async function collectDataset(
   // every list (it still counts in the live summary, which must match
   // GitHub's own search). Closed listing PRs are superseded attempts and are
   // dropped. ──
+  const allItems = [...fullLedger, ...gitlab.items];
+  // A highlight names its PRs/MRs by hand; say so when the ledger does not
+  // hold one of them as merged, since its card counts only merged ones.
+  for (const entry of [
+    ...contributions.featured,
+    ...contributions.alsoNotable,
+  ]) {
+    const { merged } = highlightFacts(entry, allItems, contributions);
+    if (merged < entry.numbers.length) {
+      warn(
+        `contributions.yaml: ${entry.repo} lists ${entry.numbers.length} numbers, the ledger holds ${merged} of them as merged.`,
+      );
+    }
+  }
   const { ledgerByYear, issuesByProject, listingsByOwnProject, listedRepos } =
-    splitLedger([...fullLedger, ...gitlab.items], contributions, listingSet);
+    splitLedger(allItems, contributions, listingSet);
 
   // ── `contributedTo`: folded projects with merged code/docs, ordered by
   // star count (fetched live from GitHub, cached). The subpage's ItemList
@@ -558,7 +630,7 @@ export async function collectDataset(
 
   // Hours to merge of every merged code/docs PR or MR, both platforms, for
   // the combined median.
-  const codeMergeHours = [...fullLedger, ...gitlab.items]
+  const codeMergeHours = allItems
     .filter(
       (item) =>
         item.kind === "pull_request" &&
@@ -592,8 +664,17 @@ export async function collectDataset(
     highlights: contributions.featured.map((entry) => ({
       ...entry,
       redacted: false,
-      size: highlightSize(entry, [...fullLedger, ...gitlab.items]),
+      size: highlightSize(entry, allItems),
       language: highlightLanguage(entry, contributedTo, contributions),
+      ...highlightFacts(entry, allItems, contributions),
+    })),
+    // The second tier under the highlights, with the same facts.
+    alsoNotable: contributions.alsoNotable.map((entry) => ({
+      ...entry,
+      redacted: false,
+      size: highlightSize(entry, allItems),
+      language: highlightLanguage(entry, contributedTo, contributions),
+      ...highlightFacts(entry, allItems, contributions),
     })),
     contributedTo,
     acceptedAnswers,

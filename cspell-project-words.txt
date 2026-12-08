@@ -55,6 +55,7 @@ gitaly
 glci
 glfm
 gobco
+GPGME
 gustave
 homeassistant
 hostroyale
@@ -74,6 +75,7 @@ otadata
 papercite
 petkit
 pixelfed
+pktline
 projbuild
 PSRAM
 reanudable
@@ -91,12 +93,17 @@ reflashable
 reflashed
 reflashes
 reflashing
+reftitle
 reprovision
 scrood
 sdist
 sdkconfig
+sevbar
+subkey
+subkeys
 sysupgrade
 taskscaler
+triaje
 unapprove
 universite
 unmarshal

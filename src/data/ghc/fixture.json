@@ -49,9 +49,514 @@
   },
   "highlights": [
     {
+      "repo": "zephyrproject-rtos/zephyr",
+      "number": 127551,
+      "kind": "pull_request",
+      "domain": {
+        "en": "Bluetooth controller",
+        "es": "Controlador Bluetooth"
+      },
+      "tags": [
+        "HCI Reset",
+        "BIS",
+        "BabbleSim"
+      ],
+      "headline": {
+        "en": "Broadcast ISO streams no longer stall after an HCI Reset",
+        "es": "Los streams ISO de broadcast ya no se atascan tras un HCI Reset"
+      },
+      "why": {
+        "en": "The controller kept a broadcast ISO stream's Tx queue link across an HCI Reset, so the next group could start its queue on a link still on the pool's free list: some of its PDUs were never sent and some Host ISO buffers were not returned until the controller rebooted. A new BabbleSim test creates and terminates groups across resets.",
+        "es": "El controlador conservaba tras un HCI Reset el enlace de la cola Tx de un stream ISO de broadcast, y el siguiente grupo podía empezar su cola en un enlace que seguía libre en el pool: parte de sus PDU no llegaban a enviarse y algunos búferes ISO del Host no volvían hasta reiniciar el controlador. Un test nuevo en BabbleSim crea y termina grupos entre resets."
+      },
+      "platform": "github",
+      "numbers": [
+        127551
+      ],
+      "refs": [
+        {
+          "number": 127551,
+          "title": "Bluetooth: Controller: Fix BIS Tx queue link kept across HCI Reset"
+        }
+      ],
+      "redacted": false,
+      "size": {
+        "prs": 1,
+        "additions": 203,
+        "deletions": 0,
+        "changedFiles": 4
+      },
+      "language": "C",
+      "merged": 1,
+      "mergedFrom": "2026-12-03T13:15:06.000Z",
+      "mergedTo": "2026-12-03T13:15:06.000Z"
+    },
+    {
+      "repo": "gitlab-org/gitlab",
+      "number": 275507,
+      "numbers": [
+        259764,
+        260276,
+        260277,
+        260668,
+        260929,
+        260930,
+        260958,
+        260959,
+        261218,
+        261569,
+        261671,
+        261813,
+        263024,
+        266025,
+        266046,
+        266059,
+        266068,
+        266080,
+        266660,
+        266820,
+        266822,
+        266823,
+        266824,
+        266825,
+        266885,
+        266886,
+        266887,
+        266888,
+        267264,
+        267273,
+        267275,
+        267287,
+        267320,
+        267503,
+        268617,
+        268628,
+        269007,
+        269391,
+        269549,
+        269551,
+        269587,
+        269997,
+        270051,
+        270271,
+        270292,
+        270409,
+        270435,
+        270444,
+        270470,
+        270480,
+        270506,
+        270679,
+        270696,
+        271067,
+        271094,
+        271095,
+        271098,
+        271099,
+        271101,
+        271107,
+        271114,
+        271115,
+        271127,
+        271130,
+        271132,
+        271146,
+        271149,
+        271155,
+        271163,
+        271181,
+        271182,
+        271188,
+        271490,
+        271540,
+        271962,
+        272007,
+        272057,
+        272074,
+        272132,
+        272157,
+        272772,
+        272841,
+        272906,
+        273010,
+        273022,
+        273289,
+        273335,
+        273337,
+        273338,
+        273339,
+        273340,
+        273341,
+        273372,
+        273503,
+        273563,
+        273621,
+        273635,
+        273929,
+        273943,
+        273957,
+        274519,
+        274674,
+        275074,
+        275087,
+        275157,
+        275164,
+        275240,
+        275507,
+        277033
+      ],
+      "refs": [
+        {
+          "number": 275507,
+          "title": "Let fine-grained tokens read 65 Work Items GraphQL types"
+        },
+        {
+          "number": 270051,
+          "title": "Deny granular token requests admitted only by public access"
+        },
+        {
+          "number": 260958,
+          "title": "Accept granular_scopes when an admin creates a personal access token for a user"
+        },
+        {
+          "number": 260668,
+          "title": "Add a WWW-Authenticate challenge to insufficient scope errors"
+        },
+        {
+          "number": 261813,
+          "title": "Answer refused tokens on the MCP endpoints with their challenge"
+        }
+      ],
+      "kind": "pull_request",
+      "platform": "gitlab",
+      "domain": {
+        "en": "Authorization",
+        "es": "Autorización"
+      },
+      "tags": [
+        "Fine-grained PATs",
+        "GraphQL types",
+        "RFC 6750",
+        "MCP"
+      ],
+      "headline": {
+        "en": "Fine-grained tokens given access to GitLab's GraphQL types",
+        "es": "Tokens de grano fino con acceso a los tipos GraphQL de GitLab"
+      },
+      "why": {
+        "en": "Fine-grained personal access tokens gained access to GraphQL types across GitLab, from work items and pipelines to security policies and GitLab Duo; more REST routes return their granular_scopes, and admins became able to create one for a user. Most MCP custom tools and feeds stopped serving one admitted only through public access, and an insufficient_scope 403 gained the RFC 6750 WWW-Authenticate challenge, with resource_metadata on the MCP endpoints.",
+        "es": "Los tokens de acceso personal de grano fino pasaron a tener acceso a tipos GraphQL de todo GitLab, de los work items y los pipelines a las políticas de seguridad y GitLab Duo; más rutas REST devuelven sus granular_scopes y un administrador ya puede crear uno para otro usuario. Los feeds y casi todas las herramientas propias del servidor MCP dejaron de atender a uno admitido solo por acceso público, y el 403 insufficient_scope incluye ahora el desafío WWW-Authenticate del RFC 6750, con resource_metadata en los endpoints de MCP."
+      },
+      "redacted": false,
+      "size": {
+        "prs": 105,
+        "additions": 25977,
+        "deletions": 3918,
+        "changedFiles": 1777
+      },
+      "language": "Ruby",
+      "merged": 109,
+      "mergedFrom": "2026-10-07T05:39:59.814Z",
+      "mergedTo": "2026-12-08T11:17:30.056Z"
+    },
+    {
+      "repo": "gitlab-org/gitlab",
+      "number": 265240,
+      "numbers": [
+        255300,
+        265240,
+        265298,
+        265302,
+        265303
+      ],
+      "refs": [
+        {
+          "number": 255300,
+          "title": "Ignore revoked UIDs when listing the identities of a GPG key"
+        },
+        {
+          "number": 265240,
+          "title": "Update an existing GPG key when the same key is added again"
+        },
+        {
+          "number": 265298,
+          "title": "Keep verified subkey signatures when a GPG key is checked again"
+        },
+        {
+          "number": 265302,
+          "title": "Email the owner when a GPG key update adds a subkey or user ID"
+        },
+        {
+          "number": 265303,
+          "title": "Record an audit event when a GPG key is updated"
+        }
+      ],
+      "kind": "pull_request",
+      "platform": "gitlab",
+      "domain": {
+        "en": "Commit signing",
+        "es": "Firma de commits"
+      },
+      "tags": [
+        "GPG",
+        "GPGME",
+        "Subkeys",
+        "Audit events"
+      ],
+      "headline": {
+        "en": "GPG keys now update in place; revoked user IDs no longer verify",
+        "es": "Las claves GPG se actualizan en su sitio y los UID revocados ya no verifican commits"
+      },
+      "why": {
+        "en": "Adding a new version of a GPG key the user already has in GitLab now merges it into the stored key, instead of failing with \"Fingerprint has already been taken\" and forcing a remove and re-add. Revoked user IDs no longer verify commits, verified subkey signatures keep their status on a recheck, and updates leave an audit event and, behind a feature flag, an email to the owner.",
+        "es": "Añadir una versión nueva de una clave GPG que el usuario ya tiene en GitLab ahora la fusiona con la guardada, en lugar de fallar con \"Fingerprint has already been taken\" y obligar a borrarla y volver a añadirla. Los ID de usuario revocados ya no verifican commits, las firmas de subclaves ya verificadas conservan su estado al volver a comprobarse, y las actualizaciones dejan un evento de auditoría y, detrás de un feature flag, un correo al propietario."
+      },
+      "redacted": false,
+      "size": {
+        "prs": 5,
+        "additions": 2733,
+        "deletions": 50,
+        "changedFiles": 48
+      },
+      "language": "Ruby",
+      "merged": 5,
+      "mergedFrom": "2026-09-23T13:22:57.779Z",
+      "mergedTo": "2026-11-24T20:12:50.789Z"
+    },
+    {
+      "repo": "modelcontextprotocol/go-sdk",
+      "number": 1266,
+      "numbers": [
+        1255,
+        1266,
+        1267,
+        1268,
+        1269,
+        1273,
+        1274,
+        1360,
+        1490
+      ],
+      "refs": [
+        {
+          "number": 1266,
+          "title": "mcp: choose the interaction pattern from the negotiated protocol version"
+        },
+        {
+          "number": 1268,
+          "title": "mcp: classify the per-request protocol version by membership"
+        },
+        {
+          "number": 1267,
+          "title": "mcp: send no response for a cancelled request on 2026-07-28 stdio sessions"
+        },
+        {
+          "number": 1490,
+          "title": "notify every listen held open on a session"
+        },
+        {
+          "number": 1269,
+          "title": "mcp: add HasParams so middleware can tell whether params are present"
+        }
+      ],
+      "kind": "pull_request",
+      "domain": {
+        "en": "Protocol conformance",
+        "es": "Conformidad del protocolo"
+      },
+      "tags": [
+        "MCP 2026-07-28",
+        "SEP-2575",
+        "subscriptions/listen",
+        "notifications/cancelled"
+      ],
+      "headline": {
+        "en": "Version negotiation, cancellation and listens aligned with the MCP spec",
+        "es": "Negociación de versión, cancelación y listens ajustados a la especificación"
+      },
+      "why": {
+        "en": "The server now acts on the protocol version a session negotiated and answers a request naming an unsupported version with -32022. A legacy session can no longer subscribe before initialize, the peer's cancellation reason reaches the handler, a cancelled request on 2026-07-28 stdio sessions gets no response, every open subscriptions/listen is notified, and HasParams lets middleware check for params without a nil-pointer panic.",
+        "es": "El servidor actúa ya según la versión del protocolo que negoció cada sesión y responde con -32022 a una petición que nombra una versión no soportada. Una sesión legacy ya no puede suscribirse antes de initialize, el motivo de cancelación del otro extremo llega al handler, una petición cancelada en sesiones stdio de 2026-07-28 no recibe respuesta, cada subscriptions/listen abierto recibe sus notificaciones y HasParams permite al middleware comprobar si hay params sin provocar un panic por puntero nil."
+      },
+      "platform": "github",
+      "redacted": false,
+      "size": {
+        "prs": 9,
+        "additions": 2164,
+        "deletions": 112,
+        "changedFiles": 34
+      },
+      "language": "Go",
+      "merged": 9,
+      "mergedFrom": "2026-09-14T09:33:31.000Z",
+      "mergedTo": "2026-11-03T14:36:25.000Z"
+    },
+    {
+      "repo": "getarcaneapp/arcane",
+      "number": 4472,
+      "numbers": [
+        4472,
+        4473,
+        4505,
+        4506,
+        4507,
+        4508,
+        4509,
+        4592,
+        4595,
+        4596,
+        4597,
+        4598,
+        4672,
+        4756,
+        4757,
+        4759,
+        4762,
+        4766,
+        4805,
+        4807,
+        4809,
+        4811,
+        4813,
+        4814,
+        4815,
+        4816,
+        5168,
+        5169,
+        5170,
+        5251
+      ],
+      "refs": [
+        {
+          "number": 4472,
+          "title": "fix(role): keep a global admin when updating or deleting a role"
+        },
+        {
+          "number": 4473,
+          "title": "fix(templates): keep folder templates intact and require templates:create for download"
+        },
+        {
+          "number": 4596,
+          "title": "fix: return 4xx instead of 500 for unknown records and invalid requests"
+        },
+        {
+          "number": 4805,
+          "title": "docs(api): describe GitOps sync and Git repository request fields"
+        }
+      ],
+      "kind": "pull_request",
+      "domain": {
+        "en": "Permissions and API",
+        "es": "Permisos y API"
+      },
+      "tags": [
+        "RBAC",
+        "HTTP status codes",
+        "OpenAPI"
+      ],
+      "headline": {
+        "en": "A global admin always remains, and client errors answer 4xx, not 500",
+        "es": "Siempre queda un administrador global y los errores de cliente dan 4xx"
+      },
+      "why": {
+        "en": "Updating or deleting a role can no longer leave the instance without a global admin, deleting a template no longer removes another template's folder, and downloading one requires templates:create. Routes that answered 500 for a missing or conflicting resource or an invalid request now answer 400, 403, 404 or 409, and /api/openapi.json gained descriptions for request fields that had none.",
+        "es": "Actualizar o borrar un rol ya no puede dejar la instancia sin administrador global, borrar una plantilla ya no elimina la carpeta de otra y descargarla exige templates:create. Las rutas que respondían 500 ante un recurso inexistente o en conflicto, o ante una petición no válida, responden ahora 400, 403, 404 o 409, y /api/openapi.json describe campos de petición que no tenían descripción."
+      },
+      "platform": "github",
+      "redacted": false,
+      "size": {
+        "prs": 30,
+        "additions": 847,
+        "deletions": 549,
+        "changedFiles": 97
+      },
+      "language": "Go",
+      "merged": 30,
+      "mergedFrom": "2026-10-18T12:01:22.000Z",
+      "mergedTo": "2026-12-08T02:24:58.000Z"
+    },
+    {
+      "repo": "gitlab-org/gitlab-runner",
+      "number": 7635,
+      "numbers": [
+        7635,
+        7676,
+        7677,
+        7678,
+        7679
+      ],
+      "refs": [
+        {
+          "number": 7635,
+          "title": "Fix corrupt parallel cache and artifact downloads when a server ignores Range"
+        },
+        {
+          "number": 7676,
+          "title": "Truncate the artifacts file when a parallel download falls back"
+        },
+        {
+          "number": 7677,
+          "title": "Make parallel chunk requests conditional on the probe's ETag"
+        },
+        {
+          "number": 7678,
+          "title": "Refuse a partial answer to the sequential presigned cache download"
+        },
+        {
+          "number": 7679,
+          "title": "Check each GoCloud chunk response in the parallel cache download"
+        }
+      ],
+      "kind": "pull_request",
+      "platform": "gitlab",
+      "domain": {
+        "en": "Download integrity",
+        "es": "Integridad de descargas"
+      },
+      "tags": [
+        "HTTP Range",
+        "If-Match",
+        "206 Partial Content",
+        "RFC 9110"
+      ],
+      "headline": {
+        "en": "Parallel cache and artifact downloads no longer write a corrupt file",
+        "es": "Las descargas paralelas de caché y artefactos ya no corrompen el fichero"
+      },
+      "why": {
+        "en": "With parallel transfers on, the runner could report success for a cache or artifact file built from wrong ranges or two object versions, and later jobs reused that cache. Chunks must now be a 206 for their exact range, sent with If-Match on a strong probe ETag, or the download fails or falls back to one GET into an empty file; a proxy's replayed partial answer is refused.",
+        "es": "Con las transferencias paralelas activadas, el runner podía dar por buena una caché o un artefacto armado con rangos equivocados o con dos versiones del objeto, y los jobs siguientes reutilizaban esa caché. Ahora cada trozo tiene que ser un 206 de su rango exacto, pedido con If-Match cuando la sonda devuelve un ETag fuerte; si no, la descarga falla o recurre a un único GET sobre un fichero vacío, y se rechaza la respuesta parcial que repite un proxy."
+      },
+      "redacted": false,
+      "size": {
+        "prs": 4,
+        "additions": 1204,
+        "deletions": 27,
+        "changedFiles": 18
+      },
+      "language": "Go",
+      "merged": 5,
+      "mergedFrom": "2026-10-15T05:17:50.137Z",
+      "mergedTo": "2026-11-18T03:42:29.960Z"
+    },
+    {
       "repo": "TriliumNext/Trilium",
       "number": 11448,
       "kind": "pull_request",
+      "domain": {
+        "en": "Authentication",
+        "es": "Autenticación"
+      },
+      "tags": [
+        "RFC 6238",
+        "TOTP",
+        "Replay",
+        "Clock drift"
+      ],
+      "headline": {
+        "en": "Single-use TOTP codes at login, as RFC 6238 requires",
+        "es": "Códigos TOTP de un solo uso al iniciar sesión, como exige el RFC 6238"
+      },
       "why": {
         "en": "Made TOTP codes single-use at login, as RFC 6238 requires, and added one time step of clock-drift tolerance, with tests.",
         "es": "Hizo que los códigos TOTP sean de un solo uso en el inicio de sesión, como exige el RFC 6238, y añadió tolerancia de un paso de tiempo a la deriva de reloj, con tests."
@@ -60,6 +565,12 @@
       "numbers": [
         11448
       ],
+      "refs": [
+        {
+          "number": 11448,
+          "title": "TOTP: accept each code only once, and one time step of clock drift"
+        }
+      ],
       "redacted": false,
       "size": {
         "prs": 1,
@@ -67,19 +578,42 @@
         "deletions": 29,
         "changedFiles": 6
       },
-      "language": "TypeScript"
+      "language": "TypeScript",
+      "merged": 1,
+      "mergedFrom": "2026-09-11T17:57:57.000Z",
+      "mergedTo": "2026-09-11T17:57:57.000Z"
     },
     {
       "repo": "NginxProxyManager/nginx-proxy-manager",
       "number": 5836,
       "kind": "pull_request",
+      "domain": {
+        "en": "Session management",
+        "es": "Gestión de sesiones"
+      },
+      "tags": [
+        "JWT",
+        "iat claim",
+        "HTTP 401",
+        "Cypress"
+      ],
+      "headline": {
+        "en": "A password change now ends the sessions opened with the old one",
+        "es": "Cambiar la contraseña cierra las sesiones abiertas con la anterior"
+      },
       "why": {
         "en": "Tokens issued before a password change are now rejected, so resetting a password ends the sessions the old one opened; covered by a Cypress API test.",
-        "es": "Los tokens emitidos antes de un cambio de contraseña ahora se rechazan, así que restablecer la contraseña cierra las sesiones abiertas con la anterior; cubierto por un test de API en Cypress."
+        "es": "Los tokens emitidos antes de un cambio de contraseña ahora se rechazan, así que restablecer una contraseña cierra las sesiones que abrió la anterior; lo cubre un test de API en Cypress."
       },
       "platform": "github",
       "numbers": [
         5836
+      ],
+      "refs": [
+        {
+          "number": 5836,
+          "title": "Invalidate tokens issued before a password change"
+        }
       ],
       "redacted": false,
       "size": {
@@ -88,66 +622,37 @@
         "deletions": 1,
         "changedFiles": 4
       },
-      "language": "TypeScript"
-    },
-    {
-      "repo": "modelcontextprotocol/go-sdk",
-      "number": 1274,
-      "numbers": [
-        1255,
-        1268,
-        1269,
-        1273,
-        1274
-      ],
-      "kind": "pull_request",
-      "why": {
-        "en": "Five merged fixes to the official MCP Go SDK (#1255, #1268, #1269, #1273, #1274) that bring protocol-version negotiation, cancellation and pre-initialize handling in line with the specification, each with tests.",
-        "es": "Cinco correcciones fusionadas en el SDK oficial de MCP para Go (#1255, #1268, #1269, #1273, #1274) que ajustan a la especificación la negociación de versión del protocolo, la cancelación y el tratamiento de llamadas previas a initialize, cada una con tests."
-      },
-      "platform": "github",
-      "redacted": false,
-      "size": {
-        "prs": 5,
-        "additions": 663,
-        "deletions": 34,
-        "changedFiles": 19
-      },
-      "language": "Go"
-    },
-    {
-      "repo": "gitlab-org/gitlab",
-      "number": 255300,
-      "kind": "pull_request",
-      "platform": "gitlab",
-      "why": {
-        "en": "Revoked identities in a GPG key are no longer listed or accepted as verified emails, so a commit signed under a revoked UID stops showing as Verified; covered by specs with new GnuPG fixtures.",
-        "es": "Las identidades revocadas de una clave GPG ya no se listan ni se aceptan como correos verificados, así que un commit firmado con un UID revocado deja de mostrarse como Verified; cubierto por specs con fixtures nuevos de GnuPG."
-      },
-      "numbers": [
-        255300
-      ],
-      "redacted": false,
-      "size": {
-        "prs": 1,
-        "additions": 797,
-        "deletions": 3,
-        "changedFiles": 11
-      },
-      "language": "Ruby"
-    },
+      "language": "JavaScript",
+      "merged": 1,
+      "mergedFrom": "2026-09-08T19:27:01.000Z",
+      "mergedTo": "2026-09-08T19:27:01.000Z"
+    }
+  ],
+  "alsoNotable": [
     {
       "repo": "henrygd/beszel",
       "number": 2327,
       "kind": "pull_request",
+      "headline": {
+        "en": "An allowlist of proxy addresses for the trusted auth header",
+        "es": "Cabecera de autenticación de confianza solo desde IP de proxy listadas"
+      },
       "why": {
-        "en": "Added TRUSTED_PROXY_IPS, an IP/CIDR allowlist so the trusted auth header is only honoured from the reverse proxy, and documented it.",
-        "es": "Añadió TRUSTED_PROXY_IPS, una lista de IP/CIDR permitidas para que la cabecera de autenticación de confianza solo se acepte desde el proxy inverso, y la documentó."
+        "en": "Added TRUSTED_PROXY_IPS: when set, the hub honours TRUSTED_AUTH_HEADER only on connections from the listed proxy IPs or CIDR ranges.",
+        "es": "Añadió TRUSTED_PROXY_IPS: si se define, el hub solo acepta TRUSTED_AUTH_HEADER en conexiones que llegan desde las IP o rangos CIDR del proxy indicados."
       },
       "platform": "github",
       "numbers": [
         2327
       ],
+      "refs": [
+        {
+          "number": 2327,
+          "title": "feat(hub): add TRUSTED_PROXY_IPS allowlist for TRUSTED_AUTH_HEADER"
+        }
+      ],
+      "domain": null,
+      "tags": [],
       "redacted": false,
       "size": {
         "prs": 1,
@@ -155,41 +660,35 @@
         "deletions": 0,
         "changedFiles": 3
       },
-      "language": "Go"
-    },
-    {
-      "repo": "acmesh-official/acme.sh",
-      "number": 7237,
-      "kind": "pull_request",
-      "why": {
-        "en": "Fixed DNS manual mode reusing the previous certificate on renewal (and failing on first issuance) by polling the ACME order the current run created.",
-        "es": "Corrigió que el modo DNS manual reutilizara el certificado anterior al renovar (y fallara en la primera emisión) consultando el pedido ACME creado en la ejecución actual."
-      },
-      "platform": "github",
-      "numbers": [
-        7237
-      ],
-      "redacted": false,
-      "size": {
-        "prs": 1,
-        "additions": 3,
-        "deletions": 0,
-        "changedFiles": 1
-      },
-      "language": "Shell"
+      "language": "Go",
+      "merged": 1,
+      "mergedFrom": "2026-09-17T15:48:47.000Z",
+      "mergedTo": "2026-09-17T15:48:47.000Z"
     },
     {
       "repo": "modelcontextprotocol/rust-sdk",
       "number": 1300,
       "kind": "pull_request",
+      "headline": {
+        "en": "Messages with decimals no longer lost under arbitrary_precision",
+        "es": "Los mensajes con decimales ya no se pierden con arbitrary_precision"
+      },
       "why": {
-        "en": "Float fields now decode through serde_json::Number, so a build that turns on serde_json's arbitrary_precision (the OpenAI Codex CLI is one) no longer drops tool results, progress notifications and sampling requests that carry a decimal; with tests.",
-        "es": "Los campos decimales ahora se decodifican a través de serde_json::Number, así que un build que activa arbitrary_precision de serde_json (el Codex CLI de OpenAI es uno) ya no pierde resultados de herramientas, notificaciones de progreso ni peticiones de sampling con decimales; con tests."
+        "en": "Float fields switched to decoding through serde_json::Number, so arbitrary_precision builds stopped losing tool results and progress notifications with decimals.",
+        "es": "Los campos float pasaron a leerse con serde_json::Number, y las compilaciones con arbitrary_precision dejaron de perder resultados de herramientas y notificaciones de progreso con decimales."
       },
       "platform": "github",
       "numbers": [
         1300
       ],
+      "refs": [
+        {
+          "number": 1300,
+          "title": "fix(model): decode float fields through serde_json::Number"
+        }
+      ],
+      "domain": null,
+      "tags": [],
       "redacted": false,
       "size": {
         "prs": 1,
@@ -197,7 +696,154 @@
         "deletions": 9,
         "changedFiles": 6
       },
-      "language": "Rust"
+      "language": "Rust",
+      "merged": 1,
+      "mergedFrom": "2026-09-27T01:55:12.000Z",
+      "mergedTo": "2026-09-27T01:55:12.000Z"
+    },
+    {
+      "repo": "acmesh-official/acme.sh",
+      "number": 7237,
+      "kind": "pull_request",
+      "headline": {
+        "en": "DNS manual mode renewals return the new certificate, not the old one",
+        "es": "Renovar en modo DNS manual da el certificado nuevo, no el anterior"
+      },
+      "why": {
+        "en": "The second invocation now polls the order it created, so renewals get a new certificate and first issuances no longer fail.",
+        "es": "La segunda invocación consulta ahora la orden que creó: las renovaciones obtienen un certificado nuevo y la primera emisión ya no falla."
+      },
+      "platform": "github",
+      "numbers": [
+        7237
+      ],
+      "refs": [
+        {
+          "number": 7237,
+          "title": "Poll the order this run created, not the one the previous cert came from"
+        }
+      ],
+      "domain": null,
+      "tags": [],
+      "redacted": false,
+      "size": {
+        "prs": 1,
+        "additions": 3,
+        "deletions": 0,
+        "changedFiles": 1
+      },
+      "language": "Shell",
+      "merged": 1,
+      "mergedFrom": "2026-09-10T11:56:24.000Z",
+      "mergedTo": "2026-09-10T11:56:24.000Z"
+    },
+    {
+      "repo": "gitlab-org/cli",
+      "number": 4044,
+      "kind": "pull_request",
+      "platform": "gitlab",
+      "headline": {
+        "en": "Refuses redirects that would resend a write as a GET without its body",
+        "es": "Rechaza las redirecciones que reenviarían una escritura como GET sin su cuerpo"
+      },
+      "why": {
+        "en": "Behind an http-to-https proxy, glab reported \"Release updated\" with nothing changed; now it refuses and says how to fix it.",
+        "es": "Detrás de un proxy que redirige de http a https, glab decía «Release updated» sin haber cambiado nada; ahora rechaza la redirección y explica cómo corregirlo."
+      },
+      "numbers": [
+        4044
+      ],
+      "refs": [
+        {
+          "number": 4044,
+          "title": "fix(api): refuse redirects that turn a write into a GET"
+        }
+      ],
+      "domain": null,
+      "tags": [],
+      "redacted": false,
+      "size": {
+        "prs": 1,
+        "additions": 335,
+        "deletions": 2,
+        "changedFiles": 4
+      },
+      "language": "Go",
+      "merged": 1,
+      "mergedFrom": "2026-10-23T00:26:52.731Z",
+      "mergedTo": "2026-10-23T00:26:52.731Z"
+    },
+    {
+      "repo": "gitlab-org/gitaly",
+      "number": 9429,
+      "kind": "pull_request",
+      "platform": "gitlab",
+      "headline": {
+        "en": "pktline rejects signed length headers, as Git does",
+        "es": "pktline rechaza las cabeceras de longitud con signo, como Git"
+      },
+      "why": {
+        "en": "Headers such as +00a or -000, which Git refuses, decoded as packets; they now fail with decode length.",
+        "es": "Cabeceras como +00a o -000, que Git rechaza, se leían como paquetes; ahora fallan con decode length."
+      },
+      "numbers": [
+        9429
+      ],
+      "refs": [
+        {
+          "number": 9429,
+          "title": "pktline: Reject signed length headers like Git does"
+        }
+      ],
+      "domain": null,
+      "tags": [],
+      "redacted": false,
+      "size": {
+        "prs": 1,
+        "additions": 41,
+        "deletions": 6,
+        "changedFiles": 2
+      },
+      "language": "Go",
+      "merged": 1,
+      "mergedFrom": "2026-10-21T14:12:36.281Z",
+      "mergedTo": "2026-10-21T14:12:36.281Z"
+    },
+    {
+      "repo": "gitlab-org/container-registry",
+      "number": 2958,
+      "kind": "pull_request",
+      "platform": "gitlab",
+      "headline": {
+        "en": "Configured TLS cipher suites applied instead of silently ignored",
+        "es": "Las suites de cifrado TLS configuradas se aplican en vez de ignorarse"
+      },
+      "why": {
+        "en": "A shadowed variable made the registry ignore its configured suites; they now apply, and the debug listener gains the setting.",
+        "es": "Por una variable sombreada se ignoraban las suites de cifrado configuradas; ahora se aplican, y el listener de depuración también admite el ajuste."
+      },
+      "numbers": [
+        2958
+      ],
+      "refs": [
+        {
+          "number": 2958,
+          "title": "fix: apply the configured TLS cipher suites"
+        }
+      ],
+      "domain": null,
+      "tags": [],
+      "redacted": false,
+      "size": {
+        "prs": 1,
+        "additions": 298,
+        "deletions": 40,
+        "changedFiles": 5
+      },
+      "language": "Go",
+      "merged": 1,
+      "mergedFrom": "2026-10-13T09:50:34.161Z",
+      "mergedTo": "2026-10-13T09:50:34.161Z"
     }
   ],
   "contributedTo": [
