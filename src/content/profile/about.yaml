@@ -11,9 +11,15 @@ featuredProjects:
 
 # Person facts → ProfilePage / Person JSON-LD (sameAs comes from site config).
 person:
+  # The current position, worded as `employment[].roleName` below words it,
+  # so `jobTitle` and the `worksFor` Role never name two different jobs. The
+  # visible headline ("Firmware & Software Engineer" on the home page, the
+  # author card and the CV) is the profession, not this. Changed from
+  # "R&D · Firmware & Software Engineer", the Power Electronics years, on
+  # 2026-12-09 at his request.
   jobTitle:
-    en: R&D · Firmware & Software Engineer
-    es: I+D · Ingeniero de Firmware y Software
+    en: Flight Software V&V Engineer
+    es: Ingeniero de Verificación y Validación (V&V) de Software de Vuelo
   description:
     en: "Firmware and software engineer in Valencia, Spain: industrial embedded systems, open-source tooling, and self-hosted infrastructure."
     es: "Ingeniero de firmware y software en Valencia: sistemas embebidos industriales, herramientas open source e infraestructura self-hosted."

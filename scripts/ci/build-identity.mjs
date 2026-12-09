@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// cspell:words Verificación Validación Vuelo
 /**
  * Canonical identity document generator.
  *
@@ -27,8 +28,8 @@
  * and the `name` and `description` of every `hasOccupation`:
  *
  *   "jobTitle": [
- *     { "@value": "R&D · Firmware & Software Engineer",     "@language": "en" },
- *     { "@value": "I+D · Ingeniero de Firmware y Software", "@language": "es" }
+ *     { "@value": "Flight Software V&V Engineer",           "@language": "en" },
+ *     { "@value": "Ingeniero de Verificación y Validación (V&V) de Software de Vuelo", "@language": "es" }
  *   ]
  *
  * This document used to be English-only, on the reasoning that "publishing a

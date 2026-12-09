@@ -29,7 +29,7 @@ person:
   # Non-localized fallback only: the canonical, localized jobTitle is sourced
   # from `src/content/profile/about.yaml` (`person.jobTitle[locale]`) by
   # BaseHead.astro. This value is used solely if that entry is unavailable.
-  jobTitle: "R&D · Firmware & Software Engineer"
+  jobTitle: "Flight Software V&V Engineer"
   # Canonical academic/identity profiles for JSON-LD `sameAs` (not shown as footer icons).
   # Merged with `social_links` to strengthen AI entity recognition.
   sameAs:

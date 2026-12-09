@@ -420,7 +420,7 @@ export const common = {
       "Blog and portfolio of José Manuel Requena Plens, firmware and software engineer in Valencia, Spain: embedded systems, open-source tooling and self-hosting.",
     siteKeywords:
       "Firmware, Embedded Systems, STM32, FreeRTOS, Modbus, Go, MCP Servers, Test Automation, QA, Network Security, Self-Hosting, Acoustics",
-    jobTitle: "R&D · Firmware & Software Engineer",
+    jobTitle: "Flight Software V&V Engineer",
   },
   pages: {
     home: {
