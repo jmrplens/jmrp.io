@@ -422,7 +422,8 @@ export const common = {
       "Blog y portfolio de José Manuel Requena Plens, ingeniero de firmware y software en Valencia: sistemas embebidos, herramientas open source y self-hosting.",
     siteKeywords:
       "Firmware, Sistemas Embebidos, STM32, FreeRTOS, Modbus, Go, Servidores MCP, Automatización de Pruebas, QA, Seguridad de Redes, Self-Hosting, Acústica",
-    jobTitle: "I+D · Ingeniero de Firmware y Software",
+    jobTitle:
+      "Ingeniero de Verificación y Validación (V&V) de Software de Vuelo",
   },
   pages: {
     home: {
