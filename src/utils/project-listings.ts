@@ -6,7 +6,10 @@
  * card link, `sameAs` is the long tail that existed only as JSON-LD identity
  * signal. That tail is real, checkable information a reader may want ("is this
  * on Docker Hub? is there a DOI?") and until now nothing on the page showed
- * it, so /projects/ renders it behind one popover per card.
+ * it, so /projects/ renders it behind one popover per card. The presences of
+ * the organization that publishes a project (its `publisher.sameAs`: Kleidos's
+ * GitHub organization, YouTube and MakerTube channels) join them, because a
+ * reader looking for where the project lives looks there too.
  *
  * ── Why labels are derived, not authored ─────────────────────────────────
  * `listings` carries a hand-written `label`/`icon` per entry because those
@@ -276,8 +279,10 @@ const sortKey = (listing: ProjectListing): string =>
  * a reader who followed it would land on raw JSON. It stays a JSON-LD
  * `identifier`, which is what `registryId`'s schema docs already say it is.
  *
- * Deduplicated by URL so a URL mistakenly authored under both fields appears
- * once (the YAML rules forbid that, and nothing enforces them).
+ * Deduplicated by URL so a URL mistakenly authored under both `listings` and
+ * `sameAs` appears once (the YAML rules forbid that, and nothing enforces
+ * them), and so does one the project and its publisher both state on
+ * purpose (Kleidos's YouTube and MakerTube channels are in both lists).
  *
  * @param project - The project as authored in `projects.yaml`.
  * @returns The listings, or an empty array when the project has none.
@@ -285,7 +290,13 @@ const sortKey = (listing: ProjectListing): string =>
 export function projectListings(project: Project): ProjectListing[] {
   const rendered = project.listings ?? [];
   const onCard = new Set(rendered.map((listing) => listing.url));
-  const urls = [...new Set([...onCard, ...(project.sameAs ?? [])])];
+  const urls = [
+    ...new Set([
+      ...onCard,
+      ...(project.sameAs ?? []),
+      ...(project.publisher?.sameAs ?? []),
+    ]),
+  ];
 
   const rows = urls.map((url) => {
     // Safe to parse unguarded: the collection schema validates every one of

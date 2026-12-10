@@ -433,10 +433,32 @@ function extraLinkLines(
     ...(p.listings ?? []).map(
       (listing) => `- ${listing.label}: ${listing.url}`,
     ),
-    ...(p.sameAs && p.sameAs.length > 0
-      ? [`- ${t("pages.projects.twin.alsoAt")}: ${p.sameAs.join(", ")}`]
-      : []),
+    ...alsoAtLines(p, t),
   ];
+}
+
+/**
+ * The "Also at" line of a twin card: the project's `sameAs`, then the
+ * presences of the organization that publishes it (`publisher.sameAs`),
+ * once each, the same set the card's "All listings" popover shows besides
+ * the card links. Kleidos's GitHub organization lives only on the
+ * organization since 2026-12-10, and leaving it out let the page and its
+ * twin disagree.
+ *
+ * @param p - The project.
+ * @param t - The translator of the twin's locale.
+ * @returns The line, or none when the project has no such URL.
+ */
+function alsoAtLines(
+  p: Project,
+  t: ReturnType<typeof useTranslations>,
+): string[] {
+  const urls = [
+    ...new Set([...(p.sameAs ?? []), ...(p.publisher?.sameAs ?? [])]),
+  ];
+  return urls.length > 0
+    ? [`- ${t("pages.projects.twin.alsoAt")}: ${urls.join(", ")}`]
+    : [];
 }
 
 /**

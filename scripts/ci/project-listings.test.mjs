@@ -82,4 +82,28 @@ describe("projectListings", () => {
     );
     assert.equal(forward[0].host, "pypi.org/project/alpha");
   });
+
+  it("adds the publisher's presences, each URL once", () => {
+    const rows = projectListings({
+      id: "kleidos",
+      sameAs: [
+        "https://www.youtube.com/@kleidos",
+        "https://makertube.net/c/kleidos",
+      ],
+      publisher: {
+        id: "https://kleidos.dev/#organization",
+        name: "Kleidos",
+        url: "https://kleidos.dev/",
+        sameAs: [
+          "https://github.com/kleidos-dev",
+          "https://www.youtube.com/@kleidos",
+          "https://makertube.net/c/kleidos",
+        ],
+      },
+    });
+    assert.deepEqual(
+      rows.map((row) => row.label),
+      ["GitHub", "MakerTube", "YouTube"],
+    );
+  });
 });

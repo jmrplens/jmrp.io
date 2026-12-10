@@ -310,9 +310,18 @@
       ],
       "sameAs": [
         "https://www.youtube.com/@kleidos",
-        "https://github.com/kleidos-dev",
         "https://makertube.net/c/kleidos"
-      ]
+      ],
+      "publisher": {
+        "id": "https://kleidos.dev/#organization",
+        "name": "Kleidos",
+        "url": "https://kleidos.dev/",
+        "sameAs": [
+          "https://github.com/kleidos-dev",
+          "https://www.youtube.com/@kleidos",
+          "https://makertube.net/c/kleidos"
+        ]
+      }
     },
     {
       "id": "A-Lab",

@@ -1726,6 +1726,25 @@ test.describe("Projects and contributions graphs", () => {
         "@type": "ComputerLanguage",
         name: "C++",
       });
+      // The organization kleidos.dev embeds under its own @id. Its GitHub
+      // organization is the organization's `sameAs`, never the software's.
+      expect(node.publisher).toEqual({
+        "@type": "Organization",
+        "@id": "https://kleidos.dev/#organization",
+        name: "Kleidos",
+        url: "https://kleidos.dev/",
+        logo: "https://kleidos.dev/assets/icon-512x512.png",
+        founder: { "@id": "https://jmrp.io/#person" },
+        sameAs: [
+          "https://github.com/kleidos-dev",
+          "https://www.youtube.com/@kleidos",
+          "https://makertube.net/c/kleidos",
+        ],
+      });
+      expect(node.sameAs).toEqual([
+        "https://www.youtube.com/@kleidos",
+        "https://makertube.net/c/kleidos",
+      ]);
 
       const works = [node.subjectOf].flat() as JsonLdSchema[];
       // Besides the posts, `subjectOf` names the code reference

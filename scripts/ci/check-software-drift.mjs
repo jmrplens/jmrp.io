@@ -150,6 +150,29 @@ const PERSON_KEYS = Object.keys(canonicalPerson).filter(
   (key) => !key.startsWith("@") && key !== "knowsAbout",
 );
 
+/**
+ * The `publisher` node /projects/ states for a project, built from
+ * projects.yaml exactly as `publisherNode` in `src/utils/projects.ts` builds
+ * it (a .mjs script cannot import that module). Pure.
+ *
+ * @param {Record<string, any>} project - The project from projects.yaml.
+ * @returns {Record<string, unknown> | undefined} The Organization node, or
+ *   undefined when the project names no publisher.
+ */
+function ourPublisher(project) {
+  const publisher = project.publisher;
+  if (!publisher) return;
+  return {
+    "@type": "Organization",
+    "@id": publisher.id,
+    name: publisher.name,
+    url: publisher.url,
+    ...(publisher.logo && { logo: publisher.logo }),
+    ...(publisher.founder === "person" && { founder: { "@id": PERSON_ID } }),
+    ...(publisher.sameAs && { sameAs: publisher.sameAs }),
+  };
+}
+
 // Pages that splice the canonical `#person` but are not a project's `docs`
 // site, so the loop below would never visit them.
 const EXTRA_PERSON_PAGES = ["https://mcp.jmrp.io/"];
@@ -294,20 +317,38 @@ for (const project of projects) {
   // post that does not exist) is left out of the comparison and named below.
   const theirHeadlines = articleHeadlines(theirs.subjectOf);
   const headlineKeys = Object.keys(theirHeadlines);
-  const theirValues = { ...siteValues(theirs), ...theirHeadlines };
+  // `publisher` is compared here rather than through CONTRADICTABLE, whose
+  // block phonometry.dev copies verbatim (changing it fails that site's own
+  // check until its copy follows). It is a whole embedded node, compared as
+  // one value, and unlike the properties above a side that lacks it while
+  // the other states it contradicts too: kleidos.dev embeds its
+  // organization since 2026-12-10, and a /projects/ node without it would
+  // describe the same software with no publisher.
+  const theirValues = {
+    ...siteValues(theirs),
+    ...theirHeadlines,
+    publisher: theirs.publisher,
+  };
   const ours = {
     ...projectValues(project, LICENSE_URLS),
     ...Object.fromEntries(headlineKeys.map((key) => [key, OUR_HEADLINES[key]])),
+    publisher: ourPublisher(project),
   };
+  const publisherDiffers =
+    (theirValues.publisher !== undefined || ours.publisher !== undefined) &&
+    !sameValues(theirValues.publisher, ours.publisher);
   const theirValue = (p) => theirValues[p];
   const unknownArticles = headlineKeys.filter(
     (key) => OUR_HEADLINES[key] === undefined,
   );
 
-  const allDiffs = divergentProperties(theirValues, ours, [
-    ...CONTRADICTABLE,
-    ...headlineKeys,
-  ]);
+  const allDiffs = [
+    ...divergentProperties(theirValues, ours, [
+      ...CONTRADICTABLE,
+      ...headlineKeys,
+    ]),
+    ...(publisherDiffers ? ["publisher"] : []),
+  ];
   const { contradicting: diffs, accepted: acceptedDiffs } = classifyDivergences(
     project.id,
     allDiffs,

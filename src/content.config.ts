@@ -1107,6 +1107,26 @@ const ProjectEntry = z.object({
   copyrightHolder: z.literal("person").optional(),
   isAccessibleForFree: z.boolean().optional(),
   runtimePlatform: z.string().optional(),
+  /**
+   * The organization that publishes the project, as its own site states it
+   * under its own @id, embedded as the node's `publisher` (Kleidos:
+   * `https://kleidos.dev/#organization`). Restated field by field like the
+   * rest of the shared node. Its `sameAs` holds the organization's presences
+   * (a GitHub organization is an organization, not a code tree, so it is
+   * never a `sameAs` of the software), and the card's "All listings"
+   * popover shows them beside the project's own. `founder: person` emits the
+   * canonical `#person` reference.
+   */
+  publisher: z
+    .object({
+      id: z.url(),
+      name: z.string(),
+      url: z.url(),
+      logo: z.url().optional(),
+      founder: z.literal("person").optional(),
+      sameAs: z.array(z.url()).optional(),
+    })
+    .optional(),
 });
 
 /**
