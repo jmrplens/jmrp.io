@@ -111,6 +111,15 @@ if (socials.bluesky_did ?? socials.bluesky_handle) {
   });
 }
 
+if (socials.x_username) {
+  socialLinks.push({
+    url: `https://x.com/${socials.x_username}`,
+    icon_name: "simple-icons:x",
+    label: "X",
+    rel: "me noopener noreferrer",
+  });
+}
+
 if (socials.scholar_userid) {
   socialLinks.push({
     url: `https://scholar.google.com/citations?user=${socials.scholar_userid}`,
@@ -176,8 +185,8 @@ if (socials.custom_social) {
  * Resolves an icon name from a potentially legacy FontAwesome class string.
  *
  * This function provides backward compatibility for 'custom_social' entries
- * that use FontAwesome classes (e.g., "fab fa-twitter"). New social links
- * should preferably use the Iconify format (e.g., "fa-brands:twitter").
+ * that use FontAwesome classes (e.g., "fab fa-github"). New social links
+ * should preferably use the Iconify format (e.g., "fa-brands:github").
  *
  * @param faClass - The class string to resolve.
  * @returns The resolved icon name in Iconify format.

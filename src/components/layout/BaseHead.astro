@@ -21,7 +21,7 @@ import {
   useTranslations,
 } from "@i18n/utils";
 import { pageLastmod } from "@src/integrations/sitemap-post-dates";
-import type { SiteConfig } from "@src/types";
+import type { SiteConfig, SocialsConfig } from "@src/types";
 import { safeJsonLd } from "@utils/html";
 import { licensePageUrl } from "@utils/license";
 import { markdownTwinHref } from "@utils/llms/twin-routes";
@@ -63,6 +63,8 @@ const alternateLinks = getAlternateLinks(Astro.url.pathname, getSiteUrl());
 
 const siteEntry = await getEntry("site_config", "site");
 const siteData = (siteEntry?.data || {}) as SiteConfig;
+const socialsEntry = await getEntry("site_config", "socials");
+const xHandle = (socialsEntry?.data as SocialsConfig | undefined)?.x_username;
 
 // The canonical Person entity's name/description come from `profile/about.yaml`
 // (the richest, most current identity copy) so home/about/cv never redefine
@@ -1098,13 +1100,24 @@ const jsonLD = {
   </>
 )}
 
-<!-- Twitter card vocabulary. No twitter:site / twitter:creator here, and none
-     is coming back: the author does not use the account (closed decision,
-     2026-08-24, the same one already applied in mcp.jmrp.io's Base.astro).
-     The rest of the namespace stays because it is not X that reads it: Slack,
-     Discord, WhatsApp and Signal all use twitter:card to pick the large-image
-     layout. site/creator are attribution-only: nothing renders worse without
-     them, and they were the last place on the site naming the handle. -->
+<!-- Twitter card vocabulary. Slack, Discord, WhatsApp and Signal read
+     twitter:card too, to pick the large-image layout. twitter:site and
+     twitter:creator attribute a shared page to @jmrplens on X; they came back
+     on 2026-12-10, when he reactivated the account (they had been removed on
+     2026-08-24 while he did not use it), and come from socials.yaml
+     `x_username`. The site and its author are the same account. -->
+{xHandle && (
+  <>
+    <meta
+      name="twitter:site"
+      content={`@${xHandle}`}
+    />
+    <meta
+      name="twitter:creator"
+      content={`@${xHandle}`}
+    />
+  </>
+)}
 <meta
   name="twitter:card"
   content="summary_large_image"

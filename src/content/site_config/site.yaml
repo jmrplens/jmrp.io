@@ -199,6 +199,16 @@ social_links:
     url: "https://bsky.app/profile/did:plc:jder4wkjnwh6mzhrx4n5ebti"
     icon: "i-simple-icons:bluesky"
     rel: "me noopener noreferrer"
+  # X (formerly Twitter), @jmrplens, back at his request on 2026-12-10: he
+  # reactivated the account, which he had kept off every surface since
+  # 2026-08-24 because he did not use it. The profile is titled with his
+  # full name, its location (Valencia, Spain), jmrp.io as its website and a bio naming
+  # Kleidos (checked 2026-12-10). x.com is the canonical host; twitter.com
+  # redirects there.
+  - name: "X"
+    url: "https://x.com/jmrplens"
+    icon: "i-simple-icons:x"
+    rel: "me noopener noreferrer"
   - name: "Matrix"
     url: "https://matrix.to/#/@jmrplens:jmrp.eu"
     icon: "i-simple-icons:matrix"

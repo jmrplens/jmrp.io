@@ -165,9 +165,9 @@ updatedDate: Date # Optional
 
 ### `site_config`: Discriminated Union
 
-**`type: "site"` (site.yaml)**: `title`, `description`, `author`, `url`, `keywords`, `fediverse_creator`, `locale`, `name`, `jobTitle`, `social[]`, `person`, `social_links[]`, `theme_color`, `background_color`, `twitter_creator`, `logo_text`, `nav[]`, `hero { title, subtitle, bio[] }`, `featured_projects[]`, `shortcuts[]`.
+**`type: "site"` (site.yaml)**: `title`, `description`, `author`, `url`, `keywords`, `fediverse_creator`, `locale`, `name`, `jobTitle`, `social[]`, `person`, `social_links[]`, `theme_color`, `background_color`, `logo_text`, `nav[]`, `hero { title, subtitle, bio[] }`, `featured_projects[]`, `shortcuts[]`.
 
-**`type: "socials"` (socials.yaml)**: `github_username`, `gitlab_username`, `linkedin_username`, `mastodon_username`, `scholar_userid`, `matrix_id`, `work_url`, `custom_social[]`.
+**`type: "socials"` (socials.yaml)**: `github_username`, `gitlab_username`, `linkedin_username`, `mastodon_username`, `bluesky_handle`, `bluesky_did`, `x_username` (footer link plus `twitter:site`/`twitter:creator`), `scholar_userid`, `orcid_id`, `matrix_id`, `work_url`, `custom_social[]`.
 
 ### `cv`: Resume Data (YAML)
 
