@@ -277,6 +277,8 @@ const site_config = defineCollection({
       mastodon_username: z.string().optional(),
       bluesky_handle: z.string().optional(),
       bluesky_did: z.string().optional(),
+      /** X (Twitter) handle, without the @; the footer link and `twitter:creator`. */
+      x_username: z.string().optional(),
       scholar_userid: z.string().optional(),
       orcid_id: z.string().optional(),
       matrix_id: z.string().optional(),

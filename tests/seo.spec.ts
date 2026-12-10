@@ -236,6 +236,19 @@ test.describe("SEO Per-Page Checks", () => {
         );
         await expect(socialDesc.first()).toHaveAttribute("content", /.+/);
 
+        // Shares on X are attributed to the author's account (socials.yaml
+        // `x_username`); every page carries the card, so it carries these too.
+        if (hasTwitterCard) {
+          // eslint-disable-next-line playwright/no-conditional-expect
+          await expect(
+            page.locator('meta[name="twitter:site"]'),
+          ).toHaveAttribute("content", "@jmrplens");
+          // eslint-disable-next-line playwright/no-conditional-expect
+          await expect(
+            page.locator('meta[name="twitter:creator"]'),
+          ).toHaveAttribute("content", "@jmrplens");
+        }
+
         // twitter:image:alt for accessibility
         const twitterImageAlt = page.locator('meta[name="twitter:image:alt"]');
         const hasTwitterImageAlt = (await twitterImageAlt.count()) > 0;
