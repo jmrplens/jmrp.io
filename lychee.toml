@@ -162,6 +162,9 @@ exclude = [
     '.*\%7D.*',
     # Blocked bots or auth required
     'linkedin\.com',
+    'https://x\.com/.*',              # X profile: 403 to GitHub runners (first
+                                       # run with it, PR #741, 2026-12-10); 200
+                                       # from this server and to readers
     'cloudflare\.com',
     'trevorcox\.me',
     'scholar\.google\.com',
