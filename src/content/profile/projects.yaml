@@ -512,16 +512,18 @@ projects:
   # docs.jmrp.io/kleidos/ to its own domain on 2026-10-22; GitHub 301s every
   # old path to kleidos.dev.
   #
-  # `sameAs` names the project's presences, set on 2026-12-08 ahead of
-  # kleidos.dev: the YouTube channel by its handle only (its /channel/<id>
-  # form named the same channel twice, and the "All listings" popover showed
-  # both; the author wants the handle), the GitHub organization
-  # (`kleidos-dev`, named Kleidos, kleidos.dev verified as its domain) and
-  # the MakerTube channel (owned by makertube.net/accounts/jmrplens). Until
-  # kleidos.dev drops the /channel/<id> form, the drift check lists it as an
-  # entry their site has and this list lacks; that is a notice, not a
-  # contradiction. `reference` is the code reference at api.kleidos.dev,
-  # emitted as a `subjectOf` WebSite.
+  # `sameAs` names the project's channels, the YouTube channel by its handle
+  # only (its /channel/<id> form named the same channel twice) and the
+  # MakerTube channel (owned by makertube.net/accounts/jmrplens). `publisher`
+  # is the Kleidos organization exactly as kleidos.dev embeds it under its
+  # own @id since 2026-12-10 (main c23c41f69): the GitHub organization
+  # (`kleidos-dev`, kleidos.dev verified as its domain) moved from the
+  # software's `sameAs` to the organization's, because an organization is
+  # not a code tree. The card's "All listings" popover shows both lists.
+  # check-software-drift.mjs compares `publisher` as one whole node, so the
+  # next change on kleidos.dev fails the run until it is copied here.
+  # `reference` is the code reference at
+  # api.kleidos.dev, emitted as a `subjectOf` WebSite.
   #
   # No `repo`: it is private. `license` is the GPL-3.0-or-later its site
   # states for the firmware, although GitHub does not detect it in the
@@ -544,8 +546,17 @@ projects:
     sitemap: sitemap.xml
     sameAs:
       - https://www.youtube.com/@kleidos
-      - https://github.com/kleidos-dev
       - https://makertube.net/c/kleidos
+    publisher:
+      id: https://kleidos.dev/#organization
+      name: Kleidos
+      url: https://kleidos.dev/
+      logo: https://kleidos.dev/assets/icon-512x512.png
+      founder: person
+      sameAs:
+        - https://github.com/kleidos-dev
+        - https://www.youtube.com/@kleidos
+        - https://makertube.net/c/kleidos
     copyrightHolder: person
     isAccessibleForFree: true
     runtimePlatform: ESP-IDF

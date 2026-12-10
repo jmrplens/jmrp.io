@@ -141,6 +141,17 @@ export function toRecords(raw) {
       ...(p.sameAs ?? []),
     ],
     ...(p.endpointSameAs && { endpointSameAs: p.endpointSameAs }),
+    // The organization that publishes the project, apart from the software's
+    // own `sameAs`: a GitHub organization is not the code (Kleidos's moved
+    // there on 2026-12-10, as kleidos.dev states it).
+    ...(p.publisher && {
+      publisher: {
+        id: p.publisher.id,
+        name: p.publisher.name,
+        url: p.publisher.url,
+        ...(p.publisher.sameAs && { sameAs: p.publisher.sameAs }),
+      },
+    }),
   }));
 }
 

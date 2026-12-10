@@ -32,6 +32,7 @@ import { getSiteUrl } from "@utils/site";
 import { wikidataEntityUri, wikidataLabel } from "@utils/wikidata";
 import { getCollection, getEntry } from "astro:content";
 import type {
+  Organization,
   SoftwareApplication,
   SoftwareSourceCode,
   Text,
@@ -111,6 +112,18 @@ export interface Project {
   isAccessibleForFree?: boolean;
   /** SoftwareSourceCode only: the runtime the code targets; see the schema. */
   runtimePlatform?: string;
+  /** The publishing organization, embedded under its own @id; see the schema. */
+  publisher?: ProjectPublisher;
+}
+
+/** The organization that publishes a project, as `projects.yaml` writes it. */
+export interface ProjectPublisher {
+  id: string;
+  name: string;
+  url: string;
+  logo?: string;
+  founder?: "person";
+  sameAs?: string[];
 }
 
 /** A post about a project, as the project's `subjectOf` names it. */
@@ -429,6 +442,26 @@ export async function projectArticles(
 }
 
 /**
+ * The organization that publishes a project, embedded whole under its own
+ * @id, in the shape its own site gives it, so the two documents that state
+ * the shared `#software` node describe its publisher the same way.
+ *
+ * @param publisher - The organization as `projects.yaml` writes it.
+ * @returns The `Organization` node.
+ */
+function publisherNode(publisher: ProjectPublisher): Organization {
+  return {
+    "@type": "Organization",
+    "@id": publisher.id,
+    name: publisher.name,
+    url: publisher.url,
+    ...(publisher.logo && { logo: publisher.logo }),
+    ...(publisher.founder === "person" && { founder: { "@id": PERSON_ID } }),
+    ...(publisher.sameAs && { sameAs: publisher.sameAs }),
+  } satisfies Organization;
+}
+
+/**
  * The URLs a project's node states as `sameAs`.
  *
  * The docs URL is an identity alias only when it is a separate site.
@@ -594,6 +627,7 @@ export function buildProjectSchema(
       : project.language,
     ...(project.license && { license: projectLicenseUrl(project) }),
     ...(project.copyrightHolder === "person" && { copyrightHolder: personRef }),
+    ...(project.publisher && { publisher: publisherNode(project.publisher) }),
     ...lifecycleProperties(project, released),
     author: personRef,
     creator: personRef,
