@@ -81,6 +81,8 @@ export interface Project {
   docsEs?: string;
   /** The project's code reference, apart from `docs`; see the schema. */
   reference?: string;
+  /** Main sections of the docs, linked on the card; see the schema. */
+  sections?: ProjectSection[];
   /** Docs-site sitemap path relative to `docs`, when not `sitemap-index.xml`. */
   sitemap?: string;
   /** Page documenting a public running instance (see the schema for why it stays out of JSON-LD). */
@@ -114,6 +116,13 @@ export interface Project {
   runtimePlatform?: string;
   /** The publishing organization, embedded under its own @id; see the schema. */
   publisher?: ProjectPublisher;
+}
+
+/** One section of a project's documentation, as `projects.yaml` writes it. */
+export interface ProjectSection {
+  label: { en: string; es: string };
+  url: string;
+  urlEs?: string;
 }
 
 /** The organization that publishes a project, as `projects.yaml` writes it. */
@@ -270,6 +279,23 @@ export const hostedHref = (
  */
 export const projectSiteHref = (project: Project, locale: string): string =>
   locale === "es" && project.docsEs ? project.docsEs : project.docs;
+
+/**
+ * The project's documentation sections in a locale, each with the page of
+ * that locale. One rule for the card and its markdown twin.
+ *
+ * @param project - The project as authored in `projects.yaml`.
+ * @param locale - Current locale.
+ * @returns Label and URL of each section, in the authored order.
+ */
+export const projectSections = (
+  project: Project,
+  locale: "en" | "es",
+): { label: string; href: string }[] =>
+  (project.sections ?? []).map(({ label, url, urlEs }) => ({
+    label: label[locale],
+    href: locale === "es" && urlEs ? urlEs : url,
+  }));
 
 /**
  * Splits prose at the first place it names a site the way copy writes it,

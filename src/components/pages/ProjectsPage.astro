@@ -55,6 +55,7 @@ import {
   type Project,
   projectArticles,
   projectLicenses,
+  projectSections,
   softwareId,
 } from "@utils/projects";
 import { getSeriesForProject } from "@utils/series";
@@ -565,6 +566,28 @@ const faqNode =
                     <li class="proj-card__topic">{topic.name}</li>
                   ))}
                 </ul>
+
+                {project.sections && (
+                  <ul
+                    class="proj-card__sections"
+                    aria-label={t("pages.projects.sectionsLabel", {
+                      project: project.name,
+                    })}
+                  >
+                    {projectSections(project, locale).map((section) => (
+                      <li>
+                        <a
+                          href={section.href}
+                          target="_blank"
+                          rel="external noopener noreferrer"
+                          aria-label={cardLinkName(section.label, project)}
+                        >
+                          {section.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
                 <p class="proj-card__links">
                   {project.repo && (
@@ -1082,6 +1105,31 @@ const faqNode =
     color: var(--color-text-muted);
     border: 1px solid var(--color-hair);
     border-radius: var(--radius-sm);
+  }
+
+  /* Same row as the topics, but links: accent text and an underline on hover,
+     and the 24px target height WCAG 2.5.8 asks for. */
+  .proj-card__sections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-md);
+    padding: 0;
+    margin: 0 0 var(--space-md);
+    list-style: none;
+  }
+
+  .proj-card__sections a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    font-size: var(--text-sm);
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+
+  .proj-card__sections a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .proj-card__links {

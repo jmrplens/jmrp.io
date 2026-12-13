@@ -14,6 +14,7 @@ import {
   getProjects,
   hostedHref,
   type Project,
+  projectSections,
   type ProjectStatus,
 } from "@utils/projects";
 import { getSeriesForProject } from "@utils/series";
@@ -521,10 +522,32 @@ function projectCardLines(
     ...(p.reference
       ? [`- ${t("pages.projects.reference")}: ${p.reference}`]
       : []),
+    ...sectionLines(p, locale, t),
     ...extraLinkLines(p, hosted, t),
     ...seriesLines(p, locale),
     "",
   ];
+}
+
+/**
+ * The card's documentation section links, on one line.
+ *
+ * @param p - The project.
+ * @param locale - Which locale.
+ * @param t - The translator of that locale.
+ * @returns One list line, or nothing.
+ */
+function sectionLines(
+  p: Project,
+  locale: "en" | "es",
+  t: ReturnType<typeof useTranslations>,
+): Lines {
+  const links = projectSections(p, locale).map(
+    ({ label, href }) => `[${label}](${href})`,
+  );
+  return links.length > 0
+    ? [`- ${t("pages.projects.twin.sections")}: ${links.join(", ")}`]
+    : [];
 }
 
 /**

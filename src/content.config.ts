@@ -960,6 +960,24 @@ const ProjectEntry = z.object({
    */
   reference: z.url().optional(),
   /**
+   * Main sections of the project's documentation, as card links and one line
+   * of the markdown twin, for a site large enough that its home page alone
+   * says little about where to go (phonometry: filters, levels, room
+   * acoustics...). Navigation only, never JSON-LD. `url` is the English page
+   * and `urlEs` its Spanish one; the label names the section in each locale.
+   */
+  sections: z
+    .array(
+      z.object({
+        label: LocalizedString,
+        url: z.url(),
+        urlEs: z.url().optional(),
+      }),
+    )
+    .min(1)
+    .max(8)
+    .optional(),
+  /**
    * The project site's sitemap, as a path relative to `docs`, for the
    * documentation hub's robots.txt. Absent means `sitemap-index.xml`, the
    * file every Starlight site publishes; set it only for a site that
