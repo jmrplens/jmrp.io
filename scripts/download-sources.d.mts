@@ -42,6 +42,14 @@ export const MANUAL_COUNTS_VERIFIED_ON: string;
 /** GitHub account that owns every configured project. */
 export const OWNER: string;
 
+/**
+ * GitHub API request headers, with auth when a token is available.
+ *
+ * @param token - GitHub token; falls back to the environment.
+ * @returns Request headers.
+ */
+export function ghHeaders(token?: string): Record<string, string>;
+
 /** Minimum count before a project's own download figure is displayed. */
 export const DOWNLOADS_DISPLAY_MIN: number;
 
