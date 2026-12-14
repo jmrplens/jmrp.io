@@ -89,6 +89,13 @@ const DIRECTORIES: Readonly<Record<string, Directory>> = {
   // to Zenodo: the host is doi.org, and only resolving it would tell us the
   // registrar, so claiming Zenodo here would be a guess.
   "doi.org": { label: "DOI", icon: "simple-icons:doi" },
+  // LISQM, a curated list of open-source psychoacoustic and sound quality
+  // metric implementations, published on GitHub Pages: the host alone would
+  // read as someone's personal site, so the key carries the list's path.
+  "zhenxianli.github.io/LISQM": {
+    label: "LISQM",
+    icon: "mdi:format-list-checks",
+  },
 
   // Audits the live endpoint, not the repository (see the note on this URL in
   // projects.yaml), so it gets its own mark.
