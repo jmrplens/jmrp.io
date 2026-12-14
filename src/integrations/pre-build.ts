@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { AstroIntegration } from "astro";
 import { loadEnv } from "vite";
 
+import { refreshCredlySnapshot } from "../../scripts/credly/badges.mjs";
 import { setupCfBeacon } from "./pre-build/beacon.js";
 import { ensureDownloadsData, setupDownloads } from "./pre-build/downloads.js";
 import {
@@ -50,7 +51,7 @@ export default function preBuildIntegration(imageOptimizer: {
 
         try {
           // The download totals are generated, not tracked, and two pages
-          // import the file statically — so it has to exist for EVERY command
+          // import the file statically, so it has to exist for EVERY command
           // that resolves modules, `astro check` and `astro dev` included, not
           // just for the build that refreshes it. This writes a zeroed file
           // only when there is none at all, and never touches the network.
@@ -72,6 +73,15 @@ export default function preBuildIntegration(imageOptimizer: {
             );
             await timed("setupGhcProjectsData", logger, () =>
               setupGhcProjectsData(logger),
+            );
+            // Before Vite loads anything: the shelf and every #person read
+            // the snapshot, and public/identity/person.jsonld, which this
+            // regenerates when a badge appears, is copied at the end.
+            await timed("refreshCredlyBadges", logger, () =>
+              refreshCredlySnapshot({
+                log: (line) => logger.info(line.trim()),
+                warn: (line) => logger.warn(line.trim()),
+              }),
             );
           } else if (command === "dev") {
             // Best-effort refresh of the LIVE summary so the `PRJ_*`

@@ -14,6 +14,14 @@
  * (`scripts/ghc/fetch-achievement-badges.mjs`), and CI, which only has the
  * fixture, cannot, so a badge that is not committed breaks the next CI build.
  *
+ * The Credly snapshot is the third (`scripts/credly/badges.mjs`): when a
+ * build finds a new badge it rewrites `src/data/credly-badges.json` and
+ * regenerates `public/identity/person.jsonld` from it, and the nine sites
+ * that read the `#person` from GitHub only get the badge once both are
+ * committed. A new badge changes what /projects/contributions/ shows, so this
+ * group asks for a `content` commit, which moves that page's date; the other
+ * two groups alone keep `chore`.
+ *
  * The git calls are injected, so the parsing and the notice are tested
  * without a repository.
  *
@@ -30,6 +38,12 @@ export const PDF_DIR = "public/pdf";
 
 /** Where the achievement badges live, relative to the repository root. */
 export const BADGES_DIR = "src/assets/achievements";
+
+/** The Credly snapshot and the identity file regenerated from it. */
+export const CREDLY_FILES = Object.freeze([
+  "src/data/credly-badges.json",
+  "public/identity/person.jsonld",
+]);
 
 /** A CV PDF directly under {@link PDF_DIR}. */
 const CV_PDF_RE = /^public\/pdf\/CV_[^/]+\.pdf$/;
@@ -50,6 +64,7 @@ export const GIT_STATUS_ARGS = Object.freeze([
   "--",
   PDF_DIR,
   BADGES_DIR,
+  ...CREDLY_FILES,
 ]);
 
 /**
@@ -62,7 +77,7 @@ export const GIT_STATUS_ARGS = Object.freeze([
 /**
  * @typedef {object} DeployChange
  * @property {string} path Path relative to the repository root.
- * @property {"pdf" | "badge"} kind Which group the file belongs to.
+ * @property {"pdf" | "badge" | "credly"} kind Which group the file belongs to.
  * @property {"untracked" | "deleted" | "renamed" | "added" | "modified"} state
  *   What git sees, in words.
  */
@@ -126,6 +141,7 @@ export function findUncommittedDeployFiles(text) {
     let kind = null;
     if (CV_PDF_RE.test(entry.path)) kind = "pdf";
     else if (BADGE_RE.test(entry.path)) kind = "badge";
+    else if (CREDLY_FILES.includes(entry.path)) kind = "credly";
     if (kind) {
       found.push({ path: entry.path, kind, state: describeStatus(entry.xy) });
     }
@@ -168,6 +184,18 @@ function shellQuote(word) {
 }
 
 /**
+ * Joins phrases as English prose: "a", "a and b", "a, b and c". Pure.
+ *
+ * @param {readonly string[]} words - The phrases.
+ * @returns {string} The list.
+ */
+function joinWords(words) {
+  return words.length < 3
+    ? words.join(" and ")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+/**
  * The notice for uncommitted deploy files, one line per entry, with the exact
  * commands that commit them: one commit covering both groups. A `chore`
  * commit, because a CLAUDE.md rule keeps that type from moving any page's
@@ -186,22 +214,28 @@ export function formatDeployNotice(files, { root, date }) {
   const day = date.toISOString().slice(0, 10);
   const repo = shellQuote(root);
   const pdfs = files.filter((file) => file.kind === "pdf").length;
-  const badges = files.length - pdfs;
+  const badges = files.filter((file) => file.kind === "badge").length;
+  const credly = files.filter((file) => file.kind === "credly").length;
   const groups = [
     pdfs > 0 ? `${pdfs} CV PDF(s) under ${PDF_DIR}/` : "",
     badges > 0 ? `${badges} achievement badge(s) under ${BADGES_DIR}/` : "",
+    credly > 0 ? `${credly} Credly snapshot file(s)` : "",
   ].filter(Boolean);
-  const subject = [
-    pdfs > 0 ? "the CV PDFs" : "",
-    badges > 0 ? "achievement badges" : "",
-  ]
-    .filter(Boolean)
-    .join(" and ");
-  const message = `chore: refresh ${subject} from the ${day} deploy`;
+  const subject = joinWords(
+    [
+      credly > 0 ? "the Credly badges" : "",
+      pdfs > 0 ? "the CV PDFs" : "",
+      badges > 0 ? "achievement badges" : "",
+    ].filter(Boolean),
+  );
+  const type = credly > 0 ? "content" : "chore";
+  const message = `${type}: refresh ${subject} from the ${day} deploy`;
   return [
-    `⚠ NOTICE: ${groups.join(" and ")} are not committed: this deploy produced them (build:cv, or the live GitLab badge download), so the live site serves files that git does not have yet.`,
+    `⚠ NOTICE: ${joinWords(groups)} are not committed: this deploy produced them (build:cv, the live GitLab badge download, or a new Credly badge), so the live site serves files that git does not have yet.`,
     ...files.map((file) => `    ${file.state.padEnd(width)}  ${file.path}`),
-    "  Commit them so git matches production (a chore commit moves no page date):",
+    credly > 0
+      ? "  Commit them so git matches production (a content commit: a new Credly badge moves the date of /projects/contributions/, and the #person reaches the other sites once it is merged):"
+      : "  Commit them so git matches production (a chore commit moves no page date):",
     `    git -C ${repo} add -- ${paths}`,
     `    git -C ${repo} commit -m "${message}" -- ${paths}`,
     "  then push the branch and merge it through a PR as usual. Not fatal: the deploy itself is complete.",

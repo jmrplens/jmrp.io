@@ -27,6 +27,13 @@
  * uploads, by `ensureGitlabAchievementBadges` as
  * `src/assets/achievements/<slug>.png`) and, for an award GitLab repeated,
  * how many times.
+ *
+ * Credly badges (`credlyBadges`, the committed snapshot
+ * `src/data/credly-badges.json` that `scripts/credly/badges.mjs` refreshes at
+ * build time) close the shelf in a group of their own: the issuer's artwork,
+ * self-hosted as `src/assets/achievements/credly-<slug>.png`, the issuing
+ * organization, and a link to Credly's public verification page. Like the
+ * GitLab awards, no issue date (the author dropped dates on 2026-11-24).
  */
 import { defaultLocale, type Locale } from "@i18n/config";
 import { useTranslations } from "@i18n/utils";
@@ -49,8 +56,20 @@ export interface Achievement {
   readonly timesAwarded?: number;
 }
 
+/** One Credly badge, as the snapshot holds it. */
+export interface CredlyBadge {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly issuer: { readonly name: string; readonly url: string | null };
+  readonly issuedOn: string;
+  readonly url: string;
+}
+
 interface Props {
   readonly achievements: readonly Achievement[];
+  /** The Credly badges, oldest first; may be empty. */
+  readonly credlyBadges: readonly CredlyBadge[];
   /** Real, verifiable count of accepted Discussions answers, NOT the
    * Galaxy Brain badge's own (lagging) `count`; see the module doc comment
    * in `build-data.mjs` and PLAN.md 3: never show them side by side. */
@@ -61,8 +80,13 @@ interface Props {
   readonly gitlabPointsUrl: string;
 }
 
-const { achievements, acceptedAnswersCount, answersAnchor, gitlabPointsUrl } =
-  Astro.props;
+const {
+  achievements,
+  credlyBadges,
+  acceptedAnswersCount,
+  answersAnchor,
+  gitlabPointsUrl,
+} = Astro.props;
 const locale = (Astro.currentLocale ?? defaultLocale) as Locale;
 const t = useTranslations(locale);
 
@@ -149,6 +173,16 @@ const groups = [
   },
 ].filter((group) => group.items.length > 0);
 
+/**
+ * The self-hosted artwork of one Credly badge, if on disk.
+ *
+ * @param badge - The badge.
+ * @returns The image, or undefined when no file exists yet.
+ */
+function credlyBadgeFor(badge: CredlyBadge): ImageMetadata | undefined {
+  return badgeFiles[`/src/assets/achievements/credly-${badge.slug}.png`];
+}
+
 const INITIALS: Record<string, string> = {
   "pull-shark": "PS",
   "pair-extraordinaire": "PE",
@@ -162,7 +196,9 @@ const INITIALS: Record<string, string> = {
     id="achievements-heading"
     class="ach-heading"
   >
-    {t("pages.projectsContributions.achievementsHeading")}
+    {credlyBadges.length > 0
+      ? t("pages.projectsContributions.achievementsHeadingWithCredly")
+      : t("pages.projectsContributions.achievementsHeading")}
   </h2>
   {groups.map((group) => (
     <div class="ach-group">
@@ -286,6 +322,71 @@ const INITIALS: Record<string, string> = {
       )}
     </div>
   ))}
+  {credlyBadges.length > 0 && (
+    <div class="ach-group">
+      <h3 class="ach-group__heading">
+        <span
+          class="i-mdi:certificate-outline ach-group__icon"
+          aria-hidden="true"
+        />
+        {t("pages.projectsContributions.platformCredly")}
+      </h3>
+      <ul class="ach">
+        {credlyBadges.map((badge) => {
+          const art = credlyBadgeFor(badge);
+          return (
+            <li>
+              <span class="ach__badge">
+                {art ? (
+                  <Picture
+                    src={art}
+                    alt={t("pages.projectsContributions.badgeAltCredly", {
+                      name: badge.name,
+                      issuer: badge.issuer.name,
+                    })}
+                    class="ach__img"
+                    width={BADGE_PX}
+                    height={BADGE_PX}
+                    densities={[1, 2, 3]}
+                    formats={["avif", "webp"]}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : (
+                  <span
+                    class="ach__disc"
+                    aria-hidden="true"
+                  >
+                    {badge.name.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
+              </span>
+              <b class="ach__name">{badge.name}</b>
+              <span class="ach__tier">
+                {t("pages.projectsContributions.credlyIssuedBy", {
+                  issuer: badge.issuer.name,
+                })}
+              </span>
+              <span class="ach__extra">
+                <a
+                  class="external-link"
+                  href={badge.url}
+                  target="_blank"
+                  rel="external noopener noreferrer"
+                  aria-label={t("aria.opensNewTab", {
+                    text: t("pages.projectsContributions.credlyVerifyNamed", {
+                      name: badge.name,
+                    }),
+                  })}
+                  set:text={t("pages.projectsContributions.credlyVerify")}
+                />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  )}
 </section>
 
 <style>

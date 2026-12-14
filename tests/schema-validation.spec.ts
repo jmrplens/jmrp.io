@@ -537,6 +537,22 @@ test.describe("ProfilePage schema on homepage", () => {
     // X is a profile again since 2026-12-10, when he reactivated the account
     // (it was kept off every surface from 2026-08-24 until then).
     expect(person.sameAs as string[]).toContain("https://x.com/jmrplens");
+    // Credly since 2026-12-14, with each of its badges a credential below.
+    expect(person.sameAs as string[]).toContain(
+      "https://www.credly.com/users/jmrplens",
+    );
+    const badges = (
+      (person.hasCredential ?? []) as {
+        credentialCategory?: string;
+        url?: string;
+        recognizedBy?: { name?: string };
+      }[]
+    ).filter((credential) => credential.credentialCategory === "badge");
+    expect(badges.length).toBeGreaterThan(0);
+    for (const badge of badges) {
+      expect(badge.url).toMatch(/^https:\/\/www\.credly\.com\/badges\//);
+      expect(isNonEmptyText(badge.recognizedBy?.name)).toBe(true);
+    }
 
     // GitHub Sponsors is a funding route, a `DonateAction` under
     // `potentialAction` (see `funding` in content.config.ts), and a feature of
@@ -1640,7 +1656,7 @@ test.describe("Projects and contributions graphs", () => {
               const tier =
                 li.querySelector(".ach__tier")?.textContent?.trim() ?? "";
               // GitHub tier lines read "Gold, max tier" / "Silver" / "Base";
-              // GitLab's reads "awarded <date>" and carries no tier.
+              // GitLab's and Credly's carry no tier.
               const [word] = tier.split(",", 1);
               const showsTier =
                 platform === "GitHub" && word !== "" && word !== "Base";

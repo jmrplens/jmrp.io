@@ -128,14 +128,18 @@ test("detectUncommittedDeployFiles runs the documented status and throws when it
     /git status failed \(exit code 129\)/,
   );
   assert.deepEqual(calls[1], [...GIT_STATUS_ARGS]);
-  assert.deepEqual(GIT_STATUS_ARGS, [
+  assert.deepEqual(GIT_STATUS_ARGS.slice(0, 4), [
     "status",
     "--porcelain=v1",
     "-z",
     "--untracked-files=all",
+  ]);
+  assert.deepEqual(GIT_STATUS_ARGS.slice(4), [
     "--",
     "public/pdf",
     "src/assets/achievements",
+    "src/data/credly-badges.json",
+    "public/identity/person.jsonld",
   ]);
 });
 
@@ -238,4 +242,57 @@ test("a badges-only deploy names only the badges", () => {
       ),
     ),
   );
+});
+
+test("the Credly snapshot and the identity file are their own group", () => {
+  const text = porcelain([
+    " M src/data/credly-badges.json",
+    " M public/identity/person.jsonld",
+    " M public/identity/projects.json",
+    "?? src/assets/achievements/credly-zephyr-technical-contributor.png",
+  ]);
+  assert.deepEqual(findUncommittedDeployFiles(text), [
+    { path: "src/data/credly-badges.json", kind: "credly", state: "modified" },
+    {
+      path: "public/identity/person.jsonld",
+      kind: "credly",
+      state: "modified",
+    },
+    {
+      path: "src/assets/achievements/credly-zephyr-technical-contributor.png",
+      kind: "badge",
+      state: "untracked",
+    },
+  ]);
+});
+
+test("a new Credly badge asks for a content commit, which moves the page date", () => {
+  const lines = formatDeployNotice(
+    [
+      { path: PDFS[0], kind: "pdf", state: "modified" },
+      {
+        path: "src/data/credly-badges.json",
+        kind: "credly",
+        state: "modified",
+      },
+      {
+        path: "src/assets/achievements/credly-x.png",
+        kind: "badge",
+        state: "untracked",
+      },
+    ],
+    { root: "/r", date: new Date("2026-12-14T08:00:00Z") },
+  );
+  assert.match(
+    lines[0],
+    /1 CV PDF\(s\) under public\/pdf\/, 1 achievement badge\(s\) under src\/assets\/achievements\/ and 1 Credly snapshot file\(s\)/,
+  );
+  assert.ok(
+    lines.some((l) =>
+      l.includes(
+        '"content: refresh the Credly badges, the CV PDFs and achievement badges from the 2026-12-14 deploy"',
+      ),
+    ),
+  );
+  assert.ok(lines.some((l) => l.includes("a content commit")));
 });

@@ -163,6 +163,41 @@ export function educationProperties(education) {
 }
 
 /**
+ * The Credly badges as `hasCredential` entries, after the degrees.
+ *
+ * A badge is a credential in schema.org's own words ("a diploma, academic
+ * degree, certification, qualification, badge, etc."), so each one says it
+ * is a `badge`, when it was issued (`dateCreated`, as for the degrees), who
+ * issued it (`recognizedBy`, with the issuer's page on Credly) and where it
+ * is verified (`url`, Credly's public badge page). The list is the committed
+ * snapshot `src/data/credly-badges.json` (`scripts/credly/badges.mjs`), the
+ * same one the contributions shelf draws, so every emitter of the `#person`
+ * states the same badges.
+ *
+ * @param {readonly {
+ *   name: string,
+ *   issuer: { name: string, url: string | null },
+ *   issuedOn: string,
+ *   url: string,
+ * }[]} badges - `badges` of the Credly snapshot.
+ * @returns {object[]} One credential per badge.
+ */
+export function badgeCredentials(badges) {
+  return badges.map((badge) => ({
+    "@type": "EducationalOccupationalCredential",
+    name: badge.name,
+    credentialCategory: "badge",
+    dateCreated: badge.issuedOn,
+    url: badge.url,
+    recognizedBy: {
+      "@type": "Organization",
+      name: badge.issuer.name,
+      ...(badge.issuer.url && { url: badge.issuer.url }),
+    },
+  }));
+}
+
+/**
  * The current employments as the `#person`'s `worksFor`: one Role per
  * employer, with the position held and its start date. Only positions still
  * held belong here, because `worksFor` reads in the present tense; a finished

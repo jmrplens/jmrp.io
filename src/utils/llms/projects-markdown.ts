@@ -1,3 +1,4 @@
+import credlySnapshot from "@data/credly-badges.json";
 import rawContributionsData from "@data/ghc/projects-contributions.json";
 import { formatDate, formatNumber, useTranslations } from "@i18n/utils";
 import {
@@ -633,6 +634,15 @@ export async function contributionsPageMarkdown(
       ? `- **${a.name}**${multiplier} (GitLab): ${details.join("; ")}`
       : `- **${a.name}**${multiplier} (GitLab)`;
   });
+  // The Credly group closing the shelf: issuer and verification link, as
+  // the page prints them.
+  const credlyLines = credlySnapshot.badges.map(
+    (badge) =>
+      `- **${badge.name}** (${t("pages.projectsContributions.platformCredly")}): ${t(
+        "pages.projectsContributions.credlyIssuedBy",
+        { issuer: badge.issuer.name },
+      )} ([${t("pages.projectsContributions.credlyVerify")}](${badge.url}))`,
+  );
   const hasGithubAchievements = achievements.some(
     (a) => a.platform !== "gitlab",
   );
@@ -725,9 +735,14 @@ export async function contributionsPageMarkdown(
     "",
     ...issueLines,
     "",
-    `## ${t("pages.projectsContributions.achievementsHeading")}`,
+    `## ${
+      credlyLines.length > 0
+        ? t("pages.projectsContributions.achievementsHeadingWithCredly")
+        : t("pages.projectsContributions.achievementsHeading")
+    }`,
     "",
     ...achievementLines,
+    ...credlyLines,
     "",
     ...(hasGithubAchievements
       ? [t("pages.projectsContributions.achievementsHiddenNote"), ""]

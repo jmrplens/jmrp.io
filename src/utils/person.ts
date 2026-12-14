@@ -7,12 +7,14 @@ import type {
 } from "schema-dts";
 
 import {
+  badgeCredentials,
   educationProperties as buildEducationProperties,
   employmentRoles as buildEmploymentRoles,
   localizedValues as tagLanguages,
   membershipRoles as buildMembershipRoles,
   SCHOOLS as SCHOOL_NODES,
 } from "../../scripts/utils/person-schema.mjs";
+import credlySnapshot from "../data/credly-badges.json";
 
 /**
  * A JSON-LD language-tagged literal: `{ "@value": …, "@language": … }`.
@@ -171,7 +173,8 @@ export interface MembershipEntry {
 
 /**
  * The studies as the `#person`'s `alumniOf` (one dated Role each) and
- * `hasCredential` (the finished ones), built by the shared rule in
+ * `hasCredential` (the finished ones, then the Credly badges of
+ * `src/data/credly-badges.json`), built by the shared rules in
  * `scripts/utils/person-schema.mjs`. Used by BaseHead (the canonical node)
  * and by the pages that restate the `#person` (AboutPage, CVPage), so all of
  * them emit the same value as `/identity/person.jsonld`.
@@ -186,7 +189,10 @@ export function educationProperties(education: readonly EducationEntry[]) {
       EducationalOrganization,
       "alumniOf"
     >[],
-    hasCredential: hasCredential as EducationalOccupationalCredential[],
+    hasCredential: [
+      ...hasCredential,
+      ...badgeCredentials(credlySnapshot.badges),
+    ] as EducationalOccupationalCredential[],
   };
 }
 

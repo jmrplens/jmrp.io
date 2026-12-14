@@ -51,6 +51,11 @@ person:
     # /api/v1/users/jmrp, reports username `jmrp`, contributor level 5 and the
     # merged merge requests; checked 2026-11-29). Listed at his request.
     - "https://contributors.gitlab.com/users/jmrp"
+    # Credly: badges issued by organizations to "José Manuel Requena Plens"
+    # (the Linux Foundation's Zephyr Technical Contributor, 2026-12-09). Each
+    # one is also a `hasCredential` of the #person, read from
+    # src/data/credly-badges.json. Listed at his request (2026-12-14).
+    - "https://www.credly.com/users/jmrplens"
     # Package registries where the software in `owns` is published, tying the
     # identity to the artifacts rather than only to their source repos.
     #

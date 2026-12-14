@@ -14,6 +14,7 @@ import DiffSize from "@components/projects/DiffSize.astro";
 import LanguageTag from "@components/projects/LanguageTag.astro";
 import PlatformMark from "@components/projects/PlatformMark.astro";
 import FAQ from "@components/ui/FAQ.astro";
+import credlySnapshot from "@data/credly-badges.json";
 import rawContributionsData from "@data/ghc/projects-contributions.json";
 import { defaultLocale, type Locale } from "@i18n/config";
 import {
@@ -670,10 +671,17 @@ function awardText(a: (typeof achievements)[number]): string {
 const personAwards = {
   "@type": "Person",
   "@id": personRef["@id"],
-  award: achievements.map(
-    (a) =>
+  // Every badge on the shelf, the Credly group last as on the page.
+  award: [
+    ...achievements.map(awardText),
+    ...credlySnapshot.badges.map(
+      (badge) =>
+        `${t("pages.projectsContributions.platformCredly")} ${badge.name}`,
+    ),
+  ].map(
+    (text) =>
       ({
-        "@value": awardText(a),
+        "@value": text,
         "@language": locale,
       }) satisfies LanguageTaggedValue as unknown as Text,
   ),
@@ -720,7 +728,7 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   description={t("pages.projectsContributions.description")}
   schema={[
     schema,
-    ...(achievements.length > 0 ? [personAwards] : []),
+    ...(personAwards.award.length > 0 ? [personAwards] : []),
     ...(faqNode ? [faqNode].flat() : []),
   ]}
 >
@@ -1391,6 +1399,7 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
 
     <AchievementShelf
       achievements={achievements}
+      credlyBadges={credlySnapshot.badges}
       acceptedAnswersCount={summary.answersCount}
       answersAnchor={answersAnchor}
       gitlabPointsUrl={gitlabPointsUrl(gitlabUsername)}
