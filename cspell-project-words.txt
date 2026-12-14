@@ -38,6 +38,7 @@ amazonbot
 blockedbyclient
 braveway
 cardputer
+credly
 csprng
 dangerfiles
 dcache

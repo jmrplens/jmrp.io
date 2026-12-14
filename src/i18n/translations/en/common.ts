@@ -1172,6 +1172,16 @@ export const common = {
       issuesHeading: "Issues reported ({total}: {open} open, {closed} closed)",
       issuesPerProject: "By project ({count})",
       achievementsHeading: "Achievements on GitHub and GitLab",
+      // When the Credly snapshot holds a badge (src/data/credly-badges.json).
+      achievementsHeadingWithCredly:
+        "Achievements on GitHub and GitLab, and Credly badges",
+      platformCredly: "Credly",
+      badgeAltCredly: "{name} badge, issued by {issuer}",
+      credlyIssuedBy: "Issued by {issuer}",
+      credlyVerify: "Verify on Credly",
+      // The verify link's accessible name: starts with its visible text
+      // (WCAG 2.5.3) and names the badge, so two badges' links differ.
+      credlyVerifyNamed: "Verify on Credly: {name}",
       achievementsHiddenNote:
         "Only these GitHub achievements are shown. Hidden by design: Quickdraw, YOLO, Arctic Code Vault Contributor and Public Sponsor.",
       achievementAwardedTimes: "awarded {count} times",

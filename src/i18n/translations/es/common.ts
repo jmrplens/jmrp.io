@@ -1145,6 +1145,13 @@ export const common = {
         "Issues reportadas ({total}: {open} abiertas, {closed} cerradas)",
       issuesPerProject: "Por proyecto ({count})",
       achievementsHeading: "Logros en GitHub y GitLab",
+      achievementsHeadingWithCredly:
+        "Logros en GitHub y GitLab, e insignias de Credly",
+      platformCredly: "Credly",
+      badgeAltCredly: "Insignia {name}, emitida por {issuer}",
+      credlyIssuedBy: "Emitida por {issuer}",
+      credlyVerify: "Verificar en Credly",
+      credlyVerifyNamed: "Verificar en Credly: {name}",
       achievementsHiddenNote:
         "De GitHub solo se muestran estos. Ocultos a propósito: Quickdraw, YOLO, Arctic Code Vault Contributor y Public Sponsor.",
       achievementAwardedTimes: "otorgado {count} veces",

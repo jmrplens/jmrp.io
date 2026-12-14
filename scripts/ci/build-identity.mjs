@@ -77,6 +77,7 @@ import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
 
 import {
+  badgeCredentials,
   educationProperties,
   employmentRoles,
   localizedValues,
@@ -236,6 +237,17 @@ function buildIdentityDocument() {
     },
   }));
 
+  // The degrees, then the Credly badges of the committed snapshot: the same
+  // `hasCredential` BaseHead emits (src/utils/person.ts).
+  const education = educationProperties(about.person.education ?? []);
+  const credly = JSON.parse(
+    readFileSync(join(ROOT, "src/data/credly-badges.json"), "utf8"),
+  );
+  const credentials = [
+    ...education.hasCredential,
+    ...badgeCredentials(credly.badges ?? []),
+  ];
+
   const employment = employmentRoles(about.person.employment ?? []);
   const memberships = membershipRoles(about.person.memberships ?? []);
 
@@ -365,7 +377,8 @@ function buildIdentityDocument() {
         unitCode: "E37",
       },
     },
-    ...educationProperties(about.person.education ?? []),
+    ...education,
+    ...(credentials.length > 0 && { hasCredential: credentials }),
     ...(employment.length > 0 && { worksFor: employment }),
     ...(memberships.length > 0 && { memberOf: memberships }),
     ...(occupations.length > 0 && { hasOccupation: occupations }),

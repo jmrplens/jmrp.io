@@ -281,6 +281,9 @@ const site_config = defineCollection({
       x_username: z.string().optional(),
       scholar_userid: z.string().optional(),
       orcid_id: z.string().optional(),
+      /** Credly username: its public badges are read at build time
+       * (`scripts/credly/badges.mjs`) into `src/data/credly-badges.json`. */
+      credly_username: z.string().optional(),
       matrix_id: z.string().optional(),
       work_url: z.url().optional(),
       custom_social: z

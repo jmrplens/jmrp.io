@@ -354,6 +354,9 @@ export function createLastmodResolver(): (
     ],
     "/projects/contributions/": [
       "src/content/profile/contributions.yaml",
+      // Committed, unlike the ghc dataset: a new Credly badge reaches git
+      // through the commit deploy-live asks for.
+      "src/data/credly-badges.json",
       "src/components/pages/ContributionsPage.astro",
       "src/components/projects",
       "src/pages/projects/contributions.astro",

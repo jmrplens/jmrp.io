@@ -313,6 +313,18 @@
         "inDefinedTermSet": "https://europass.europa.eu/en/description-eight-eqf-levels"
       },
       "dateCreated": "2009"
+    },
+    {
+      "@type": "EducationalOccupationalCredential",
+      "name": "Zephyr Technical Contributor",
+      "credentialCategory": "badge",
+      "dateCreated": "2026-12-09",
+      "url": "https://www.credly.com/badges/814bfa33-aef9-4746-a407-9c7199349097",
+      "recognizedBy": {
+        "@type": "Organization",
+        "name": "The Linux Foundation",
+        "url": "https://www.credly.com/org/the-linux-foundation"
+      }
     }
   ],
   "worksFor": [
@@ -814,6 +826,7 @@
     "https://www.researchgate.net/profile/Jose-Requena-Plens-2",
     "https://www.mathworks.com/matlabcentral/profile/authors/5890853",
     "https://contributors.gitlab.com/users/jmrp",
+    "https://www.credly.com/users/jmrplens",
     "https://pypi.org/user/jmrplens/",
     "https://hub.docker.com/u/jmrplens",
     "https://www.npmjs.com/~jmrpio",

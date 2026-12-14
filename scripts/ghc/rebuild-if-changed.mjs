@@ -48,6 +48,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import { credlyBadgesChanged } from "../credly/badges.mjs";
 import { collectDataset } from "./build-data.mjs";
 import { resolveInfluxConfig } from "./influx.mjs";
 import { loadGitlabPart } from "./merge-gitlab.mjs";
@@ -229,6 +230,9 @@ export function describeDecision(decision, maxAgeDays) {
           : "unknown sections";
       return `displayed data changed (${which}; ${age}): rebuild.`;
     }
+    case "credly": {
+      return `displayed data unchanged but Credly lists different badges than src/data/credly-badges.json (${age}): rebuild.`;
+    }
     case "stale": {
       return `displayed data unchanged but ${age} (max ${maxAgeDays}): rebuild.`;
     }
@@ -391,11 +395,18 @@ async function decideAndBuild({ dryRun, root, statePath, maxAgeDays }) {
   }
 
   const current = hashProjection(dataset);
-  const decision = decideRebuild({
+  let decision = decideRebuild({
     state: readState(statePath),
     current,
     maxAgeDays,
   });
+  // A badge earned on Credly since the last deploy is not in the dataset
+  // the projection hashes: the build reads it into the committed snapshot
+  // (scripts/credly/badges.mjs). A Credly that cannot be reached counts as
+  // unchanged.
+  if (!decision.rebuild && (await credlyBadgesChanged({ root }))) {
+    decision = { ...decision, rebuild: true, reason: "credly" };
+  }
   console.log(
     `${LOG_PREFIX} projection ${current.projectionHash.slice(0, 12)}; ${describeDecision(decision, maxAgeDays)}`,
   );

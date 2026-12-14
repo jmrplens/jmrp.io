@@ -47,8 +47,8 @@ export const BADGES_DIR = "src/assets/achievements";
 export const BADGE_SIZE = 168;
 
 /** Largest response accepted, in bytes (GitHub's originals are ~110 KB,
- * GitLab's achievement avatars ~35 KB). */
-const MAX_BYTES = 1024 * 1024;
+ * GitLab's achievement avatars ~35 KB, Credly's 2048 px artwork ~500 KB). */
+const MAX_BYTES = 4 * 1024 * 1024;
 
 /** Per-request timeout. */
 const TIMEOUT_MS = 15_000;
@@ -111,10 +111,17 @@ async function downloadBadge(url, fetchImpl) {
   if (!body.subarray(0, 8).equals(PNG_MAGIC)) {
     throw new Error("response is not a PNG");
   }
-  return sharp(body)
-    .resize(BADGE_SIZE, BADGE_SIZE, { fit: "contain" })
-    .png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 })
-    .toBuffer();
+  return (
+    sharp(body)
+      // Transparent padding for a badge that is not square (Credly's are
+      // shields and hexagons); GitHub's and GitLab's are square, so no change.
+      .resize(BADGE_SIZE, BADGE_SIZE, {
+        fit: "contain",
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      })
+      .png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 })
+      .toBuffer()
+  );
 }
 
 /**
@@ -265,6 +272,65 @@ export async function ensureGitlabAchievementBadges(
       file: `${row.achievement}.png`,
       url: row.image ?? "",
       valid: isGitlabBadgeUrl(row.image ?? ""),
+    }));
+  return ensureBadgeFiles(plan, { root, force, fetchImpl, log, warn });
+}
+
+/**
+ * Credly badge artwork: only images.credly.com's own path, one PNG. The URL
+ * comes from Credly's API, so it is held to this exact shape before anything
+ * is requested.
+ */
+const CREDLY_BADGE_URL_RE =
+  /^https:\/\/images\.credly\.com\/images\/[0-9a-f-]{36}\/[\w.-]+\.png$/;
+
+/**
+ * Checks that `url` is a Credly badge image.
+ *
+ * @param {string} url - Candidate URL from the API.
+ * @returns {boolean} Whether the URL may be fetched.
+ */
+export function isCredlyBadgeUrl(url) {
+  return CREDLY_BADGE_URL_RE.test(url);
+}
+
+/**
+ * The stable file name of a Credly badge's artwork.
+ *
+ * @param {string} slug - The badge template's slug.
+ * @returns {string} E.g. `"credly-zephyr-technical-contributor.png"`.
+ */
+export function credlyBadgeFileName(slug) {
+  return `credly-${slug}.png`;
+}
+
+/**
+ * Same as {@link ensureAchievementBadges} for Credly badges
+ * (`scripts/credly/badges.mjs`): each is saved as
+ * `src/assets/achievements/credly-<slug>.png`. The artwork is the issuing
+ * organization's, shown only to depict a badge it issued to this account.
+ *
+ * @param {readonly {slug: string, image?: string | null}[]} badges - Snapshot rows.
+ * @param {Parameters<typeof ensureAchievementBadges>[1]} [options] - Options.
+ * @returns {Promise<{fetched: string[], kept: string[], failed: string[]}>}
+ *   File names by outcome.
+ */
+export async function ensureCredlyBadgeImages(
+  badges,
+  {
+    root = process.cwd(),
+    force = false,
+    fetchImpl = fetch,
+    log = () => {},
+    warn = console.warn,
+  } = {},
+) {
+  const plan = badges
+    .filter((badge) => /^[a-z0-9-]+$/.test(badge.slug))
+    .map((badge) => ({
+      file: credlyBadgeFileName(badge.slug),
+      url: badge.image ?? "",
+      valid: isCredlyBadgeUrl(badge.image ?? ""),
     }));
   return ensureBadgeFiles(plan, { root, force, fetchImpl, log, warn });
 }
