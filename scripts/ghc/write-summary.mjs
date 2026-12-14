@@ -376,6 +376,21 @@ function writeJsonAtomic(outPath, data) {
 }
 
 /**
+ * When the previous summary last asked GitHub for releases, if it says.
+ *
+ * @param {string} outPath - Summary file path.
+ * @returns {string | undefined} The ISO time of the attempt.
+ */
+function readLastReleasesTriedAt(outPath) {
+  try {
+    const at = JSON.parse(fs.readFileSync(outPath, "utf8"))?.releasesTriedAt;
+    return typeof at === "string" ? at : undefined;
+  } catch {
+    return;
+  }
+}
+
+/**
  * The previous summary file's GitLab half, if any.
  *
  * @param {string} outPath - Summary file path.
@@ -567,11 +582,16 @@ export async function writeProjectsSummary({
       warn,
     );
     const tokens = buildSummaryTokens(raw, gitlab);
+    // InfluxDB has brought the releases up to date, so `releasesAt` goes;
+    // the time GitHub was last asked stays, to keep its hourly limit when
+    // InfluxDB fails again within the hour.
+    const releasesTriedAt = readLastReleasesTriedAt(resolvedOutPath);
     writeJsonAtomic(resolvedOutPath, {
       schemaVersion: 1,
       generatedAt: new Date(now()).toISOString(),
       tokens,
       gitlab,
+      ...(releasesTriedAt && { releasesTriedAt }),
     });
     log(
       `  ✓ Wrote ${resolvedOutPath} (${Object.keys(tokens).length} tokens, ` +
