@@ -1,5 +1,5 @@
 /**
- * SSR metric tokens — the contract between this repo and nginx.
+ * SSR metric tokens: the contract between this repo and nginx.
  *
  * ── How the homelab metrics work (no client-side JavaScript) ────────────────
  *
@@ -7,20 +7,20 @@
  * HTML at build time. At serve time, nginx replaces every `HLM_*` token with
  * a fresh, locale-formatted value before the response leaves the server
  * (`body_filter_by_lua` on the `/homelab/` + `/es/homelab/` location), so
- * crawlers and readers without JavaScript receive real numbers — at most a
- * few minutes old — instead of dashes.
+ * crawlers and readers without JavaScript receive real numbers, at most a
+ * few minutes old, instead of dashes.
  *
  * The nginx side lives in `/etc/nginx/lua/homelab_ssr_metrics.lua`, which
  * holds the MIRROR of this registry: for every token declared here, that file
  * declares where the value comes from (which `127.0.0.1:8999/stats/*`
  * endpoint and field) and how to format it. Any token nginx does not
- * recognize is replaced with an em dash ("—"), so an out-of-sync registry
+ * recognize is replaced with an em dash (U+2014), so an out-of-sync registry
  * degrades to the page's historical no-data state, never to a leaked
  * placeholder.
  *
  * ── Adding, renaming or removing a metric ───────────────────────────────────
  *
- * 1. Add/rename/remove the token HERE (keep the `HLM_` prefix — the lua side
+ * 1. Add/rename/remove the token HERE (keep the `HLM_` prefix, the lua side
  *    replaces the pattern `HLM_[A-Z0-9_]+`, and the prefix is what keeps the
  *    substitution from ever touching legitimate page copy).
  * 2. Mirror the change in the `METRICS` table of
@@ -28,7 +28,7 @@
  * 3. Render the token from the component (usually via the `ssr` prop wired in
  *    `HomelabPage.astro`).
  * 4. Rebuild the site. In `astro preview` (no nginx) the raw token is visible
- *    on the page — that is expected; only nginx performs the substitution.
+ *    on the page, that is expected; only nginx performs the substitution.
  *
  * Values are PRE-FORMATTED by lua per locale (thousands separators, byte
  * units, "%"/"°C" suffixes), so components must render them verbatim and
@@ -58,7 +58,7 @@ export interface NodeSsr {
   /** Localized temperature label, threshold-aware. */
   readonly tempLabel: string;
   /**
-   * CSS class(es) driving the CPU meter fill width, e.g. "hlm-w35" — stepped
+   * CSS class(es) driving the CPU meter fill width, e.g. "hlm-w35", stepped
    * to 5% and suffixed with the warn modifier past the high-load threshold.
    * A class is used because the page CSP blocks inline `style` attributes;
    * the `.hlm-w*` rules live in homelab-components.css.
@@ -69,7 +69,7 @@ export interface NodeSsr {
   /**
    * Full CSS class for the status pill ("node-card__status--ok" or
    * "node-card__status--warn"), injected by nginx because the SSR component
-   * cannot branch on serve-time values — at build time these props hold the
+   * cannot branch on serve-time values, at build time these props hold the
    * raw tokens, not numbers.
    */
   readonly statusClass: string;
@@ -79,7 +79,7 @@ export interface NodeSsr {
 
 /**
  * The token registry. Keys are grouped by the component that renders them.
- * Every literal MUST match `^HLM_[A-Z0-9_]+$` and be unique PER METRIC — one
+ * Every literal MUST match `^HLM_[A-Z0-9_]+$` and be unique PER METRIC, one
  * metric rendered in several places shares one literal, and two different
  * metrics must never share one.
  */
@@ -138,8 +138,8 @@ export const HLM = {
   /**
    * Where the blocked traffic came from, one list per layer: the four busiest
    * country codes of the last 24 h with their counts. Two lists, because the
-   * columns stop different things — the router drops packets from its
-   * blocklist, nginx tarpits and refuses requests — and a single shared list
+   * columns stop different things (the router drops packets from its
+   * blocklist, nginx tarpits and refuses requests) and a single shared list
    * would file the tarpit's countries under the router's heading.
    *
    * A list of variable length cannot be a token, so the four slots are fixed
@@ -175,7 +175,7 @@ export const HLM = {
 
   /**
    * Per-service status pill (ServiceCard), keyed by the `services` array ids
-   * in HomelabPage.astro — one entry per `probed: true` card, sourced from
+   * in HomelabPage.astro, one entry per `probed: true` card, sourced from
    * the same `/stats/health` probe that feeds `kpi.online`, so the pill can
    * never contradict the KPI.
    */
@@ -239,11 +239,6 @@ export const HLM = {
       headline: "HLM_TOR_BRIDGE_HEAD",
       location: "HLM_TOR_BRIDGE_LOC",
       bandwidth: "HLM_TOR_BRIDGE_BW",
-    },
-    "bridge-es1": {
-      headline: "HLM_TOR_BRIDGE_ES1_HEAD",
-      location: "HLM_TOR_BRIDGE_ES1_LOC",
-      bandwidth: "HLM_TOR_BRIDGE_ES1_BW",
     },
     relay: {
       headline: "HLM_TOR_RELAY_HEAD",
@@ -324,7 +319,7 @@ export const HLM = {
    * zone names, and it is the notation the rest of the site already uses.
    * nginx derives BOTH the time and the offset from the same timestamp
    * against the host's `/etc/localtime`, so the two cannot disagree, and
-   * summer time needs no handling — the offset just reads +2 instead of +1.
+   * summer time needs no handling, the offset just reads +2 instead of +1.
    */
   asOf: "HLM_AS_OF",
 } as const;

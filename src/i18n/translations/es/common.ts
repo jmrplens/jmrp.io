@@ -419,7 +419,7 @@ export const common = {
     rssFeedTitle: "RSS del Blog JMRP",
     siteTitle: "José Manuel Requena Plens | Ingeniero de Firmware y Software",
     siteDescription:
-      "Blog y portfolio de José Manuel Requena Plens, ingeniero de firmware y software en Valencia: sistemas embebidos, herramientas open source y self-hosting.",
+      "Blog y portfolio de José Manuel Requena Plens, ingeniero de firmware y software en Alicante: sistemas embebidos, herramientas open source y self-hosting.",
     siteKeywords:
       "Firmware, Sistemas Embebidos, STM32, FreeRTOS, Modbus, Go, Servidores MCP, Automatización de Pruebas, QA, Seguridad de Redes, Self-Hosting, Acústica",
     jobTitle:
@@ -431,7 +431,7 @@ export const common = {
       heroSubtitle:
         "Ingeniero de Firmware y Software. <br>Tendiendo puentes entre el <strong>firmware</strong>, el software y la I+D.",
       heroBio1:
-        "Soy José Manuel Requena Plens, ingeniero de firmware y software en Valencia, especializado en firmware embebido (C/C++, STM32/ESP32), comunicaciones industriales y automatización de pruebas. Mi trayectoria va de la investigación académica en acústica al desarrollo de firmware industrial, y esa amplitud es lo que más me motiva.",
+        "Soy José Manuel Requena Plens, ingeniero de firmware y software en Alicante, especializado en firmware embebido (C/C++, STM32/ESP32), comunicaciones industriales y automatización de pruebas. Mi trayectoria va de la investigación académica en acústica al desarrollo de firmware industrial, y esa amplitud es lo que más me motiva.",
       heroBio2:
         "Disfruto integrando hardware y software de principio a fin. Contribuyo activamente al Open Source, con herramientas usadas por desarrolladores de todo el mundo, y soy un apasionado del self-hosting. Mi homelab sirve este sitio y los <a href='https://mcp.jmrp.io/es/' target='_blank' rel='external noopener noreferrer' class='external-link' aria-label='servidores MCP públicos (se abre en nueva pestaña)'>servidores MCP públicos</a> a los que cualquiera puede conectar un cliente de IA. <a href='/es/cv/'>Consulta mi CV</a> para ver la trayectoria completa.",
       viewCV: "Ver CV",
@@ -447,8 +447,8 @@ export const common = {
       upstreamStrip:
         "También aporto código y documentación a proyectos open source de otros, como {names}.",
       upstreamLink: "Ver las contribuciones →",
-      location: "Valencia (CET/CEST)",
-      locationShort: "Valencia",
+      location: "Alicante (CET/CEST)",
+      locationShort: "Alicante",
       seeProjects: "Ver proyectos",
       terminalLabel: "Resumen de perfil",
       terminalRole: "Ing. Firmware / Software",
@@ -552,7 +552,7 @@ export const common = {
         "CV de José Manuel Requena Plens, ingeniero de firmware y software (C, STM32, FreeRTOS, Modbus, testing). V&V de software de vuelo en PLD Space.",
       certificateFallback: "Certificado",
       schemaDescription:
-        "Ingeniero de firmware y software en Valencia: sistemas embebidos industriales, herramientas open source e infraestructura self-hosted.",
+        "Ingeniero de firmware y software en Alicante: sistemas embebidos industriales, herramientas open source e infraestructura self-hosted.",
       levelNone: "Ninguno",
       levelElementary: "Elemental",
       levelBasic: "Básico",
@@ -576,9 +576,9 @@ export const common = {
       // no data at all.
       summaryAriaLabel: "Qué corre en este homelab",
       summary1:
-        "Todo lo que se describe aquí corre en hardware que es mío y que pago yo, sobre una línea de fibra doméstica en Valencia, España, y no en una plataforma gestionada. El router es un MikroTik RB5009 que termina el enlace del ISP por PPPoE con un prefijo IPv6 delegado; los servicios cuelgan de él en mini PCs y un NAS, con dos VPS para lo que tiene que seguir accesible cuando la casa no lo está.",
+        "Todo lo que se describe aquí corre en hardware que es mío y que pago yo, sobre una línea de fibra doméstica en Alicante, España, y no en una plataforma gestionada. El router es un MikroTik RB5009 que termina el enlace del ISP por PPPoE con un prefijo IPv6 delegado; los servicios cuelgan de él en mini PCs y un NAS, con dos VPS para lo que tiene que seguir accesible cuando la casa no lo está.",
       summary2:
-        "Entre los servicios autoalojados hay una instancia de Mastodon, un homeserver de Matrix, un PDS de AT Protocol, sincronización de ficheros, streaming multimedia y monitorización. Junto a ellos corren cuatro nodos Tor: dos puentes que hablan obfs4 y WebTunnel, uno en Valencia y otro en Alicante, y dos relays intermedios en VPS de IONOS, uno en Londres y otro en Madrid.",
+        "Entre los servicios autoalojados hay una instancia de Mastodon, un homeserver de Matrix, un PDS de AT Protocol, sincronización de ficheros, streaming multimedia y monitorización. Junto a ellos corren tres nodos Tor: un puente en Alicante que habla obfs4 y WebTunnel, y dos relays intermedios en VPS de IONOS, uno en Londres y otro en Madrid.",
       summary3:
         "La seguridad es una sola tubería, no un conjunto de reglas sueltas. Un honeypot en el router convierte el primer paquete de un escáner en una entrada de address-list, nginx aplica tarpit y coincidencia de patrones en la capa web, ambos alimentan a CrowdSec, y CrowdSec acciona los bouncers de vuelta en el router y en el proxy inverso. Los contadores de arriba indican lo que esa tubería está deteniendo. Las cifras las inyecta el propio servidor perimetral al responder, sin JavaScript de por medio, así que cada lector y cada crawler ve los mismos números, sellados con la hora en que se capturaron.",
       realtimePill: "En vivo · inyectado al servir",
@@ -788,17 +788,13 @@ export const common = {
       // Tor Network
       torBridgeName: "Bridge Tor (ES0)",
       torBridgeDescription:
-        "Puente de transporte pluggable que ayuda a usuarios censurados a acceder a la red Tor desde Valencia. Ejecuta obfs4 y WebTunnel.",
+        "Puente de transporte pluggable que ayuda a usuarios censurados a acceder a la red Tor desde Alicante. Ejecuta obfs4 y WebTunnel.",
       torRelayName: "Relay Tor (UK)",
       torRelayDescription:
         "Relay intermedio que reenvía tráfico cifrado dentro de la red Tor desde Reino Unido.",
       torRelayEsName: "Relay Tor (ES)",
       torRelayEsDescription:
         "Relay intermedio que reenvía tráfico cifrado dentro de la red Tor desde Madrid.",
-      torBridgeEs1Name: "Bridge Tor (ES1)",
-      torBridgeEs1Description:
-        "Bridge de transporte pluggable que ayuda a usuarios censurados a acceder a la red Tor desde Alicante. Ejecuta obfs4 y WebTunnel.",
-      torBridgeEs1Link: "Ver en Tor Metrics",
       torBridgeLink: "Ver en Tor Metrics",
       torRelayLink: "Ver en Tor Metrics",
       torRelayEsLink: "Ver en Tor Metrics",
@@ -868,7 +864,7 @@ export const common = {
     about: {
       title: "Perfil",
       description:
-        "Ingeniero de firmware y software en Valencia: dispositivos embebidos seguros, herramientas open-source e infraestructura self-hosted.",
+        "Ingeniero de firmware y software en Alicante: dispositivos embebidos seguros, herramientas open-source e infraestructura self-hosted.",
       editorialTitle: "// EDITORIAL Y CORRECCIONES",
       editorialBody1:
         "Todo lo que se publica aquí sale de trabajo realmente hecho: comandos ejecutados en hardware y servidores reales, configuración citada de sistemas que la están ejecutando y, cuando una guía depende de una versión concreta del software, esa versión indicada en el artículo. Las afirmaciones que no son mías (comportamiento de un protocolo, propiedades criptográficas, valores por defecto de un fabricante) se contrastan con fuentes primarias (RFC, organismos de estandarización, documentación del fabricante) y se citan, y los enlaces se vuelven a comprobar automáticamente en CI, salvo una lista documentada de dominios que rechazan a los verificadores automáticos.",

@@ -1,41 +1,41 @@
 /**
- * Locale-aware formatting for `PRJ_*` SSR token VALUES — the shared spec
+ * Locale-aware formatting for `PRJ_*` SSR token VALUES, the shared spec
  * between `vite-plugin-dev-prj-tokens.ts` (which uses this module directly
  * in `astro dev`/`astro preview`) and the future
  * `/etc/nginx/lua/projects_ssr_metrics.lua` (a later task, which cannot
  * `require()` a `.mjs` file and must port {@link kindForToken} and
- * {@link formatValue} to Lua by hand — see the "Lua mirror" section below).
+ * {@link formatValue} to Lua by hand; see the "Lua mirror" section below).
  *
  * `homelab_ssr_metrics.lua` is the established sibling contract for
  * `/homelab/`: it formats every `HLM_*` value locale-aware BEFORE nginx
  * substitutes it, so components render the token verbatim and never
  * re-format it themselves. This module gives `/projects/`'s `PRJ_*` tokens
  * the same guarantee, minus the `bytes`/`pct`/`temp` kinds `/homelab/` needs
- * and doesn't — `/projects/` only ever shows counts, version tags, a
+ * and doesn't: `/projects/` only ever shows counts, version tags, a
  * relative release age and a timestamp.
  *
  * ── Kinds ─────────────────────────────────────────────────────────────────
- * - `"int"`        — grouped thousands, locale separator: `12,345` (en) /
+ * - `"int"`: grouped thousands, locale separator: `12,345` (en) /
  *   `12.345` (es). Mirrors `homelab_ssr_metrics.lua`'s `int` formatter.
- * - `"int-signed"` — same grouping, with a leading `+` for a positive value
+ * - `"int-signed"`: same grouping, with a leading `+` for a positive value
  *   (`0` and negative values are not prefixed). Used for the activity band's
  *   site-wide `PRJ_STARS_30D` tile, which has no surrounding "+{count}"
- *   translation string to add the sign — contrast with the PER-CARD
+ *   translation string to add the sign, contrast with the PER-CARD
  *   `PRJ_<ID>_STARS_30D`, which stays plain `"int"` because
  *   `pages.projects.card.stars30dSuffix` ("+{count} in 30 d") already
  *   supplies the `+`; giving that token `int-signed` too would double it.
- * - `"tag"`         — pass-through string, unchanged: release tags
+ * - `"tag"`: pass-through string, unchanged: release tags
  *   (`v3.0.0`) and the `*_CLASS` tokens (`""` / `"prj-hide"`), which are
  *   already-decided CSS class names, never locale text.
- * - `"rel-days"`    — a complete, standalone relative-age PHRASE (not just a
+ * - `"rel-days"`: a complete, standalone relative-age PHRASE (not just a
  *   number): `"today"` / `"1 day ago"` / `"16 days ago"` (en),
  *   `"hoy"` / `"hace 1 día"` / `"hace 16 días"` (es). Unlike `stars30d`,
  *   `PRJ_<ID>_REL_AGE` is rendered bare by `CardLiveBox.astro`
  *   (`{ssr.relTag} · {ssr.relAge}`) with no wrapping translation string, so
- *   the full phrase — words and all — has to come from here.
- * - `"as-of"`       — `PRJ_AS_OF`: `"YYYY-MM-DD HH:MM UTC+2"`, in
+ *   the full phrase, words and all, has to come from here.
+ * - `"as-of"`: `PRJ_AS_OF`: `"YYYY-MM-DD HH:MM UTC+2"`, in
  *   Europe/Madrid local time regardless of the host's own timezone (the site
- *   is authored in Valencia; the dev machine or CI runner may not be). Same
+ *   is authored in Spain; the dev machine or CI runner may not be). Same
  *   shape as `HLM_AS_OF`, deliberately: both tokens feed a "Live … updated
  *   {time}" sentence and a bare `Live: {time}` line in the markdown twin
  *   (`projects-markdown.ts`), so a reader comparing `/homelab/` and
@@ -45,7 +45,7 @@
  * New tokens need no change here UNLESS they need a kind other than the
  * default (`"int"`): {@link kindForToken} dispatches on the token's own
  * name/suffix (`_REL_AGE`, `_REL_TAG`, `_CLASS`, or the literal `PRJ_AS_OF`
- * / `PRJ_STARS_30D`), not on a hand-maintained per-token table — a token
+ * / `PRJ_STARS_30D`), not on a hand-maintained per-token table, a token
  * ending `_STARS` or `_STARS_30D` (per-card) or any of the flat counters
  * (`PRJ_CODE_MERGED`, `PRJ_RELEASES_90D`, …) all fall through to `"int"`
  * with no entry needed.
@@ -57,24 +57,24 @@
  * `homelab_ssr_metrics.lua` and can be reused directly; `rel-days` and
  * `as-of` are new and have no Lua equivalent yet. Keep the exact wording
  * (`"today"`/`"hoy"`, `"day ago"`/`"día"` singular vs `"days ago"`/`"días"`
- * plural) — `CardLiveBox.astro` and `projects-markdown.ts` render whatever
+ * plural), `CardLiveBox.astro` and `projects-markdown.ts` render whatever
  * this returns verbatim.
  *
  * @module
  */
 
-/** IANA zone the site's dates are authored in (Valencia), independent of
- * the host's own timezone — see the `"as-of"` kind above. */
+/** IANA zone the site's dates are authored in (Spain), independent of
+ * the host's own timezone, see the `"as-of"` kind above. */
 const TIME_ZONE = "Europe/Madrid";
 
-/** Rendered for a `null`/`undefined`/unparsable raw value, any kind — same
+/** Rendered for a `null`/`undefined`/unparsable raw value, any kind, same
  * "out-of-sync or missing data degrades to a dash, never garbage" contract
  * as `homelab_ssr_metrics.lua`'s `DASH`. */
-const DASH = "—";
+const DASH = "\u{2014}";
 
 /**
  * Groups an integer's digits by thousands using the locale's separator:
- * `,` for English, `.` for Spanish — the same table `group_thousands` in
+ * `,` for English, `.` for Spanish, the same table `group_thousands` in
  * `homelab_ssr_metrics.lua` implements in Lua.
  *
  * @param {number} value - A finite number (rounded to the nearest integer).
@@ -145,8 +145,8 @@ function formatRelDays(value, locale) {
 
 /**
  * Parses an InfluxDB timestamp string into a `Date`. InfluxDB 3 returns up
- * to 9 fractional digits (nanoseconds) and no explicit zone — e.g.
- * `"2026-09-26T13:03:19.304686700"` — which `new Date()` does not parse
+ * to 9 fractional digits (nanoseconds) and no explicit zone, e.g.
+ * `"2026-09-26T13:03:19.304686700"`, which `new Date()` does not parse
  * reliably (it silently drops digits past the third and, more importantly,
  * treats a zone-less string as LOCAL time, not UTC). This normalizes the
  * fraction to milliseconds and assumes UTC (InfluxDB always stores in UTC)
@@ -189,7 +189,7 @@ function parseAsOfTimestamp(raw) {
 
 /**
  * The UTC offset of `date` IN {@link TIME_ZONE}, formatted `"UTC+2"` /
- * `"UTC-3:30"` / `"UTC"` — same notation `homelab_ssr_metrics.lua`'s
+ * `"UTC-3:30"` / `"UTC"`, same notation `homelab_ssr_metrics.lua`'s
  * `utc_offset` uses, computed from the host's local `/etc/localtime` there.
  * This instead asks `Intl` for Europe/Madrid's offset explicitly, so the
  * result is identical whether this runs on the production host, a
@@ -213,7 +213,7 @@ function utcOffsetInTimeZone(date) {
 
 /**
  * `"as-of"` kind: `PRJ_AS_OF` rendered as local (Europe/Madrid) date, time
- * and UTC offset — mirrors `HLM_AS_OF`'s shape exactly (see the module doc
+ * and UTC offset, mirrors `HLM_AS_OF`'s shape exactly (see the module doc
  * comment) so both tokens feed a "Live … updated {time}" sentence the same
  * way.
  *
@@ -236,14 +236,14 @@ function formatAsOf(raw) {
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
   const day = `${get("year")}-${get("month")}-${get("day")}`;
   // `hour12: false` renders midnight as "24" in some ICU versions instead
-  // of "00" — normalize it so the as-of line never reads "24:03".
+  // of "00", normalize it so the as-of line never reads "24:03".
   const hour = get("hour") === "24" ? "00" : get("hour");
   return `${day} ${hour}:${get("minute")} ${utcOffsetInTimeZone(date)}`;
 }
 
 /**
  * Determines which formatting KIND a `PRJ_*` token needs, from the token's
- * own name — see the module doc comment's "Adding a token" section for why
+ * own name, see the module doc comment's "Adding a token" section for why
  * this is suffix dispatch rather than a hand-maintained per-token table.
  *
  * @param {string} token - A `PRJ_[A-Z0-9_]+` token name.
@@ -253,7 +253,7 @@ export function kindForToken(token) {
   if (token === "PRJ_AS_OF") return "as-of";
   // The site-wide activity-band tile only, NOT the per-card
   // `PRJ_<ID>_STARS_30D` (which ends the same way but is never an exact
-  // match for this literal) — see the module doc comment.
+  // match for this literal), see the module doc comment.
   if (token === "PRJ_STARS_30D") return "int-signed";
   if (token.endsWith("_REL_AGE")) return "rel-days";
   if (token.endsWith("_REL_TAG")) return "tag";
@@ -265,7 +265,7 @@ export function kindForToken(token) {
  * Formats one `PRJ_*` token's raw value for display, dispatching on
  * {@link kindForToken}. This is the single function both
  * `vite-plugin-dev-prj-tokens.ts` and the future nginx Lua module must call
- * (or mirror) for every token — see the module doc comment.
+ * (or mirror) for every token, see the module doc comment.
  *
  * @param {string} token - The `PRJ_*` token name.
  * @param {number | string | null | undefined} raw - The raw value, exactly
@@ -284,7 +284,7 @@ export function formatValue(token, raw, locale) {
   if (kind === "tag") {
     // Unlike every other kind, an empty string is a legitimate "tag" value
     // (a `*_CLASS` token's SHOW_CLASS, written literally by
-    // `write-summary.mjs`), not a stand-in for missing data — only
+    // `write-summary.mjs`), not a stand-in for missing data, only
     // null/undefined degrade to the dash here.
     if (raw === null || raw === undefined) return DASH;
     return String(raw);

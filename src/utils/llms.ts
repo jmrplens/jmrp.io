@@ -84,10 +84,10 @@ export { markdownTwinPath } from "@utils/llms/twin-path";
  * was no longer current (A2).
  */
 const DESCRIPTION =
-  "Personal technical blog and portfolio of José Manuel Requena Plens, a firmware and software engineer in Valencia, Spain: industrial embedded systems, open-source tooling, and self-hosted infrastructure.";
+  "Personal technical blog and portfolio of José Manuel Requena Plens, a firmware and software engineer in Alicante, Spain: industrial embedded systems, open-source tooling, and self-hosted infrastructure.";
 
 const ABOUT =
-  "José Manuel Requena Plens (JMRP) is a firmware and software engineer in Valencia, Spain. From April 2023 to May 2026 he was an R&D Software Developer at Power Electronics, writing firmware in C on STM32 and FreeRTOS for solar inverters, with Modbus communications and hardware test automation; before that, acoustics research at the UPV (2019-2023) on rocket launch noise mitigation for the European Space Agency (ESA), acoustic metamaterials and biomedical ultrasound. Since November 2026 he has been a Flight Software V&V Engineer at PLD Space, verifying embedded real-time flight software for space launchers. Active open-source contributor and self-hoster.";
+  "José Manuel Requena Plens (JMRP) is a firmware and software engineer in Alicante, Spain. From April 2023 to May 2026 he was an R&D Software Developer at Power Electronics, writing firmware in C on STM32 and FreeRTOS for solar inverters, with Modbus communications and hardware test automation; before that, acoustics research at the UPV (2019-2023) on rocket launch noise mitigation for the European Space Agency (ESA), acoustic metamaterials and biomedical ultrasound. Since November 2026 he has been a Flight Software V&V Engineer at PLD Space, verifying embedded real-time flight software for space launchers. Active open-source contributor and self-hoster.";
 
 /*
  * The MCP section gets its own H2 rather than a line under `## Sections`

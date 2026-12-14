@@ -299,7 +299,7 @@ export async function buildDesign(locale, options = {}) {
   const by = (kind) => sections.find((s) => s.kind === kind);
 
   const contact = [
-    String.raw`\ContactEntry{\faMapMarker*}{${escapeLatex(basics.location ?? "Valencia, Spain")}}{}`,
+    String.raw`\ContactEntry{\faMapMarker*}{${escapeLatex(basics.location ?? "Alicante, Spain")}}{}`,
     String.raw`\ContactEntry{\faAt}{${escapeLatex(basics.email)}}{mailto:${basics.email}}`,
     // Immediately after the email, like the ATS CVs: only present in the
     // private build.

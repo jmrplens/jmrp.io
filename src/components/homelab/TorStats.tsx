@@ -38,7 +38,7 @@ export interface TorStatsTranslations {
 
 /** Props for TorStats component */
 interface Props {
-  /** The node type: `"bridge"` (obfs4/WebTunnel, UK), `"bridge-es1"` (obfs4/WebTunnel, ES), `"relay"` (UK middle relay), or `"relay-es"` (ES middle relay). */
+  /** The node type: `"bridge"` (obfs4/WebTunnel, ES), `"relay"` (UK middle relay), or `"relay-es"` (ES middle relay). */
   readonly type: TorType;
   readonly translations: TorStatsTranslations;
   /**
@@ -56,7 +56,7 @@ interface Props {
 }
 
 /** The valid node type values for TorStats. */
-export type TorType = "bridge" | "bridge-es1" | "relay" | "relay-es";
+export type TorType = "bridge" | "relay" | "relay-es";
 
 /**
  * Live Tor node stats as a compact card. Bridges show inbound connections
@@ -65,12 +65,12 @@ export type TorType = "bridge" | "bridge-es1" | "relay" | "relay-es";
  * `HLM_*` tokens; the component fetches nothing and never hydrates.
  *
  * @param props - Component properties.
- * @param props.type - Node type: bridge, bridge-es1, relay or relay-es.
+ * @param props.type - Node type: bridge, relay or relay-es.
  * @param props.translations - Translated strings for the component.
  * @returns The rendered compact Tor node card.
  */
 export default function TorStats({ type, translations: t, ssr }: Props) {
-  const isBridge = type === "bridge" || type === "bridge-es1";
+  const isBridge = type === "bridge";
   const headlineLabel = isBridge ? t.clients24h : t.connections24h;
 
   return (

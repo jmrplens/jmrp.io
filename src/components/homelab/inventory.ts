@@ -1,5 +1,5 @@
 /**
- * What the homelab actually runs — the single roster for every surface.
+ * What the homelab actually runs, the single roster for every surface.
  *
  * `HomelabPage.astro` used to declare these three arrays inline, which was
  * fine while the page was their only reader. The markdown twin is a second
@@ -17,8 +17,8 @@
  *    a relay. They are different measurements and the components already
  *    distinguish them (`TorStats`); a twin that labelled all four "clients"
  *    would be publishing a number under the wrong name.
- *  · A service's secondary stat is labelled with the SOFTWARE's name —
- *    Mastodon, Synapse, PDS — not with the word "version", which is what
+ *  · A service's secondary stat is labelled with the SOFTWARE's name
+ *    (Mastodon, Synapse, PDS), not with the word "version", which is what
  *    `ServiceStats` renders.
  *
  * @module
@@ -52,7 +52,7 @@ export interface HomelabService {
   /**
    * Live stat pair to render, when the service publishes one. Optional: the
    * MCP card has no meaningful pair yet, and an empty `ServiceStats` would
-   * render two "—" placeholders that look like a broken probe.
+   * render two U+2014 placeholders that look like a broken probe.
    */
   statsType?: "mastodon" | "matrix" | "pds";
   /** Handle or address to show verbatim, for the services that have one. */
@@ -168,8 +168,8 @@ export async function homelabServices(t: Translate): Promise<HomelabService[]> {
         const tokens = HLM.mcpFleet[key];
         return {
           endpoint: server.endpoint.replace(/^https?:\/\//, ""),
-          version: tokens?.version ?? "—",
-          alive: tokens?.alive ?? "—",
+          version: tokens?.version ?? "\u{2014}",
+          alive: tokens?.alive ?? "\u{2014}",
           dotClass: tokens?.dotClass ?? "",
         };
       }),
@@ -178,15 +178,15 @@ export async function homelabServices(t: Translate): Promise<HomelabService[]> {
 }
 
 /**
- * What actually differs between the four Tor nodes.
+ * What actually differs between the Tor nodes.
  *
- * The cards were four object literals identical but for a fingerprint and a
- * key prefix. That shape is the kind of duplication that rots rather than the
- * kind that documents: a field added to one card and forgotten on the other
- * three renders three quietly incomplete cards, and nothing fails.
+ * The cards were object literals identical but for a fingerprint and a key
+ * prefix. That shape is the kind of duplication that rots rather than the
+ * kind that documents: a field added to one card and forgotten on the others
+ * renders quietly incomplete cards, and nothing fails.
  *
  * `keyStem` is spelled out instead of derived from `torType` so the
- * translation keys stay searchable — searching `torBridgeEs1Name` has to land
+ * translation keys stay searchable: searching `torRelayEsName` has to land
  * here. The `id` IS derived, because it is `tor-` + the type by construction
  * and `scripts/ci/check-homelab-probe.mjs` asserts the resulting ids against
  * nginx's own roster, so a drift there fails CI rather than passing silently.
@@ -196,11 +196,6 @@ const TOR_NODES = [
     torType: "bridge",
     keyStem: "torBridge",
     fingerprint: "1508F567C54ECF5373CE2EF3BF02C62EEA1B320E",
-  },
-  {
-    torType: "bridge-es1",
-    keyStem: "torBridgeEs1",
-    fingerprint: "98422E9D1648FFDB8F16C06CF58CD64B6C03A003",
   },
   {
     torType: "relay",
@@ -293,7 +288,7 @@ export function torHeadlineKey(torType: TorType): TranslationKey {
  * The software name a service's secondary stat is labelled with.
  *
  * `ServiceStats` labels the version pair with the product, not with the word
- * "version" — there is no `version` key in its translations.
+ * "version": there is no `version` key in its translations.
  */
 export const SERVICE_SOFTWARE: Record<string, string> = {
   mastodon: "Mastodon",
@@ -305,7 +300,7 @@ export const SERVICE_SOFTWARE: Record<string, string> = {
  * Translation key of a service's HEADLINE stat label.
  *
  * Mirrors the `primaryLabel` map in `ServiceStats`: the three services count
- * different things — federated instances, known servers, stored records — and
+ * different things (federated instances, known servers, stored records) and
  * a shared label would misname two of them.
  */
 export const SERVICE_PRIMARY_LABEL: Record<string, TranslationKey> = {

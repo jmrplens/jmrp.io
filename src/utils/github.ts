@@ -88,10 +88,10 @@ export async function fetchGitHubProfile(): Promise<GitHubProfile> {
     const fallback: GitHubProfile = {
       name: "José Manuel Requena Plens",
       login: USERNAME,
-      bio: "Firmware & Software Engineer | Embedded Systems | Valencia, Spain",
+      bio: "Firmware & Software Engineer | Embedded Systems | Alicante, Spain",
       html_url: `https://github.com/${USERNAME}`,
       avatar_url: `https://github.com/${USERNAME}.png`, // Stable redirecting avatar endpoint
-      location: "Valencia, Spain",
+      location: "Alicante, Spain",
       public_repos: 0,
       followers: 0,
       following: 0,

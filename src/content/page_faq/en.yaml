@@ -22,7 +22,7 @@ pages:
     visible: false
     items:
       - question: What is jmrp.io?
-        answer: "The personal site of José Manuel Requena Plens, a firmware and software engineer in Valencia, Spain. It holds his technical blog on firmware, networking, self-hosting and security, 17 tools that run in the browser (the certificate inspector also looks the domain up in public Certificate Transparency logs, and the HTTP header analyzer fetches the URL through a proxy on this site), his CV and publications, and the public MCP servers his homelab serves."
+        answer: "The personal site of José Manuel Requena Plens, a firmware and software engineer in Alicante, Spain. It holds his technical blog on firmware, networking, self-hosting and security, 17 tools that run in the browser (the certificate inspector also looks the domain up in public Certificate Transparency logs, and the HTTP header analyzer fetches the URL through a proxy on this site), his CV and publications, and the public MCP servers his homelab serves."
       - question: What can I use here without an account?
         answer: "Everything. The 17 tools (hash calculator, CSP builder, subnet calculator, WireGuard and nginx config generators, among others) run in the browser, and only the certificate inspector and the HTTP header analyzer send anything out: the domain the first looks up in public Certificate Transparency logs, and the URL the second fetches through a proxy on this site. Every post is published as markdown at its own URL plus index.md, and the MCP endpoints at mcp.jmrp.io accept any MCP client."
 
@@ -30,7 +30,7 @@ pages:
     visible: true
     items:
       - question: Who is José Manuel Requena Plens?
-        answer: "A firmware and software engineer based in Valencia, Spain, with an R&D background in acoustics: a degree in Telecommunication Engineering, a Master's in Acoustical Engineering and four years of predoctoral research at the UPV (2019 to 2023). Between 2023 and 2026 he built industrial embedded firmware in C on STM32 and FreeRTOS for solar inverters and battery storage, and he maintains {ownRepos} public repositories of his own on GitHub. Since November 2026 he has been a Flight Software V&V Engineer at PLD Space."
+        answer: "A firmware and software engineer based in Alicante, Spain, with an R&D background in acoustics: a degree in Telecommunication Engineering, a Master's in Acoustical Engineering and four years of predoctoral research at the UPV (2019 to 2023). Between 2023 and 2026 he built industrial embedded firmware in C on STM32 and FreeRTOS for solar inverters and battery storage, and he maintains {ownRepos} public repositories of his own on GitHub. Since November 2026 he has been a Flight Software V&V Engineer at PLD Space."
       - question: What software does he maintain?
         answer: "Several Model Context Protocol servers written in Go (among them gitlab-mcp-server, which exposes 850+ GitLab actions, and libgen-mcp), phonometry (a standards-conformant acoustics library for Python), cs-routeros-bouncer (a CrowdSec bouncer for MikroTik RouterOS), Cloudflare-DNS-Updater, the 17 web tools on this site, and Kleidos, a hardware password manager in C++ built in nine variants for different devices, each with its own screen and buttons, and the source of the firmware series on this blog."
         links:
@@ -69,7 +69,7 @@ pages:
     visible: true
     items:
       - question: What runs on this homelab?
-        answer: "A TrueNAS server (i5-14400, 64 GB, a GeForce RTX 4060, ZFS on 2× 18 TB plus NVMe), a social node that runs Mastodon and the Bluesky PDS (Ryzen 5 3550H, 64 GB), the nginx edge node that serves this site (Ryzen 5 5500U), a Home Assistant node, a MikroTik RB5009 router, two Tor bridges in Valencia and Alicante and two Tor relays on VPS in London and Madrid. On them: a Mastodon instance, a Matrix homeserver, a Bluesky PDS and the public MCP servers."
+        answer: "A TrueNAS server (i5-14400, 64 GB, a GeForce RTX 4060, ZFS on 2× 18 TB plus NVMe), a social node that runs Mastodon and the Bluesky PDS (Ryzen 5 3550H, 64 GB), the nginx edge node that serves this site (Ryzen 5 5500U), a Home Assistant node, a MikroTik RB5009 router, a Tor bridge in Alicante and two Tor relays on VPS in London and Madrid. On them: a Mastodon instance, a Matrix homeserver, a Bluesky PDS and the public MCP servers."
       - question: Are the figures on this page live?
         answer: "Yes. The page is static HTML with no JavaScript; nginx replaces each figure at serve time from the homelab's own metrics (InfluxDB, Prometheus and the services' APIs), refreshed at most once a minute. When a source cannot be read, the figure shows a dash rather than a number."
       - question: How is the homelab defended?
