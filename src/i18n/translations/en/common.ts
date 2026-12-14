@@ -417,7 +417,7 @@ export const common = {
     rssFeedTitle: "JMRP Blog RSS Feed",
     siteTitle: "José Manuel Requena Plens | Firmware & Software Engineer",
     siteDescription:
-      "Blog and portfolio of José Manuel Requena Plens, firmware and software engineer in Valencia, Spain: embedded systems, open-source tooling and self-hosting.",
+      "Blog and portfolio of José Manuel Requena Plens, firmware and software engineer in Alicante, Spain: embedded systems, open-source tooling and self-hosting.",
     siteKeywords:
       "Firmware, Embedded Systems, STM32, FreeRTOS, Modbus, Go, MCP Servers, Test Automation, QA, Network Security, Self-Hosting, Acoustics",
     jobTitle: "Flight Software V&V Engineer",
@@ -428,7 +428,7 @@ export const common = {
       heroSubtitle:
         "Embedded Firmware & Software Engineer. <br>Bridging the gap between <strong>firmware</strong>, software, and applied research.",
       heroBio1:
-        "I'm José Manuel Requena Plens, a firmware and software engineer based in Valencia, Spain, specializing in embedded firmware (C/C++, STM32/ESP32), industrial communications and test automation. My path runs from academic research in acoustics to industrial firmware development, and that breadth is what motivates me the most.",
+        "I'm José Manuel Requena Plens, a firmware and software engineer based in Alicante, Spain, specializing in embedded firmware (C/C++, STM32/ESP32), industrial communications and test automation. My path runs from academic research in acoustics to industrial firmware development, and that breadth is what motivates me the most.",
       heroBio2:
         "I thrive on integrating hardware and software end to end. I'm an active Open Source contributor whose tools are used by developers around the world, and a passionate self-hoster. My homelab serves this site and the <a href='https://mcp.jmrp.io/' target='_blank' rel='external noopener noreferrer' class='external-link' aria-label='public MCP servers (opens in new tab)'>public MCP servers</a> anyone can point an AI client at. <a href='/cv/'>Check out my CV</a> to see the full journey.",
       viewCV: "View CV",
@@ -444,8 +444,8 @@ export const common = {
       upstreamStrip:
         "I also contribute code and documentation to other open-source projects, such as {names}.",
       upstreamLink: "See the contributions →",
-      location: "Valencia (CET/CEST)",
-      locationShort: "Valencia",
+      location: "Alicante (CET/CEST)",
+      locationShort: "Alicante",
       seeProjects: "See projects",
       terminalLabel: "Profile summary",
       terminalRole: "Firmware / Software Eng.",
@@ -557,7 +557,7 @@ export const common = {
         "CV of José Manuel Requena Plens, firmware and software engineer (C, STM32, FreeRTOS, Modbus, test automation). Flight software V&V engineer at PLD Space.",
       certificateFallback: "Certificate",
       schemaDescription:
-        "Firmware and software engineer in Valencia, Spain: industrial embedded systems, open-source tooling, and self-hosted infrastructure.",
+        "Firmware and software engineer in Alicante, Spain: industrial embedded systems, open-source tooling, and self-hosted infrastructure.",
       levelNone: "None",
       levelElementary: "Elementary",
       levelBasic: "Basic",
@@ -584,9 +584,9 @@ export const common = {
       // stated without a live fetch; the live numbers still arrive on hydration.
       summaryAriaLabel: "What runs in this homelab",
       summary1:
-        "Everything described here runs on hardware I own and pay for, on a domestic fibre line in Valencia, Spain, rather than on a managed platform. The router is a MikroTik RB5009 terminating the ISP link over PPPoE with a delegated IPv6 prefix; the services sit behind it on mini PCs and a NAS, with two VPS for the parts that need to be reachable when the house is not.",
+        "Everything described here runs on hardware I own and pay for, on a domestic fibre line in Alicante, Spain, rather than on a managed platform. The router is a MikroTik RB5009 terminating the ISP link over PPPoE with a delegated IPv6 prefix; the services sit behind it on mini PCs and a NAS, with two VPS for the parts that need to be reachable when the house is not.",
       summary2:
-        "The self-hosted services include a Mastodon instance, a Matrix homeserver, an AT Protocol PDS, file sync, media streaming and monitoring. Four Tor nodes run alongside them: two bridges speaking obfs4 and WebTunnel, one in Valencia and one in Alicante, and two middle relays on IONOS VPS instances, one in London and one in Madrid.",
+        "The self-hosted services include a Mastodon instance, a Matrix homeserver, an AT Protocol PDS, file sync, media streaming and monitoring. Three Tor nodes run alongside them: a bridge in Alicante speaking obfs4 and WebTunnel, and two middle relays on IONOS VPS instances, one in London and one in Madrid.",
       summary3:
         "Security is one pipeline rather than a set of unrelated rules. A honeypot on the router turns a scanner's first packet into an address-list entry, nginx tarpits and pattern matches on the web tier, both feed CrowdSec, and CrowdSec drives bouncers back on the router and the reverse proxy. The counters above report what that pipeline is stopping. The figures are injected into this page by the edge server itself as it responds, with no JavaScript involved, so every reader and every crawler sees the same numbers, stamped with the time they were captured.",
       realtimePill: "Live · injected at serve time",
@@ -800,17 +800,13 @@ export const common = {
       // Tor Network
       torBridgeName: "Tor Bridge (ES0)",
       torBridgeDescription:
-        "Pluggable transport bridge helping censored users access the Tor network from Valencia. Running obfs4 and WebTunnel.",
+        "Pluggable transport bridge helping censored users access the Tor network from Alicante. Running obfs4 and WebTunnel.",
       torRelayName: "Tor Relay (UK)",
       torRelayDescription:
         "Middle relay forwarding encrypted traffic within the Tor network from United Kingdom.",
       torRelayEsName: "Tor Relay (ES)",
       torRelayEsDescription:
         "Middle relay forwarding encrypted traffic within the Tor network from Madrid.",
-      torBridgeEs1Name: "Tor Bridge (ES1)",
-      torBridgeEs1Description:
-        "Pluggable transport bridge helping censored users access the Tor network from Alicante. Running obfs4 and WebTunnel.",
-      torBridgeEs1Link: "View on Tor Metrics",
       torBridgeLink: "View on Tor Metrics",
       torRelayLink: "View on Tor Metrics",
       torRelayEsLink: "View on Tor Metrics",
@@ -880,7 +876,7 @@ export const common = {
     about: {
       title: "About",
       description:
-        "José Manuel Requena Plens, firmware and software engineer in Valencia building secure embedded devices, open-source tools, and self-hosted infrastructure.",
+        "José Manuel Requena Plens, firmware and software engineer in Alicante building secure embedded devices, open-source tools, and self-hosted infrastructure.",
       editorialTitle: "// EDITORIAL & CORRECTIONS",
       editorialBody1:
         "Everything published here comes from work actually done: commands run on real hardware and real servers, configuration quoted from systems that are running it, and, where a guide depends on a specific software version, that version stated in the article. Claims that are not mine to make (protocol behavior, cryptographic properties, vendor defaults) are checked against primary sources (RFCs, standards bodies, vendor documentation) and cited, and links are re-checked automatically in CI, except for a documented list of domains that reject automated checkers.",

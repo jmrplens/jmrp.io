@@ -1,7 +1,7 @@
 basics:
   name: José Manuel Requena Plens
   headline: Ingeniero de Firmware y Software
-  location: Valencia, España
+  location: Alicante, España
   availability: Presencial, remota o híbrida
   # Publishes availability and objetivo (job-search signals) when true.
   showJobSearch: false
