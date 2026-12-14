@@ -54,7 +54,11 @@ async function fetchStableReleases(repo, nowMs, fetchImpl) {
     // release holds the newest one; a short page is the last.
     if (stable.length > 0 || releases.length < RELEASES_PER_PAGE) return stable;
   }
-  return [];
+  // Every page read was full of prereleases: the list goes on, so this is
+  // not proof that the repository has no stable release.
+  throw new Error(
+    `GitHub ${repo} releases: no stable release in the first ${MAX_PAGES * RELEASES_PER_PAGE}`,
+  );
 }
 
 /**

@@ -278,7 +278,7 @@ async function summaryWithInfluxOff() {
     collect: async () => fixtureRaw(),
     now: () => T0,
   });
-  return async (hours, fetchReleases) => {
+  const refresh = async (hours, fetchReleases) => {
     const result = await writeProjectsSummary({
       ...common,
       collect: async () => {
@@ -289,6 +289,8 @@ async function summaryWithInfluxOff() {
     });
     return { result, onDisk: JSON.parse(fs.readFileSync(outPath, "utf8")) };
   };
+  refresh.outPath = outPath;
+  return refresh;
 }
 
 test("with InfluxDB off, the releases alone are read from GitHub", async () => {
@@ -364,6 +366,27 @@ test("a failed GitHub read waits an hour like a successful one", async () => {
   assert.equal(calls, 1);
   await refresh(2, down);
   assert.equal(calls, 2);
+});
+
+test("an InfluxDB success keeps the time GitHub was last asked", async () => {
+  const refresh = await summaryWithInfluxOff();
+  let calls = 0;
+  const down = async () => {
+    calls += 1;
+    throw new Error("GitHub unreachable");
+  };
+  await refresh(1, down);
+  const outPath = refresh.outPath;
+  await writeProjectsSummary({
+    outPath,
+    config: { url: "unused", token: "unused" },
+    collect: async () => fixtureRaw(),
+    collectGitlab: async () => null,
+    warn: () => {},
+    now: () => T0 + 1.2 * HOUR,
+  });
+  await refresh(1.4, down);
+  assert.equal(calls, 1, "GitHub is not asked again within the hour");
 });
 
 test("a run that does not ask GitHub still hides releases over a day old", async () => {

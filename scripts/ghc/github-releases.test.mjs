@@ -99,3 +99,21 @@ test("fetchLatestReleases stops at the first short page", async () => {
   assert.equal(calls, 1);
   assert.deepEqual(rows, []);
 });
+
+test("fetchLatestReleases rejects when every page it may read is full of prereleases", async () => {
+  const prereleases = Array.from({ length: 100 }, (_, i) =>
+    release(`v5.0.0rc${i}`, "2026-12-13T09:00:00Z", { prerelease: true }),
+  );
+  let calls = 0;
+  await assert.rejects(
+    fetchLatestReleases(["phonometry"], {
+      nowMs: NOW,
+      fetchImpl: async () => {
+        calls += 1;
+        return Response.json(prereleases);
+      },
+    }),
+    /no stable release in the first 500/,
+  );
+  assert.equal(calls, 5);
+});
