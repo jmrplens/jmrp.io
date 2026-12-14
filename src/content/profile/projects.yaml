@@ -265,6 +265,13 @@ projects:
       - label: conda-forge
         url: https://anaconda.org/conda-forge/phonometry
         icon: mdi:anvil
+      # LISQM, the curated list of open-source psychoacoustic and sound quality
+      # metric implementations, has carried phonometry since its psychoacoustics
+      # module shipped (added 2026-12-14). A directory, not an install answer:
+      # the third slot was free.
+      - label: LISQM
+        url: https://zhenxianli.github.io/LISQM/projects/phonometry.html
+        icon: mdi:format-list-checks
     # The PyPI page of PyOctaveBand, the name the project shipped under until
     # 3.0.0: its docs site names it in `sameAs` on the shared `#software` node,
     # since the same project published those releases.
