@@ -226,13 +226,13 @@ test("writeProjectsSummary keeps the previous file when the refresh fails and on
     },
   });
 
-  assert.equal(result.wrote, false);
   assert.equal(result.refreshed, false);
-  assert.equal(
+  // The summary is kept as it was; only the time GitHub was asked is added.
+  const { releasesTriedAt, ...after } = JSON.parse(
     fs.readFileSync(outPath, "utf8"),
-    before,
-    "file must be byte-identical",
   );
+  assert.ok(releasesTriedAt);
+  assert.deepEqual(after, JSON.parse(before));
   assert.ok(warnings.some((line) => line.includes("InfluxDB unreachable")));
 });
 
@@ -328,24 +328,51 @@ test("with InfluxDB off, GitHub is asked at most once an hour", async () => {
 test("with InfluxDB and GitHub off, a release line lasts a day and then hides", async () => {
   const refresh = await summaryWithInfluxOff();
   const within = await refresh(24, githubDown);
-  assert.equal(within.result.wrote, false);
+  assert.equal(within.result.wrote, true, "the attempt is recorded");
+  assert.equal(
+    within.onDisk.releasesTriedAt,
+    new Date(T0 + 24 * HOUR).toISOString(),
+  );
   assert.equal(within.onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, "v1.0.0");
 
-  const past = await refresh(24.5, githubDown);
+  const past = await refresh(25.5, githubDown);
   assert.equal(past.result.wrote, true);
   assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, null);
   assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_REL_AGE, null);
   assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "prj-hide");
   assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_STARS, 11);
 
-  const later = await refresh(25, githubDown);
-  assert.equal(later.result.wrote, false, "already hidden: nothing to write");
+  const later = await refresh(26.5, githubDown);
+  assert.equal(later.onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "prj-hide");
 
-  const back = await refresh(26, async () => [
+  const back = await refresh(27.5, async () => [
     { repo: "phonometry", tag: "v4.1.0", ageDays: 2 },
   ]);
   assert.equal(back.onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, "v4.1.0");
   assert.equal(back.onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "");
+});
+
+test("a failed GitHub read waits an hour like a successful one", async () => {
+  const refresh = await summaryWithInfluxOff();
+  let calls = 0;
+  const down = async () => {
+    calls += 1;
+    throw new Error("GitHub unreachable");
+  };
+  await refresh(1, down);
+  await refresh(1.5, down);
+  assert.equal(calls, 1);
+  await refresh(2, down);
+  assert.equal(calls, 2);
+});
+
+test("a run that does not ask GitHub still hides releases over a day old", async () => {
+  const refresh = await summaryWithInfluxOff();
+  await refresh(24.5, githubDown);
+  const { onDisk } = await refresh(25, async () => {
+    throw new Error("not asked within the hour");
+  });
+  assert.equal(onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "prj-hide");
 });
 
 test("the day is counted from the last GitHub read, not from the summary", async () => {

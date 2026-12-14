@@ -67,3 +67,35 @@ test("fetchLatestReleases rejects on an HTTP error or a body that is no list", a
     /not a list/,
   );
 });
+
+test("fetchLatestReleases reads on past a full page of prereleases", async () => {
+  const pages = [];
+  const prereleases = Array.from({ length: 100 }, (_, i) =>
+    release(`v5.0.0rc${i}`, "2026-12-13T09:00:00Z", { prerelease: true }),
+  );
+  const rows = await fetchLatestReleases(["phonometry"], {
+    nowMs: NOW,
+    fetchImpl: async (url) => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      pages.push(page);
+      return Response.json(
+        page === 1 ? prereleases : [release("v4.1.0", "2026-12-12T09:00:00Z")],
+      );
+    },
+  });
+  assert.deepEqual(pages, [1, 2]);
+  assert.equal(rows[0].tag, "v4.1.0");
+});
+
+test("fetchLatestReleases stops at the first short page", async () => {
+  let calls = 0;
+  const rows = await fetchLatestReleases(["phonometry"], {
+    nowMs: NOW,
+    fetchImpl: async () => {
+      calls += 1;
+      return Response.json([release("v1", null, { draft: true })]);
+    },
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(rows, []);
+});

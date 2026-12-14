@@ -427,6 +427,9 @@ async function resolveGitlabHalf(root, outPath, collectHalf, warn) {
  * @property {string} generatedAt - When InfluxDB last answered.
  * @property {string} [releasesAt] - When the releases were last read from
  *   GitHub, if later than `generatedAt`.
+ * @property {string} [releasesTriedAt] - When GitHub was last asked for them,
+ *   whether or not it answered: the hourly limit counts from here, so an
+ *   outage of GitHub does not turn every run into a new request.
  * @property {Record<string, number | string | null>} tokens - The tokens.
  * @property {GitlabSummary | null} [gitlab] - The GitLab.com half.
  */
@@ -445,37 +448,54 @@ async function resolveGitlabHalf(root, outPath, collectHalf, warn) {
  *   nothing changed.
  */
 async function refreshReleasesOnly(summary, fetchReleases, nowMs, warn) {
-  const { releasesAt, generatedAt, tokens } = summary;
-  if (releasesAt && nowMs - Date.parse(releasesAt) < RELEASES_REFRESH_MS) {
-    return summary;
+  const triedAt = summary.releasesTriedAt ?? summary.releasesAt;
+  if (triedAt && nowMs - Date.parse(triedAt) < RELEASES_REFRESH_MS) {
+    return hideStaleReleases(summary, nowMs, null, warn);
   }
+  const attempt = new Date(nowMs).toISOString();
   try {
     const releases = await fetchReleases();
     return {
       ...summary,
-      releasesAt: new Date(nowMs).toISOString(),
-      tokens: { ...tokens, ...allReleaseTokens(releases) },
+      releasesAt: attempt,
+      releasesTriedAt: attempt,
+      tokens: { ...summary.tokens, ...allReleaseTokens(releases) },
     };
   } catch (error) {
-    const message = errorLine(error);
-    const readAt = releasesAt ?? generatedAt;
-    if (nowMs - Date.parse(readAt) <= RELEASES_MAX_AGE_MS) {
-      warn(
-        `Could not read the releases from GitHub (${message}). Keeping the ones from ${readAt}.`,
-      );
-      return summary;
-    }
-    warn(
-      `Could not read the releases from GitHub (${message}) and the last ones, from ${readAt}, are over a day old: the release lines are hidden.`,
-    );
-    const hidden = allReleaseTokens([]);
-    const alreadyHidden = Object.entries(hidden).every(
-      ([key, value]) => tokens[key] === value,
-    );
-    return alreadyHidden
-      ? summary
-      : { ...summary, tokens: { ...tokens, ...hidden } };
+    const kept = hideStaleReleases(summary, nowMs, errorLine(error), warn);
+    return { ...kept, releasesTriedAt: attempt };
   }
+}
+
+/**
+ * Hides the release lines of a summary once the releases it holds are older
+ * than {@link RELEASES_MAX_AGE_MS}, counted from the last successful read.
+ *
+ * @param {SummaryFile} summary - The summary to keep.
+ * @param {number} nowMs - Clock.
+ * @param {string | null} failure - Why GitHub was not read this run, or
+ *   `null` when it was not asked.
+ * @param {(line: string) => void} warn - Warning sink.
+ * @returns {SummaryFile} The same object when nothing changes.
+ */
+function hideStaleReleases(summary, nowMs, failure, warn) {
+  const readAt = summary.releasesAt ?? summary.generatedAt;
+  const stale = nowMs - Date.parse(readAt) > RELEASES_MAX_AGE_MS;
+  if (failure !== null) {
+    warn(
+      stale
+        ? `Could not read the releases from GitHub (${failure}) and the last ones, from ${readAt}, are over a day old: the release lines are hidden.`
+        : `Could not read the releases from GitHub (${failure}). Keeping the ones from ${readAt}.`,
+    );
+  }
+  if (!stale) return summary;
+  const hidden = allReleaseTokens([]);
+  const alreadyHidden = Object.entries(hidden).every(
+    ([key, value]) => summary.tokens[key] === value,
+  );
+  return alreadyHidden
+    ? summary
+    : { ...summary, tokens: { ...summary.tokens, ...hidden } };
 }
 
 /**
