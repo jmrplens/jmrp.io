@@ -23,10 +23,22 @@
  * A failed query keeps the previous summary file untouched (the "last good"
  * pattern `refreshDownloadsFile` in `scripts/refresh-downloads.mjs` already
  * uses) and reports the failure through `warn`; it never throws when a
- * previous file exists to fall back to. With no previous file AND a failed
+ * previous file exists to fall back to. The releases are the exception, see
+ * below. With no previous file AND a failed
  * fetch, it writes a fully-null summary (every token present, every value
  * `null`) so a downstream consumer that requires every declared key to
  * exist never crashes on a missing key — only on a missing FILE.
+ *
+ * ── Releases while InfluxDB is off ────────────────────────────────────
+ * The last good file says nothing about its age on a card, so a project
+ * kept showing v4.0.1 a day after 4.1.0 was out (2026-12-13). When InfluxDB
+ * fails, the release tokens alone are refreshed from GitHub's public API
+ * ({@link fetchLatestReleases}), at most once an hour, and `releasesAt`
+ * records when; `generatedAt` keeps dating everything else. If GitHub cannot
+ * be read either and the releases are older than a day, their tokens are
+ * cleared, which hides the line. The other figures stay: the page prints
+ * their capture time (`PRJ_AS_OF`). nginx reads `tokens` only, so none of
+ * this needs a change there.
  *
  * ── GitLab.com ────────────────────────────────────────────────────────
  * `PRJ_CODE_MERGED`, `PRJ_PR_OPEN` and `PRJ_CODE_UPSTREAMS` are GitHub +
@@ -53,6 +65,7 @@ import {
   foldProjectName,
   loadContributionsConfig,
 } from "./contributions-yaml.mjs";
+import { fetchLatestReleases } from "./github-releases.mjs";
 import { resolveInfluxConfig } from "./influx.mjs";
 import {
   getAcceptedAnswers,
@@ -84,6 +97,15 @@ const FRESHNESS_FAMILIES = [
 const HIDE_CLASS = "prj-hide";
 /** CSS class applied when the figure should render. */
 const SHOW_CLASS = "";
+
+const HOUR_MS = 3_600_000;
+
+/** While InfluxDB is off, releases read from GitHub are kept this long
+ * before asking again (the timer runs every 10 minutes). */
+const RELEASES_REFRESH_MS = HOUR_MS;
+
+/** Releases older than this are hidden rather than shown as current. */
+const RELEASES_MAX_AGE_MS = 24 * HOUR_MS;
 
 /** How many of this module's InfluxDB queries may run at once. Firing all
  * ~10 concurrently intermittently aborted under `influx.mjs`'s 20 s
@@ -217,10 +239,41 @@ function cardTokens(id, star, release) {
     // A card with no stars shows no stars row: "0" reads as a verdict.
     [`PRJ_${id}_STARS_CLASS`]: star?.stars > 0 ? SHOW_CLASS : HIDE_CLASS,
     [`PRJ_${id}_STARS_30D_CLASS`]: star?.stars30d > 0 ? SHOW_CLASS : HIDE_CLASS,
+    ...releaseTokens(id, release),
+  };
+}
+
+/**
+ * One card's release tokens; with no release, null values and the class
+ * that hides the line.
+ *
+ * @param {string} id - Token segment from `projectTokenId`.
+ * @param {{tag: string, ageDays: number}} [release] - Release row, if any.
+ * @returns {Record<string, number | string | null>} The three tokens.
+ */
+function releaseTokens(id, release) {
+  return {
     [`PRJ_${id}_REL_TAG`]: release ? release.tag : null,
     [`PRJ_${id}_REL_AGE`]: release ? release.ageDays : null,
     [`PRJ_${id}_REL_CLASS`]: release ? SHOW_CLASS : HIDE_CLASS,
   };
+}
+
+/**
+ * Every active card's release tokens.
+ *
+ * @param {readonly {repo: string, tag: string, ageDays: number}[]} releases
+ *   Latest release per repo; an empty list hides every release line.
+ * @returns {Record<string, number | string | null>} The tokens.
+ */
+function allReleaseTokens(releases) {
+  const byRepo = new Map(releases.map((row) => [row.repo, row]));
+  return Object.assign(
+    {},
+    ...ACTIVE_REPOS.map((repo) =>
+      releaseTokens(projectTokenId(repo), byRepo.get(repo)),
+    ),
+  );
 }
 
 /**
@@ -357,9 +410,7 @@ async function resolveGitlabHalf(root, outPath, collectHalf, warn) {
   try {
     return { gitlab: await collectHalf(root), fresh: true };
   } catch (error) {
-    const message = (
-      error instanceof Error ? error.message : String(error)
-    ).replaceAll(/[\r\n\t]+/g, " ");
+    const message = errorLine(error);
     const last = readLastGitlabHalf(outPath);
     warn(
       last
@@ -368,6 +419,96 @@ async function resolveGitlabHalf(root, outPath, collectHalf, warn) {
     );
     return { gitlab: last, fresh: false };
   }
+}
+
+/**
+ * @typedef {object} SummaryFile
+ * @property {number} schemaVersion - Always 1.
+ * @property {string} generatedAt - When InfluxDB last answered.
+ * @property {string} [releasesAt] - When the releases were last read from
+ *   GitHub, if later than `generatedAt`.
+ * @property {string} [releasesTriedAt] - When GitHub was last asked for them,
+ *   whether or not it answered: the hourly limit counts from here, so an
+ *   outage of GitHub does not turn every run into a new request.
+ * @property {Record<string, number | string | null>} tokens - The tokens.
+ * @property {GitlabSummary | null} [gitlab] - The GitLab.com half.
+ */
+
+/**
+ * Keeps the release lines of a summary InfluxDB could not refresh honest:
+ * takes them from GitHub, or hides them once they are older than
+ * {@link RELEASES_MAX_AGE_MS}. Everything else in the summary is untouched.
+ * Never throws.
+ *
+ * @param {SummaryFile} summary - The last good summary.
+ * @param {() => Promise<{repo: string, tag: string, ageDays: number}[]>} fetchReleases - GitHub reader.
+ * @param {number} nowMs - Clock.
+ * @param {(line: string) => void} warn - Warning sink.
+ * @returns {Promise<SummaryFile>} The summary to keep: the same object when
+ *   nothing changed.
+ */
+async function refreshReleasesOnly(summary, fetchReleases, nowMs, warn) {
+  const triedAt = summary.releasesTriedAt ?? summary.releasesAt;
+  if (triedAt && nowMs - Date.parse(triedAt) < RELEASES_REFRESH_MS) {
+    return hideStaleReleases(summary, nowMs, null, warn);
+  }
+  const attempt = new Date(nowMs).toISOString();
+  try {
+    const releases = await fetchReleases();
+    return {
+      ...summary,
+      releasesAt: attempt,
+      releasesTriedAt: attempt,
+      tokens: { ...summary.tokens, ...allReleaseTokens(releases) },
+    };
+  } catch (error) {
+    const kept = hideStaleReleases(summary, nowMs, errorLine(error), warn);
+    return { ...kept, releasesTriedAt: attempt };
+  }
+}
+
+/**
+ * Hides the release lines of a summary once the releases it holds are older
+ * than {@link RELEASES_MAX_AGE_MS}, counted from the last successful read.
+ *
+ * @param {SummaryFile} summary - The summary to keep.
+ * @param {number} nowMs - Clock.
+ * @param {string | null} failure - Why GitHub was not read this run, or
+ *   `null` when it was not asked.
+ * @param {(line: string) => void} warn - Warning sink.
+ * @returns {SummaryFile} The same object when nothing changes.
+ */
+function hideStaleReleases(summary, nowMs, failure, warn) {
+  const readAt = summary.releasesAt ?? summary.generatedAt;
+  const stale = nowMs - Date.parse(readAt) > RELEASES_MAX_AGE_MS;
+  if (failure !== null) {
+    warn(
+      stale
+        ? `Could not read the releases from GitHub (${failure}) and the last ones, from ${readAt}, are over a day old: the release lines are hidden.`
+        : `Could not read the releases from GitHub (${failure}). Keeping the ones from ${readAt}.`,
+    );
+  }
+  if (!stale) return summary;
+  const hidden = allReleaseTokens([]);
+  const alreadyHidden = Object.entries(hidden).every(
+    ([key, value]) => summary.tokens[key] === value,
+  );
+  return alreadyHidden
+    ? summary
+    : { ...summary, tokens: { ...summary.tokens, ...hidden } };
+}
+
+/**
+ * An error as one log line.
+ *
+ * @param {unknown} error - What was thrown.
+ * @returns {string} Its message, with no line breaks or tabs.
+ */
+function errorLine(error) {
+  return (error instanceof Error ? error.message : String(error)).replaceAll(
+    /[\r\n\t]+/g,
+    " ",
+  );
 }
 
 /**
@@ -387,13 +528,17 @@ async function resolveGitlabHalf(root, outPath, collectHalf, warn) {
  *   atomic-write / last-good-on-failure logic below.
  * @param {(root: string) => Promise<GitlabSummary | null>} [options.collectGitlab]
  *   Overrides {@link collectGitlabSummary} (tests).
+ * @param {() => Promise<{repo: string, tag: string, ageDays: number}[]>} [options.fetchReleases]
+ *   Overrides {@link fetchLatestReleases}, read only when InfluxDB fails (tests).
+ * @param {() => number} [options.now] - Clock (tests).
  * @returns {Promise<{
  *   tokens: Record<string, number | string | null>,
  *   wrote: boolean,
  *   refreshed: boolean,
  * }>} The tokens now on disk; whether this call wrote the file at all
- *   (`false` only for the "keep the existing file untouched" fallback); and
- *   whether the tokens are FRESH live data (`false` for both fallbacks, so a
+ *   (`false` when InfluxDB failed and the existing file was kept as it was;
+ *   `true` when its releases alone were refreshed or hidden); and
+ *   whether the tokens are FRESH live data (`false` for every fallback, so a
  *   caller — e.g. a systemd `OnFailure=` — can alert on `!refreshed` even
  *   though the file on disk is always valid JSON either way). A GitLab.com
  *   failure also leaves `refreshed` false, even though the GitHub half is
@@ -407,6 +552,8 @@ export async function writeProjectsSummary({
   warn = console.warn,
   collect = collectSummaryData,
   collectGitlab: collectGitlabHalf = collectGitlabSummary,
+  fetchReleases = fetchLatestReleases,
+  now = Date.now,
 } = {}) {
   const resolvedOutPath = outPath ?? path.join(root, DEFAULT_SUMMARY_PATH);
   const resolvedConfig = config ?? resolveInfluxConfig();
@@ -422,7 +569,7 @@ export async function writeProjectsSummary({
     const tokens = buildSummaryTokens(raw, gitlab);
     writeJsonAtomic(resolvedOutPath, {
       schemaVersion: 1,
-      generatedAt: new Date().toISOString(),
+      generatedAt: new Date(now()).toISOString(),
       tokens,
       gitlab,
     });
@@ -432,28 +579,30 @@ export async function writeProjectsSummary({
     );
     return { tokens, wrote: true, refreshed: gitlabFresh };
   } catch (error) {
-    const message = (
-      error instanceof Error ? error.message : String(error)
-    ).replaceAll(/[\r\n\t]+/g, " ");
-    if (fs.existsSync(resolvedOutPath)) {
-      warn(
-        `Could not refresh the /projects summary (${message}). Keeping the existing ${resolvedOutPath}.`,
-      );
-      const existing = JSON.parse(fs.readFileSync(resolvedOutPath, "utf8"));
-      return { tokens: existing.tokens, wrote: false, refreshed: false };
-    }
+    const message = errorLine(error);
+    const kept = fs.existsSync(resolvedOutPath);
     warn(
-      `Could not refresh the /projects summary (${message}) and no cached ` +
-        `file exists. Writing a fully-null summary so consumers see "no data" ` +
-        "rather than a missing file.",
+      kept
+        ? `Could not refresh the /projects summary (${message}). Keeping the existing ${resolvedOutPath}.`
+        : `Could not refresh the /projects summary (${message}) and no cached ` +
+            `file exists. Writing a fully-null summary so consumers see "no data" ` +
+            "rather than a missing file.",
     );
-    const tokens = buildNullSummary();
-    writeJsonAtomic(resolvedOutPath, {
-      schemaVersion: 1,
-      generatedAt: new Date().toISOString(),
-      tokens,
-    });
-    return { tokens, wrote: true, refreshed: false };
+    /** @type {SummaryFile} */
+    const last = kept
+      ? JSON.parse(fs.readFileSync(resolvedOutPath, "utf8"))
+      : {
+          schemaVersion: 1,
+          generatedAt: new Date(now()).toISOString(),
+          tokens: buildNullSummary(),
+        };
+    const summary = await refreshReleasesOnly(last, fetchReleases, now(), warn);
+    const wrote = !kept || summary !== last;
+    if (wrote) writeJsonAtomic(resolvedOutPath, summary);
+    if (summary.releasesAt !== last.releasesAt) {
+      log("  ✓ Refreshed the releases alone, from GitHub");
+    }
+    return { tokens: summary.tokens, wrote, refreshed: false };
   }
 }
 

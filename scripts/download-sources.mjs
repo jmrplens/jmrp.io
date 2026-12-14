@@ -207,7 +207,7 @@ const cache = new Map();
  * @param {string} [token] - GitHub token; falls back to the environment.
  * @returns {Record<string, string>} Request headers.
  */
-function ghHeaders(token) {
+export function ghHeaders(token) {
   const headers = {
     Accept: "application/vnd.github+json",
     "User-Agent": UA,

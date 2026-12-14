@@ -961,6 +961,7 @@ export const common = {
       docs: "Docs",
       hosted: "Live instance",
       reference: "API reference",
+      sectionsLabel: "Documentation sections of {project}",
       downloads: "Downloads",
       twinIntro:
         "Every open-source project the author maintains, and the author's contributions to other projects. Stars, releases and the recent-activity figures are substituted by nginx as this document is served, from the capture timestamped below; this file is never cached.",
@@ -995,6 +996,7 @@ export const common = {
         topics: "Topics",
         repository: "Repository",
         documentation: "Documentation",
+        sections: "Documentation sections",
         // The link of a project in development, which has a site and no docs.
         site: "Project site",
         endpoint: "Endpoint",

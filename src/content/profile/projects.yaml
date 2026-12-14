@@ -63,6 +63,9 @@ type: projects
 #   browser's GET. Card link only, never JSON-LD: the running instance is a
 #   different entity from the program, and mcp.jmrp.io already publishes that
 #   node and links it to this project's `#software` @id via `targetProduct`.
+# * `sections` are the main sections of the documentation, each with its
+#   English and Spanish page: a row of card links and a line of the markdown
+#   twin, never JSON-LD. Only for a site whose home page is not enough.
 # * `listings` are the project's third-party listings worth navigating to
 #   (npm, PyPI, the CrowdSec Hub, an MCP directory), at most three, rendered
 #   on the card in the authored order. `buildProjectSchema` folds their URLs
@@ -205,6 +208,49 @@ projects:
     kicker: Acoustics · DSP
     operatingSystem: Linux, macOS, Windows
     docsEs: https://phonometry.dev/es/
+    # The home page says little about where each subject lives, so the card
+    # links the main sections, named as a reader would look for them.
+    sections:
+      - label:
+          en: Octave filters
+          es: Filtros de octava
+        url: https://phonometry.dev/signals/filters/
+        urlEs: https://phonometry.dev/es/signals/filters/
+      - label:
+          en: Sound levels
+          es: Niveles sonoros
+        url: https://phonometry.dev/signals/levels/
+        urlEs: https://phonometry.dev/es/signals/levels/
+      - label:
+          en: Sound insulation
+          es: Aislamiento acústico
+        url: https://phonometry.dev/buildings/insulation/
+        urlEs: https://phonometry.dev/es/buildings/insulation/
+      - label:
+          en: Room acoustics
+          es: Acústica de salas
+        url: https://phonometry.dev/buildings/rooms/
+        urlEs: https://phonometry.dev/es/buildings/rooms/
+      - label:
+          en: Psychoacoustics
+          es: Psicoacústica
+        url: https://phonometry.dev/perception/psychoacoustics/
+        urlEs: https://phonometry.dev/es/perception/psychoacoustics/
+      - label:
+          en: Environment and transport
+          es: Medio ambiente y transporte
+        url: https://phonometry.dev/environment/
+        urlEs: https://phonometry.dev/es/environment/
+      - label:
+          en: Conformance report
+          es: Informe de conformidad
+        url: https://phonometry.dev/reference/conformance/
+        urlEs: https://phonometry.dev/es/reference/conformance/
+      - label:
+          en: Errata in published sources
+          es: Erratas de las fuentes publicadas
+        url: https://phonometry.dev/reference/errata/
+        urlEs: https://phonometry.dev/es/reference/errata/
     listings:
       - label: PyPI
         url: https://pypi.org/project/phonometry/

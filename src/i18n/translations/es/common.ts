@@ -944,6 +944,7 @@ export const common = {
       docs: "Docs",
       hosted: "Instancia en vivo",
       reference: "Referencia de la API",
+      sectionsLabel: "Secciones de la documentación de {project}",
       downloads: "Descargas",
       twinIntro:
         "Todos los proyectos de código abierto que mantiene el autor, y sus aportaciones a otros proyectos. Las estrellas, las versiones y las cifras de actividad reciente las sustituye nginx al servir el documento, a partir de la captura fechada abajo; este fichero no se cachea nunca.",
@@ -972,6 +973,7 @@ export const common = {
         topics: "Temas",
         repository: "Repositorio",
         documentation: "Documentación",
+        sections: "Secciones de la documentación",
         site: "Web del proyecto",
         endpoint: "Endpoint",
         alsoAt: "También en",

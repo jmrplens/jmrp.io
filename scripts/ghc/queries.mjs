@@ -764,12 +764,24 @@ export async function getLatestRelease(
         repo: String(row.repo),
         tag: String(row.tag),
         publishedAt,
-        ageDays: Math.max(
-          0,
-          Math.floor((nowMs - Date.parse(publishedAt)) / 86_400_000),
-        ),
+        ageDays: releaseAgeDays(publishedAt, nowMs),
       };
     }),
+  );
+}
+
+/**
+ * Whole days since a release was published, floored and never negative: a
+ * release published 23 hours ago is 0 days old.
+ *
+ * @param {string} publishedAt - ISO publication instant.
+ * @param {number} nowMs - Clock.
+ * @returns {number} Days elapsed.
+ */
+export function releaseAgeDays(publishedAt, nowMs) {
+  return Math.max(
+    0,
+    Math.floor((nowMs - Date.parse(publishedAt)) / 86_400_000),
   );
 }
 

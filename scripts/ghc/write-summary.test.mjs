@@ -179,6 +179,11 @@ function tempOutPath() {
   return path.join(dir, "nested", "projects-summary.json");
 }
 
+/** A GitHub reader that fails, so no test reaches the network. */
+async function githubDown() {
+  throw new Error("GitHub unreachable");
+}
+
 test("writeProjectsSummary writes tokens and a generatedAt stamp on success", async () => {
   const outPath = tempOutPath();
   const result = await writeProjectsSummary({
@@ -214,19 +219,20 @@ test("writeProjectsSummary keeps the previous file when the refresh fails and on
     collect: async () => {
       throw new Error("InfluxDB unreachable");
     },
+    fetchReleases: githubDown,
     collectGitlab: async () => null,
     warn: (line) => {
       warnings.push(line);
     },
   });
 
-  assert.equal(result.wrote, false);
   assert.equal(result.refreshed, false);
-  assert.equal(
+  // The summary is kept as it was; only the time GitHub was asked is added.
+  const { releasesTriedAt, ...after } = JSON.parse(
     fs.readFileSync(outPath, "utf8"),
-    before,
-    "file must be byte-identical",
   );
+  assert.ok(releasesTriedAt);
+  assert.deepEqual(after, JSON.parse(before));
   assert.ok(warnings.some((line) => line.includes("InfluxDB unreachable")));
 });
 
@@ -238,6 +244,7 @@ test("writeProjectsSummary writes a fully-null summary when there is no previous
     collect: async () => {
       throw new Error("InfluxDB unreachable");
     },
+    fetchReleases: githubDown,
     collectGitlab: async () => null,
     warn: () => {},
   });
@@ -247,6 +254,134 @@ test("writeProjectsSummary writes a fully-null summary when there is no previous
   const onDisk = JSON.parse(fs.readFileSync(outPath, "utf8"));
   assert.equal(onDisk.tokens.PRJ_CODE_MERGED, null);
   assert.equal(onDisk.tokens.PRJ_TFG_TFM_EPS_STARS_30D_CLASS, "prj-hide");
+});
+
+// ── Releases while InfluxDB is off ────────────────────────────────────────
+
+const HOUR = 3_600_000;
+const T0 = Date.parse("2026-12-12T17:04:16.115Z");
+
+/**
+ * Writes a good summary at `T0`, then returns a function that runs a refresh
+ * with InfluxDB off, `hours` later, against the given GitHub reader.
+ */
+async function summaryWithInfluxOff() {
+  const outPath = tempOutPath();
+  const common = {
+    outPath,
+    config: { url: "unused", token: "unused" },
+    collectGitlab: async () => null,
+    warn: () => {},
+  };
+  await writeProjectsSummary({
+    ...common,
+    collect: async () => fixtureRaw(),
+    now: () => T0,
+  });
+  return async (hours, fetchReleases) => {
+    const result = await writeProjectsSummary({
+      ...common,
+      collect: async () => {
+        throw new Error("InfluxDB unreachable");
+      },
+      fetchReleases,
+      now: () => T0 + hours * HOUR,
+    });
+    return { result, onDisk: JSON.parse(fs.readFileSync(outPath, "utf8")) };
+  };
+}
+
+test("with InfluxDB off, the releases alone are read from GitHub", async () => {
+  const refresh = await summaryWithInfluxOff();
+  const { result, onDisk } = await refresh(1, async () => [
+    { repo: "phonometry", tag: "v4.1.0", ageDays: 1 },
+  ]);
+  assert.equal(result.wrote, true);
+  assert.equal(result.refreshed, false, "the unit still reports the failure");
+  assert.equal(onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, "v4.1.0");
+  assert.equal(onDisk.tokens.PRJ_PHONOMETRY_REL_AGE, 1);
+  assert.equal(onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "");
+  // GitHub answered and lists no stable release here: hidden, not kept.
+  assert.equal(onDisk.tokens.PRJ_MIKROSCOPE_REL_CLASS, "prj-hide");
+  // Everything else is the last good summary, still dated as such.
+  assert.equal(onDisk.generatedAt, new Date(T0).toISOString());
+  assert.equal(onDisk.releasesAt, new Date(T0 + HOUR).toISOString());
+  assert.equal(onDisk.tokens.PRJ_CODE_MERGED, 19);
+  assert.equal(onDisk.tokens.PRJ_PHONOMETRY_STARS, 11);
+});
+
+test("with InfluxDB off, GitHub is asked at most once an hour", async () => {
+  const refresh = await summaryWithInfluxOff();
+  let calls = 0;
+  const github = async () => {
+    calls += 1;
+    return [{ repo: "phonometry", tag: "v4.1.0", ageDays: 1 }];
+  };
+  await refresh(1, github);
+  const { result } = await refresh(1.5, github);
+  assert.equal(calls, 1);
+  assert.equal(result.wrote, false);
+  await refresh(2, github);
+  assert.equal(calls, 2);
+});
+
+test("with InfluxDB and GitHub off, a release line lasts a day and then hides", async () => {
+  const refresh = await summaryWithInfluxOff();
+  const within = await refresh(24, githubDown);
+  assert.equal(within.result.wrote, true, "the attempt is recorded");
+  assert.equal(
+    within.onDisk.releasesTriedAt,
+    new Date(T0 + 24 * HOUR).toISOString(),
+  );
+  assert.equal(within.onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, "v1.0.0");
+
+  const past = await refresh(25.5, githubDown);
+  assert.equal(past.result.wrote, true);
+  assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, null);
+  assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_REL_AGE, null);
+  assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "prj-hide");
+  assert.equal(past.onDisk.tokens.PRJ_PHONOMETRY_STARS, 11);
+
+  const later = await refresh(26.5, githubDown);
+  assert.equal(later.onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "prj-hide");
+
+  const back = await refresh(27.5, async () => [
+    { repo: "phonometry", tag: "v4.1.0", ageDays: 2 },
+  ]);
+  assert.equal(back.onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, "v4.1.0");
+  assert.equal(back.onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "");
+});
+
+test("a failed GitHub read waits an hour like a successful one", async () => {
+  const refresh = await summaryWithInfluxOff();
+  let calls = 0;
+  const down = async () => {
+    calls += 1;
+    throw new Error("GitHub unreachable");
+  };
+  await refresh(1, down);
+  await refresh(1.5, down);
+  assert.equal(calls, 1);
+  await refresh(2, down);
+  assert.equal(calls, 2);
+});
+
+test("a run that does not ask GitHub still hides releases over a day old", async () => {
+  const refresh = await summaryWithInfluxOff();
+  await refresh(24.5, githubDown);
+  const { onDisk } = await refresh(25, async () => {
+    throw new Error("not asked within the hour");
+  });
+  assert.equal(onDisk.tokens.PRJ_PHONOMETRY_REL_CLASS, "prj-hide");
+});
+
+test("the day is counted from the last GitHub read, not from the summary", async () => {
+  const refresh = await summaryWithInfluxOff();
+  await refresh(30, async () => [
+    { repo: "phonometry", tag: "v4.1.0", ageDays: 1 },
+  ]);
+  const { onDisk } = await refresh(50, githubDown);
+  assert.equal(onDisk.tokens.PRJ_PHONOMETRY_REL_TAG, "v4.1.0");
 });
 
 test("writeProjectsSummary never leaves a .tmp file behind on success", async () => {
