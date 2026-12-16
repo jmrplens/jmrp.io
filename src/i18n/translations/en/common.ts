@@ -1155,6 +1155,8 @@ export const common = {
         "First place in a GitLab Hackathon, GitLab's contribution event for the wider community",
       gitlabCodebaseCustodianMeaning:
         "Cleaned up GitLab's codebase by removing dead code and paying down tech debt",
+      gitlabCiMedicMeaning:
+        "Fixed GitLab's broken master pipeline so everyone could keep shipping",
       gitlabPointsLink: "Points on GitLab's contributor platform",
       ledgerIntro:
         "One entry per project, most merged changes first. Each lists all its changes: merged ones first, then open ones, newest first within each.",
