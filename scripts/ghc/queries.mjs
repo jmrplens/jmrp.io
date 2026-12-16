@@ -106,7 +106,11 @@ function medianOf(values) {
  * the account's token, so an organization's private repository can come back
  * beside the public ones, and since ghchronicle 2.6.0 each row says so in
  * `private` (jmrplens/ghchronicle#79). A row written before 2.6.0 has no
- * `private` and is kept, as it was before the field existed.
+ * `private` and is kept, as it was before the field existed. Since 2.12.0
+ * the table also holds the discussions the account opened elsewhere
+ * (`kind = 'discussion'`); every reader below counts pull requests and
+ * issues, and the ledger maps any kind that is not `issue` to a pull
+ * request, so the CTE keeps those two kinds only.
  *
  * @returns {string} A `WITH ... r AS (...)` CTE prefix; `r` holds only
  *   `rn = 1` rows, and callers keep their `WHERE rn = 1` as a no-op guard.
@@ -118,6 +122,7 @@ function dedupedContributionsCte() {
     ) AS rn
     FROM gh_external_contribution
     WHERE time >= '2018-01-01' AND user = 'jmrplens'
+      AND kind IN ('pull_request', 'issue')
   ), r AS (
     SELECT * FROM r_all WHERE rn = 1 AND coalesce(private, false) = false
   )`;
@@ -571,7 +576,9 @@ const KNOWN_BOT_LOGINS = new Set(["codacy-badger", "fossabot"]);
  * `pull_request = 0 OR pull_request IS NULL` filter is wrong: in
  * `gh_issue`, `pull_request` holds the number of the PR that CLOSED the
  * issue, not a boolean flag, so it silently dropped every issue that was
- * resolved by a pull request. The fix removes that filter entirely.
+ * resolved by a pull request. The fix removes that filter entirely. Since
+ * ghchronicle 2.12.0 the author is the field `author_login` (on
+ * `gh_pull_request` too), no longer the tag `author`.
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
  * @returns {Promise<{repo: string, issues: number, people: number}[]>}
@@ -579,16 +586,16 @@ const KNOWN_BOT_LOGINS = new Set(["codacy-badger", "fossabot"]);
 export async function getCommunityIssueContributors(config) {
   // `codacy-badger` is excluded inline (not via KNOWN_BOT_LOGINS post-filter,
   // unlike getCommunityPrContributors below) because this query never
-  // selects `author`, only the aggregate counts: there is no per-row login
+  // selects `author_login`, only the aggregate counts: there is no per-row login
   // left to filter after the fact. Any FUTURE bot login this SQL misses must
   // be added here, in the WHERE clause, not to KNOWN_BOT_LOGINS.
   const sql = `SELECT repo, count(DISTINCT number) AS issues,
-      count(DISTINCT author) AS people
+      count(DISTINCT author_login) AS people
     FROM gh_issue
     WHERE time >= '2008-01-01' AND owner = '${OWNER}'
       AND repo IN (${sqlRepoList(ALL_ROSTER_REPOS)})
-      AND author <> '${OWNER}' AND author NOT LIKE '%[bot]' AND author NOT LIKE '%bot'
-      AND author <> 'codacy-badger'
+      AND author_login <> '${OWNER}' AND author_login NOT LIKE '%[bot]'
+      AND author_login NOT LIKE '%bot' AND author_login <> 'codacy-badger'
     GROUP BY repo`;
   const rows = await queryInflux(sql, config);
   return rows.map((row) => ({
@@ -614,13 +621,14 @@ export async function getCommunityPrContributors(config) {
   // PRs actually carry (verified 2026-09-26: Cloudflare-DNS-Updater's non-bot
   // PR authors are exactly Mikkel-Coder, alexandrewillame, honzahommer).
   const sql = `SELECT repo, count(DISTINCT number) AS prs,
-      count(DISTINCT author) AS people, string_agg(DISTINCT author, ',') AS authors
+      count(DISTINCT author_login) AS people,
+      string_agg(DISTINCT author_login, ',') AS authors
     FROM gh_pull_request
     WHERE time >= '2008-01-01' AND owner = '${OWNER}'
       AND repo IN (${sqlRepoList(ALL_ROSTER_REPOS)})
-      AND author <> '${OWNER}'
-      AND author NOT LIKE '%[bot]' AND author NOT LIKE '%bot'
-      AND author <> 'codacy-badger'
+      AND author_login <> '${OWNER}'
+      AND author_login NOT LIKE '%[bot]' AND author_login NOT LIKE '%bot'
+      AND author_login <> 'codacy-badger'
     GROUP BY repo`;
   const rows = await queryInflux(sql, config);
   return rows.map((row) => {
@@ -1004,7 +1012,9 @@ export async function getMaintenanceActiveDays(config, repos = ACTIVE_REPOS) {
 /**
  * Last commit BY THE OWNER (author filter mandatory: see `datos.md`, idea
  * 11's warning about `jmrplens/jmrplens`'s 2,646 automated profile-README
- * commits) per ACTIVE roster repo, from `gh_commit`.
+ * commits) per ACTIVE roster repo, from `gh_commit`. Since ghchronicle
+ * 2.12.0 the author is the field `commit_author`, no longer the tag
+ * `author`.
  *
  * `phonometry`'s history was rewritten (moved to the private
  * `phonometry-archive`), so `gh_commit` only covers it from 2026-09-18: use
@@ -1020,7 +1030,7 @@ export async function getLastOwnerCommit(config, repos = ACTIVE_REPOS) {
   const sql = `SELECT repo, max(time) AS last_commit
     FROM gh_commit
     WHERE time >= now() - INTERVAL '5000 days' AND owner = '${OWNER}'
-      AND author = '${OWNER}' AND repo IN (${roster})
+      AND commit_author = '${OWNER}' AND repo IN (${roster})
     GROUP BY repo ORDER BY last_commit DESC`;
   const rows = await queryInflux(sql, config);
   return rows.map((row) => ({
@@ -1032,7 +1042,9 @@ export async function getLastOwnerCommit(config, repos = ACTIVE_REPOS) {
 /**
  * Last owner ACTIVITY (push/merge/branch events, not raw commits) per
  * roster repo, from `gh_repo_activity`. Covers repos whose commit history
- * was rewritten (phonometry) where {@link getLastOwnerCommit} cannot.
+ * was rewritten (phonometry) where {@link getLastOwnerCommit} cannot. Since
+ * ghchronicle 2.12.0 the actor is the field `actor_login`, not the tag
+ * `actor`.
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
  * @param {readonly string[]} [repos] - Repos to query; defaults to
@@ -1041,7 +1053,7 @@ export async function getLastOwnerCommit(config, repos = ACTIVE_REPOS) {
  */
 export async function getLastOwnerActivity(config, repos = ACTIVE_REPOS) {
   const roster = sqlRepoList(repos);
-  const sql = `SELECT repo, max(CASE WHEN actor = '${OWNER}' THEN time END) AS last_owner_activity
+  const sql = `SELECT repo, max(CASE WHEN actor_login = '${OWNER}' THEN time END) AS last_owner_activity
     FROM gh_repo_activity
     WHERE time >= now() - INTERVAL '5000 days' AND owner = '${OWNER}' AND repo IN (${roster})
     GROUP BY repo`;
@@ -1058,7 +1070,9 @@ export async function getLastOwnerActivity(config, repos = ACTIVE_REPOS) {
 /**
  * Commits that landed on the DEFAULT branch of third-party (non-owner)
  * public repos, for the "commits landed upstream" summary (idea 13). Caller
- * classifies code vs. packaging/listing via `contributions.yaml`.
+ * classifies code vs. packaging/listing via `contributions.yaml`. Since
+ * ghchronicle 2.12.0 visibility is the boolean field `repo_private`, no
+ * longer the tag `private`.
  *
  * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
  * @returns {Promise<{fullName: string, commits: number, days: number,
@@ -1068,7 +1082,8 @@ export async function getUpstreamLandedCommits(config) {
   const sql = `SELECT full_name, sum(commits) AS commits, count(*) AS days,
       min(time) AS first_landed, max(time) AS last_landed
     FROM gh_contribution_day_repo
-    WHERE time >= '2008-01-01T00:00:00Z' AND own = 'false' AND private = 'false'
+    WHERE time >= '2008-01-01T00:00:00Z' AND own = 'false'
+      AND coalesce(repo_private, false) = false
     GROUP BY full_name ORDER BY last_landed DESC`;
   const rows = await queryInflux(sql, config);
   return rows.map((row) => ({

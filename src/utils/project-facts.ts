@@ -289,6 +289,12 @@ const GITLAB_AWARD_MEANING: Readonly<
     key: "pages.projectsContributions.gitlabCodebaseCustodianMeaning",
     points: false,
   },
+  // Awarded 2026-12-16 for fixing a broken master pipeline so everyone could
+  // keep shipping, in GitLab's words; a recognition, not a points threshold.
+  "gitlab-ci-medic": {
+    key: "pages.projectsContributions.gitlabCiMedicMeaning",
+    points: false,
+  },
 };
 
 /**
