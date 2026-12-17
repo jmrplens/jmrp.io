@@ -47,7 +47,9 @@ type: projects
 #   the standards they are, so it publishes 230 normative designations and
 #   121 further published sources; this copy follows. On 2026-11-16 it
 #   reached 1899 checks across the same 111 domains, and on 2026-12-12
-#   1905. The checker
+#   1905. By 2026-12-17 it ran 2014 checks across 112 domains, against the
+#   same 230 normative designations and 120 further published sources. The
+#   checker
 #   `node scripts/ci/check-software-drift.mjs` now exits 1 on a contradiction
 #   and runs in `pnpm verify` and in CI, so a stale copy fails the build
 #   instead of waiting for the next audit; read its report when it does.
@@ -285,13 +287,13 @@ projects:
       - { name: Octave band, wikidata: Q2270252 }
       - { name: Python, wikidata: Q28865 }
     summary:
-      en: "Acoustic measurement, analysis and prediction for Python: sound level metrology, psychoacoustics, room and building acoustics, materials, vibration, environmental and transport noise, underwater acoustics, electroacoustics and wave simulation, with 1905 CI-enforced conformance checks across 111 domains, against 230 normative designations and 121 further published sources."
-      es: "Medición, análisis y predicción acústica para Python: metrología de niveles sonoros, psicoacústica, acústica de salas y edificación, materiales, vibración, ruido ambiental y de transporte, acústica subacuática, electroacústica y simulación de ondas, con 1905 comprobaciones de conformidad en CI sobre 111 dominios, frente a 230 designaciones normativas y 121 fuentes publicadas adicionales."
+      en: "Acoustic measurement, analysis and prediction for Python: sound level metrology, psychoacoustics, room and building acoustics, materials, vibration, environmental and transport noise, underwater acoustics, electroacoustics and wave simulation, with 2014 CI-enforced conformance checks across 112 domains, against 230 normative designations and 120 further published sources."
+      es: "Medición, análisis y predicción acústica para Python: metrología de niveles sonoros, psicoacústica, acústica de salas y edificación, materiales, vibración, ruido ambiental y de transporte, acústica subacuática, electroacústica y simulación de ondas, con 2014 comprobaciones de conformidad en CI sobre 112 dominios, frente a 230 designaciones normativas y 120 fuentes publicadas adicionales."
     # Homepage card only (too long above for a card). Keep its figures in step
     # with `summary` when those change.
     cardSummary:
-      en: "Acoustic measurement, analysis and prediction for Python, with 1905 CI-enforced conformance checks across 111 domains, against 230 normative designations and 121 further published sources."
-      es: "Medición, análisis y predicción acústica para Python, con 1905 comprobaciones de conformidad en CI sobre 111 dominios, frente a 230 designaciones normativas y 121 fuentes publicadas adicionales."
+      en: "Acoustic measurement, analysis and prediction for Python, with 2014 CI-enforced conformance checks across 112 domains, against 230 normative designations and 120 further published sources."
+      es: "Medición, análisis y predicción acústica para Python, con 2014 comprobaciones de conformidad en CI sobre 112 dominios, frente a 230 designaciones normativas y 120 fuentes publicadas adicionales."
     # Verbatim the `alternateName` its docs site publishes on the shared
     # `#software` node, read 2026-11-03: the project shipped as PyOctaveBand
     # until 3.0.0, and older third-party references still use that name. The
