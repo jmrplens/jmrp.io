@@ -6,7 +6,7 @@ pages:
     visible: false
     items:
       - question: ¿Qué es jmrp.io?
-        answer: "El sitio personal de José Manuel Requena Plens, ingeniero de firmware y software en Valencia. Reúne su blog técnico sobre firmware, redes, autoalojamiento y seguridad, 17 herramientas que funcionan en el navegador (el inspector de certificados busca además el dominio en registros públicos de Certificate Transparency, y el analizador de cabeceras HTTP consulta la URL a través de un proxy de este sitio), su CV y publicaciones, y los servidores MCP públicos que sirve su homelab."
+        answer: "El sitio personal de José Manuel Requena Plens, ingeniero de firmware y software en Alicante. Reúne su blog técnico sobre firmware, redes, autoalojamiento y seguridad, 17 herramientas que funcionan en el navegador (el inspector de certificados busca además el dominio en registros públicos de Certificate Transparency, y el analizador de cabeceras HTTP consulta la URL a través de un proxy de este sitio), su CV y publicaciones, y los servidores MCP públicos que sirve su homelab."
       - question: ¿Qué puedo usar aquí sin cuenta?
         answer: "Todo. Las 17 herramientas (calculadora de hashes, generador de CSP, calculadora de subredes, generadores de configuración de WireGuard y nginx, entre otras) funcionan en el navegador, y solo el inspector de certificados y el analizador de cabeceras HTTP envían algo fuera: el dominio que el primero busca en registros públicos de Certificate Transparency y la URL que el segundo consulta a través de un proxy de este sitio. Cada artículo se publica en markdown en su propia URL más index.md, y los endpoints MCP de mcp.jmrp.io aceptan cualquier cliente MCP."
 

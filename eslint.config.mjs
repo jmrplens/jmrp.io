@@ -65,7 +65,7 @@ export default [
     rules: {
       ...eslintPluginUnicorn.configs.recommended.rules,
       "unicorn/prevent-abbreviations": "off", // Too strict (props, env, args, etc.)
-      // New in v66–v68; same spirit as prevent-abbreviations / readability — off.
+      // New in v66 to v68; same spirit as prevent-abbreviations / readability, so off.
       "unicorn/name-replacements": "off", // Too strict (btn, msg, i, e, el, fn, …)
       "unicorn/consistent-boolean-name": "off", // Opinionated is/has/can boolean naming
       "unicorn/max-nested-calls": "off", // Forces intermediate vars; hurts readability here
@@ -82,8 +82,8 @@ export default [
       "unicorn/prefer-minimal-ternary": "off", // stylistic
       "unicorn/prefer-hoisting-branch-code": "off", // stylistic
       "unicorn/prefer-simple-condition-first": "off", // v72: reorders && operands, clashing with intentional cheap-guard-first short-circuits (e.g. `import.meta.env.DEV &&`)
-      "unicorn/prefer-dom-node-html-methods": "off", // v72: .getHTML() serializes differently than .innerHTML — not a drop-in replacement
-      "unicorn/single-line-block-comment-style": "off", // v73: would expand the repo's idiomatic one-line JSDoc (`/** … */`) into multiline blocks — 782 purely stylistic hits
+      "unicorn/prefer-dom-node-html-methods": "off", // v72: .getHTML() serializes differently than .innerHTML: not a drop-in replacement
+      "unicorn/single-line-block-comment-style": "off", // v73: would expand the repo's idiomatic one-line JSDoc (`/** … */`) into multiline blocks: 782 purely stylistic hits
       // v76 (2026-09): five new stylistic rules, 122 hits between them, none a
       // defect. Rewriting if/else into ternaries or inverting guards is the kind
       // of churn a dependency bump must not carry; scoped off like their
@@ -122,6 +122,10 @@ export default [
       // call sites and a deployed Worker, churn a dependency bump must not
       // carry.
       "unicorn/prefer-options-parameter": "off",
+      // v81 (2026-12): wants every escape such as "\u{2191}" in a named
+      // constant. Its 144 hits are escapes this repository writes on purpose,
+      // so invisible and typographic characters can be read in the source.
+      "unicorn/no-magic-escape-sequences": "off",
       // Buffer.from(x, "base64") is standard Node and is the right type for the
       // crypto/fs (Buffer) flows in post-build; the Uint8Array.fromBase64 form
       // is adopted where it's a clean swap (scripts/preview-rss.mjs).
@@ -271,7 +275,7 @@ export default [
       // Stricter sibling of slow-regex (already off below); the flagged regexes
       // run on author content / CI input, not untrusted user input.
       "sonarjs/super-linear-regex": "off",
-      // Keep the guardrail but raise the bar — a couple of parsers sit just over
+      // Keep the guardrail but raise the bar: a couple of parsers sit just over
       // the default 15; refactoring them carries more risk than value.
       "sonarjs/cognitive-complexity": ["error", 30],
       // Forcing a click is a legitimate tool in our E2E (e.g. modal backdrops).
@@ -380,7 +384,7 @@ export default [
       // sonarjs v4.2 added no-fixed-wait-in-tests, flagging every
       // `waitForTimeout`. Fixed waits are deliberate in these E2E specs
       // (animation settle, debounce, hydration); rewriting ~55 to observable
-      // conditions is out of scope for a dependency bump — scoped off here
+      // conditions is out of scope for a dependency bump, so it is scoped off here
       // (after sonarjs.configs.recommended re-enables it globally).
       "sonarjs/no-fixed-wait-in-tests": "off",
       // sonarjs v4.2.1 added no-networkidle-wait. The 13 `networkidle` waits
@@ -403,8 +407,8 @@ export default [
       "scripts/utils/csp-filters.test.mjs",
     ],
     rules: {
-      // The published Google/Yandex crawler netblocks — and the production
-      // addresses the tests pin them against — are the data this module exists
+      // The published Google/Yandex crawler netblocks (and the production
+      // addresses the tests pin them against) are the data this module exists
       // to encode; there is nothing to externalize into configuration.
       "sonarjs/no-hardcoded-ip": "off",
     },

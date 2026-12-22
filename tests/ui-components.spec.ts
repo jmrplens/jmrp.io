@@ -126,8 +126,8 @@ test.describe("Mermaid Diagrams", () => {
     }
   });
 
-  // The build drops Mermaid's stylesheet, so a rule missing from Mermaid.astro
-  // fills connectors with black or makes labels outgrow their boxes.
+  // Mermaid sizes its boxes at build time, so a font or a rule missing from
+  // Mermaid.astro fills connectors with black or lets labels outgrow them.
   for (const path of [
     "/blog/003-implementing-content-security-policy-nginx/",
     "/es/blog/003-implementing-content-security-policy-nginx/",
@@ -143,25 +143,30 @@ test.describe("Mermaid Diagrams", () => {
       const problems = await drawings.evaluateAll((svgs) =>
         svgs.flatMap((svg) => {
           const found: string[] = [];
-          for (const link of svg.querySelectorAll(".flowchart-link")) {
+          for (const link of svg.querySelectorAll(
+            ":scope .flowchart-link path:not(.marker)",
+          )) {
             if (getComputedStyle(link).fill !== "none") {
               found.push(`${svg.id}: filled connector`);
             }
           }
-          for (const box of svg.querySelectorAll("foreignObject")) {
-            const label = box.firstElementChild;
-            if (!label) continue;
+          for (const box of svg.querySelectorAll("g.node, g.edgeLabel")) {
+            const label = box.querySelector("text");
+            const shape = box.querySelector<SVGGraphicsElement>("rect, path");
+            if (!label || !shape) continue;
+            const text = label.getBBox();
+            const area = shape.getBBox();
             if (
-              label.scrollHeight > box.height.baseVal.value + 1.5 ||
-              label.scrollWidth > box.width.baseVal.value + 1.5
+              text.width > area.width + 1.5 ||
+              text.height > area.height + 1.5
             ) {
               found.push(`${svg.id}: clipped "${label.textContent.trim()}"`);
             }
           }
-          for (const title of svg.querySelectorAll("g.cluster-label")) {
+          for (const title of svg.querySelectorAll("text.cluster-label")) {
             const area = title.getBoundingClientRect();
             for (const link of svg.querySelectorAll<SVGPathElement>(
-              ".flowchart-link",
+              ":scope .flowchart-link path:not(.marker)",
             )) {
               const matrix = link.getScreenCTM();
               if (!matrix) continue;

@@ -383,7 +383,7 @@ jobs:
       - name: SonarQube Scan
         # Only run when SONAR_TOKEN is configured
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v8
+        uses: SonarSource/sonarqube-scan-action@v9
         continue-on-error: true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -158,15 +158,6 @@ const computedAriaLabel =
     overflow-x: auto;
   }
 
-  /* Target the SVG directly */
-  .mermaid-content :global(svg) {
-    display: block;
-    max-width: 100%;
-    height: auto;
-    margin: 0 auto;
-    background-color: transparent !important;
-  }
-
   .mermaid-caption {
     margin-top: 0.75rem;
     font-size: var(--text-sm);
@@ -175,31 +166,21 @@ const computedAriaLabel =
     text-align: center;
   }
 
-  /* --- Structural rules the build drops with Mermaid's own stylesheet ---
-   * svg-styles.ts removes it because its colors override the site's. These are
-   * its rules that are not colors: without them connectors are filled black and
-   * labels outgrow the boxes Mermaid measured for them. */
+  /* Target the SVG directly. The font and size are the ones Mermaid measured
+   * with (see rehype-mermaid-svg.mjs and `fontSize` in astro.config.mjs): with
+   * any other, labels outgrow their boxes. */
+  .mermaid-content :global(svg) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
 
-  /* The font and size Mermaid measured with (see rehype-mermaid-svg.mjs) */
-  .mermaid-content :global(svg),
-  .mermaid-content :global(svg foreignObject div),
-  .mermaid-content :global(svg foreignObject span),
-  .mermaid-content :global(svg foreignObject p) {
     /* stylelint-disable-next-line declaration-property-value-disallowed-list -- must match the font Mermaid measured with */
     font-family: arial, sans-serif;
     font-size: 16px;
     line-height: 1.5;
     letter-spacing: normal;
-  }
-
-  .mermaid-content :global(svg foreignObject p) {
-    max-width: none;
-    margin: 0;
-    white-space: inherit;
-  }
-
-  .mermaid-content :global(svg .node .label text) {
-    text-anchor: middle;
+    background-color: transparent !important;
   }
 
   .mermaid-content :global(.flowchart-link) {
@@ -227,10 +208,7 @@ const computedAriaLabel =
   .mermaid-content :global(svg text),
   .mermaid-content :global(g.actor text),
   .mermaid-content :global(text.actor),
-  .mermaid-content :global(#actor text),
-  .mermaid-content :global(span.label),
-  .mermaid-content :global(.nodeLabel) {
-    color: var(--mermaid-text) !important; /* For HTML labels */
+  .mermaid-content :global(#actor text) {
     fill: var(--mermaid-text) !important;
     stroke: none !important; /* Remove unwanted text outlines */
   }
@@ -250,19 +228,10 @@ const computedAriaLabel =
     stroke: var(--mermaid-line) !important;
   }
 
-  /* Flowchart Edge Labels - Fix for dark mode visibility */
-  .mermaid-content :global(.edgeLabel) {
-    color: var(--mermaid-text) !important;
-    background-color: var(--mermaid-bg) !important;
-  }
-
-  .mermaid-content :global(.edgeLabel span) {
-    color: var(--mermaid-text) !important;
-    background-color: var(--mermaid-bg) !important;
-  }
-
+  /* Flowchart edge labels: the page's own background, without an outline */
   .mermaid-content :global(.edgeLabel rect) {
     fill: var(--mermaid-bg) !important;
+    stroke: none !important;
   }
 
   /* --- Flowchart Subgraphs/Clusters --- */
@@ -274,58 +243,6 @@ const computedAriaLabel =
   .mermaid-content :global(svg [class*="cluster"] > rect) {
     fill: var(--mermaid-secondary-bg) !important;
     stroke: var(--mermaid-border) !important;
-  }
-
-  /* Subgraph title text elements */
-  .mermaid-content :global(svg .cluster-label text),
-  .mermaid-content :global(svg .cluster-label tspan),
-  .mermaid-content :global(svg g.cluster-label text) {
-    fill: var(--mermaid-text) !important;
-  }
-
-  /* Subgraph title foreignObject (HTML labels) */
-  .mermaid-content :global(.cluster-label foreignObject) {
-    overflow: visible;
-  }
-
-  .mermaid-content :global(.cluster-label foreignObject div),
-  .mermaid-content :global(.cluster-label foreignObject span),
-  .mermaid-content :global(.cluster-label foreignObject p),
-  .mermaid-content :global(.cluster-label .nodeLabel) {
-    color: var(--mermaid-text) !important;
-    background-color: transparent !important;
-  }
-
-  /* Fix foreignObject labels (HTML-based) which Mermaid uses for edge labels */
-  .mermaid-content :global(.edgeLabel foreignObject) {
-    overflow: visible;
-  }
-
-  .mermaid-content :global(.edgeLabel foreignObject div) {
-    color: var(--mermaid-text) !important;
-    text-align: center;
-    background-color: var(--mermaid-bg) !important;
-
-    /* Floating label style - distinct from nodes. The halo is a shadow, not
-     * padding: padding would push the text out of the box Mermaid measured. */
-    border: none !important;
-    border-radius: 4px !important;
-    box-shadow: 0 0 0 3px var(--mermaid-bg) !important;
-  }
-
-  /* Fix p tags inside edgeLabel - Mermaid adds inline styles with white bg/text */
-  .mermaid-content :global(.edgeLabel p),
-  .mermaid-content :global(.edgeLabel foreignObject p),
-  .mermaid-content :global(.edgeLabel foreignObject div p) {
-    margin: 0 !important;
-    color: var(--mermaid-text) !important;
-    background-color: var(--mermaid-bg) !important;
-  }
-
-  /* Catch-all for any nested text elements in edge labels */
-  .mermaid-content :global(.edgeLabel *) {
-    color: var(--mermaid-text) !important;
-    background-color: var(--mermaid-bg) !important;
   }
 
   /* --- Sequence Diagram Specifics --- */
@@ -396,7 +313,9 @@ const computedAriaLabel =
   /* Ensure markers adapt to theme colors */
   .mermaid-content :global(marker path),
   .mermaid-content :global(marker polygon),
-  .mermaid-content :global(marker circle) {
+  .mermaid-content :global(marker circle),
+  .mermaid-content :global(path.marker),
+  .mermaid-content :global(.arrowhead) {
     fill: var(--mermaid-line) !important;
     stroke: var(--mermaid-line) !important;
   }
@@ -406,87 +325,73 @@ const computedAriaLabel =
   /* Overrides for custom classDefs in Markdown */
 
   /* Default Node */
-  .mermaid-content :global(.node.default > rect),
-  .mermaid-content :global(.node.default > polygon),
-  .mermaid-content :global(.node.default > circle) {
+  .mermaid-content :global(.node.default > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-bg) !important;
     stroke: var(--mermaid-border) !important;
   }
 
-  .mermaid-content :global(.node.default .nodeLabel) {
-    color: var(--mermaid-text) !important;
+  .mermaid-content :global(.node.default text) {
+    fill: var(--mermaid-text) !important;
   }
 
   /* Warning Node */
-  .mermaid-content :global(.node.warning > rect),
-  .mermaid-content :global(.node.warning > polygon),
-  .mermaid-content :global(.node.warning > circle) {
+  .mermaid-content :global(.node.warning > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-warning-fill) !important;
     stroke: var(--mermaid-warning-stroke) !important;
   }
 
-  .mermaid-content :global(.node.warning .nodeLabel) {
-    color: var(--mermaid-warning-text) !important;
+  .mermaid-content :global(.node.warning text) {
+    fill: var(--mermaid-warning-text) !important;
   }
 
   /* Danger Node */
-  .mermaid-content :global(.node.danger > rect),
-  .mermaid-content :global(.node.danger > polygon),
-  .mermaid-content :global(.node.danger > circle) {
+  .mermaid-content :global(.node.danger > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-danger-fill) !important;
     stroke: var(--mermaid-danger-stroke) !important;
   }
 
-  .mermaid-content :global(.node.danger .nodeLabel) {
-    color: var(--mermaid-danger-text) !important;
+  .mermaid-content :global(.node.danger text) {
+    fill: var(--mermaid-danger-text) !important;
   }
 
   /* Success Node */
-  .mermaid-content :global(.node.success > rect),
-  .mermaid-content :global(.node.success > polygon),
-  .mermaid-content :global(.node.success > circle) {
+  .mermaid-content :global(.node.success > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-success-fill) !important;
     stroke: var(--mermaid-success-stroke) !important;
   }
 
-  .mermaid-content :global(.node.success .nodeLabel) {
-    color: var(--mermaid-success-text) !important;
+  .mermaid-content :global(.node.success text) {
+    fill: var(--mermaid-success-text) !important;
   }
 
   /* Info Node */
-  .mermaid-content :global(.node.info > rect),
-  .mermaid-content :global(.node.info > polygon),
-  .mermaid-content :global(.node.info > circle) {
+  .mermaid-content :global(.node.info > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-info-fill) !important;
     stroke: var(--mermaid-info-stroke) !important;
   }
 
-  .mermaid-content :global(.node.info .nodeLabel) {
-    color: var(--mermaid-info-text) !important;
+  .mermaid-content :global(.node.info text) {
+    fill: var(--mermaid-info-text) !important;
   }
 
   /* Highlight Node */
-  .mermaid-content :global(.node.highlight > rect),
-  .mermaid-content :global(.node.highlight > polygon),
-  .mermaid-content :global(.node.highlight > circle) {
+  .mermaid-content :global(.node.highlight > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-highlight-fill) !important;
     stroke: var(--mermaid-highlight-stroke) !important;
   }
 
-  .mermaid-content :global(.node.highlight .nodeLabel) {
-    color: var(--mermaid-highlight-text) !important;
+  .mermaid-content :global(.node.highlight text) {
+    fill: var(--mermaid-highlight-text) !important;
   }
 
   /* Muted Node */
-  .mermaid-content :global(.node.muted > rect),
-  .mermaid-content :global(.node.muted > polygon),
-  .mermaid-content :global(.node.muted > circle) {
+  .mermaid-content :global(.node.muted > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-muted-fill) !important;
     stroke: var(--mermaid-muted-stroke) !important;
   }
 
-  .mermaid-content :global(.node.muted .nodeLabel) {
-    color: var(--mermaid-muted-text) !important;
+  .mermaid-content :global(.node.muted text) {
+    fill: var(--mermaid-muted-text) !important;
   }
 
   /*
@@ -494,91 +399,79 @@ const computedAriaLabel =
    * Intentionally reuses highlight color variables to provide a semantic
    * alternative class name while maintaining visual consistency.
    */
-  .mermaid-content :global(.node.primary > rect),
-  .mermaid-content :global(.node.primary > polygon),
-  .mermaid-content :global(.node.primary > circle) {
+  .mermaid-content :global(.node.primary > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-highlight-fill) !important;
     stroke: var(--mermaid-highlight-stroke) !important;
   }
 
-  .mermaid-content :global(.node.primary .nodeLabel) {
-    color: var(--mermaid-highlight-text) !important;
+  .mermaid-content :global(.node.primary text) {
+    fill: var(--mermaid-highlight-text) !important;
   }
 
   /* Secondary Node (subtle/muted) */
-  .mermaid-content :global(.node.secondary > rect),
-  .mermaid-content :global(.node.secondary > polygon),
-  .mermaid-content :global(.node.secondary > circle) {
+  .mermaid-content :global(.node.secondary > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-tertiary-bg) !important;
     stroke: var(--mermaid-border) !important;
   }
 
-  .mermaid-content :global(.node.secondary .nodeLabel) {
-    color: var(--mermaid-text) !important;
+  .mermaid-content :global(.node.secondary text) {
+    fill: var(--mermaid-text) !important;
   }
 
   /* CSP Policy Node (represents the CSP header/rules) */
-  .mermaid-content :global(.node.cspPolicy > rect),
-  .mermaid-content :global(.node.cspPolicy > polygon),
-  .mermaid-content :global(.node.cspPolicy > circle) {
+  .mermaid-content :global(.node.cspPolicy > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-info-fill) !important;
     stroke: var(--mermaid-info-stroke) !important;
     stroke-width: 2px !important;
   }
 
-  .mermaid-content :global(.node.cspPolicy .nodeLabel) {
-    color: var(--mermaid-info-text) !important;
+  .mermaid-content :global(.node.cspPolicy text) {
+    fill: var(--mermaid-info-text) !important;
   }
 
   /* CSP Trusted Node (for allowed/trusted scripts) - uses success */
-  .mermaid-content :global(.node.cspTrusted > rect),
-  .mermaid-content :global(.node.cspTrusted > polygon),
-  .mermaid-content :global(.node.cspTrusted > circle) {
+  .mermaid-content
+    :global(.node.cspTrusted > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-success-fill) !important;
     stroke: var(--mermaid-success-stroke) !important;
   }
 
-  .mermaid-content :global(.node.cspTrusted .nodeLabel) {
-    color: var(--mermaid-success-text) !important;
+  .mermaid-content :global(.node.cspTrusted text) {
+    fill: var(--mermaid-success-text) !important;
   }
 
   /* CSP Blocked Node (for blocked/rejected scripts) - uses danger */
-  .mermaid-content :global(.node.cspBlocked > rect),
-  .mermaid-content :global(.node.cspBlocked > polygon),
-  .mermaid-content :global(.node.cspBlocked > circle) {
+  .mermaid-content
+    :global(.node.cspBlocked > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-danger-fill) !important;
     stroke: var(--mermaid-danger-stroke) !important;
   }
 
-  .mermaid-content :global(.node.cspBlocked .nodeLabel) {
-    color: var(--mermaid-danger-text) !important;
+  .mermaid-content :global(.node.cspBlocked text) {
+    fill: var(--mermaid-danger-text) !important;
   }
 
   /* Attacker Node (special styling for malicious actors) */
-  .mermaid-content :global(.node.attacker > rect),
-  .mermaid-content :global(.node.attacker > polygon),
-  .mermaid-content :global(.node.attacker > circle) {
+  .mermaid-content :global(.node.attacker > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-attacker-fill) !important;
     stroke: var(--mermaid-attacker-stroke) !important;
     stroke-width: 2px !important;
     stroke-dasharray: 5 3 !important;
   }
 
-  .mermaid-content :global(.node.attacker .nodeLabel) {
-    color: var(--mermaid-attacker-text) !important;
+  .mermaid-content :global(.node.attacker text) {
+    fill: var(--mermaid-attacker-text) !important;
   }
 
   /* Nonce Node (special styling for nonce values) */
-  .mermaid-content :global(.node.nonce > rect),
-  .mermaid-content :global(.node.nonce > polygon),
-  .mermaid-content :global(.node.nonce > circle) {
+  .mermaid-content :global(.node.nonce > :is(rect, polygon, circle, path)) {
     fill: var(--mermaid-secondary-bg) !important;
     stroke: var(--mermaid-highlight-stroke) !important;
     stroke-width: 2px !important;
     stroke-dasharray: 8 4 !important;
   }
 
-  .mermaid-content :global(.node.nonce .nodeLabel) {
-    color: var(--mermaid-highlight-stroke) !important;
+  .mermaid-content :global(.node.nonce text) {
+    fill: var(--mermaid-highlight-stroke) !important;
   }
 </style>
