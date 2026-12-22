@@ -304,7 +304,7 @@ test.describe("Timestamp Converter", () => {
 
     // Results should show date information including the current year
     const containerText = await container.textContent();
-    const currentYear = new Date().getFullYear().toString();
+    const currentYear = String(new Date().getFullYear());
     expect(containerText).toContain(currentYear);
   });
 });

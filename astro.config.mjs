@@ -382,7 +382,7 @@ export default defineConfig({
           {
             mermaidConfig: {
               theme: "base",
-              // Mermaid 12 lays flowcharts out with ELK unless told otherwise.
+              // Mermaid lays flowcharts out with ELK unless told otherwise.
               // Dagre keeps siblings in the order the source lists them (ELK
               // put "Client N" before "Client 1"), and with this spacing no
               // diagram's text came out smaller than it was under Mermaid 11.
@@ -390,13 +390,21 @@ export default defineConfig({
               flowchart: {
                 rankSpacing: 40,
                 nodeSpacing: 40,
+                // Mermaid 12's default. 13 wraps earlier, which narrows the boxes
+                // and leaves subgraph titles no room beside the arrows.
+                wrappingWidth: 200,
                 // Room for arrowheads below a subgraph title. A top margin
                 // would push nested titles under the inner box.
                 subGraphTitleMargin: { top: 0, bottom: 12 },
               },
-              // Mermaid 12 leaves 41 px empty below sequence diagrams.
-              sequence: { bottomMarginAdj: -30 },
               themeVariables: {
+                // Mermaid 13 measures and draws at 14px by default. Mermaid.astro
+                // sets the same 16px on the page.
+                fontSize: "16px",
+                // Two Mermaid 13 looks the site does without: a drop shadow under
+                // every box, and 2px outlines and connectors.
+                dropShadow: "none",
+                strokeWidth: 1,
                 // --- LIGHT MODE Defaults (GitHub Light Style) ---
                 // These serve as the base for the SVG generation.
                 // CSS Variables in Mermaid.astro will override these at runtime for Dark Mode.

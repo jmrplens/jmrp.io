@@ -35,7 +35,9 @@ const BLANK_PAGE =
 /**
  * Moves every subgraph title an arrow runs through to the nearest free spot
  * on its line, if there is one. Mermaid centers titles, and an arrow into a
- * subgraph usually enters at the center too.
+ * subgraph usually enters at the center too. When the box is too narrow for
+ * a free spot, its left side moves out just enough to make one, unless that
+ * would touch another box or an arrow, or leave the drawing.
  *
  * Runs INSIDE the browser page, like `renderInPage`, so it cannot use anything
  * from this module's scope either.
@@ -47,7 +49,9 @@ function clearTitles(svg) {
   const reach = 6;
   const inset = 8;
   const points = [];
-  for (const path of svg.querySelectorAll("path.flowchart-link")) {
+  for (const path of svg.querySelectorAll(
+    ":scope .flowchart-link path:not(.marker)",
+  )) {
     const matrix = path.getCTM();
     const length = path.getTotalLength();
     for (let at = 0; at <= length; at += 2) {
@@ -64,17 +68,45 @@ function clearTitles(svg) {
       height: height * d,
     };
   };
-  const titles = [...svg.querySelectorAll("g.cluster-label")].filter((title) =>
-    title.textContent.trim(),
+  const titles = [...svg.querySelectorAll("text.cluster-label")].filter(
+    (title) => title.textContent.trim(),
   );
   const obstacles = [
     ...svg.querySelectorAll("g.node, g.edgeLabel"),
     ...titles,
   ].map((element) => ({ element, box: boxOf(element) }));
 
+  const rects = [...svg.querySelectorAll(":scope g.cluster > rect")];
+  const canWiden = (rect, strip) =>
+    strip.x >= 0 &&
+    points.every(
+      (point) =>
+        point.x < strip.x ||
+        point.x > strip.x + strip.width ||
+        point.y < strip.y ||
+        point.y > strip.y + strip.height,
+    ) &&
+    [
+      ...rects.filter((other) => other !== rect).map((other) => boxOf(other)),
+      ...obstacles.map(({ box }) => box),
+    ].every((other) => {
+      const isApart =
+        other.x >= strip.x + strip.width ||
+        other.x + other.width <= strip.x ||
+        other.y >= strip.y + strip.height ||
+        other.y + other.height <= strip.y;
+      const isAround =
+        other.x < strip.x &&
+        other.x + other.width >= strip.x + strip.width &&
+        other.y <= strip.y &&
+        other.y + other.height >= strip.y + strip.height;
+      return isApart || isAround;
+    });
+
   for (const title of titles) {
     const box = boxOf(title);
-    const frame = boxOf(title.parentElement.querySelector("rect"));
+    const rect = title.parentElement.querySelector("rect");
+    const frame = boxOf(rect);
     const isFree = (x) =>
       points.every(
         (point) =>
@@ -101,9 +133,18 @@ function clearTitles(svg) {
     const spots = [];
     for (let x = first; x <= last; x += 2) spots.push(x);
     spots.sort((p, q) => Math.abs(p - box.x) - Math.abs(q - box.x));
-    const free = spots.find((x) => isFree(x));
-    if (free === undefined) continue;
     const { a } = title.getCTM();
+    let free = spots.find((x) => isFree(x));
+    for (let x = first - 2; free === undefined && x >= 0; x -= 2) {
+      if (!isFree(x)) continue;
+      const added = first - x;
+      const strip = { ...frame, x: frame.x - added, width: added };
+      if (!canWiden(rect, strip)) break;
+      rect.x.baseVal.value -= added / a;
+      rect.width.baseVal.value += added / a;
+      free = x;
+    }
+    if (free === undefined) continue;
     const move = svg.createSVGTransform();
     move.setTranslate((free - box.x) / a, 0);
     title.transform.baseVal.appendItem(move);
@@ -139,6 +180,10 @@ async function renderInPage({ diagrams, config }) {
       container.innerHTML = svg;
       const element = container.querySelector("svg");
       globalThis.clearTitles(element);
+      // Mermaid 13 says `img`, which hides the labels from screen readers and
+      // needs a name of its own. The figure around it has the name, so the
+      // drawing keeps the role Mermaid 12 gave it.
+      element.setAttribute("role", "graphics-document document");
       // Serialized as XML so the tags inside labels (`<br>`) come out closed.
       return { svg: new XMLSerializer().serializeToString(element) };
     } catch (error) {

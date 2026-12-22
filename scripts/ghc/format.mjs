@@ -85,7 +85,7 @@ const DASH = "\u{2014}";
 function groupThousands(value, locale) {
   const rounded = Math.round(value);
   const sign = rounded < 0 ? "-" : "";
-  const digits = Math.abs(rounded).toString();
+  const digits = String(Math.abs(rounded));
   const separator = locale === "es" ? "." : ",";
   // Group from the right in threes; a loop instead of the usual
   // lookahead regex, which backtracks super-linearly on long inputs.

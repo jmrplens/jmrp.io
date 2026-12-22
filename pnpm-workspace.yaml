@@ -35,27 +35,20 @@ overrides:
   "lodash-es": ">=4.17.23"
   "@vercel/blob": ">=2.2.0"
   "path-to-regexp": ">=6.3.0"
-  "shiki": "^4.6.0"
+  "shiki": "^4.8.1"
   # Scoped (range-selector) overrides: only the vulnerable instances are
   # remapped, so old-major consumers (minimatch's brace-expansion@1, eslint's
   # ajv@6) keep the version they were built against.
-  "brace-expansion@>=4.0.0 <5.0.9": ">=5.0.9"
   "ajv@>=7.0.0 <8.18.0": ">=8.18.0"
   "esbuild@>=0.27.3 <0.28.1": ">=0.28.1"
   "fast-uri@>=3.0.0 <3.1.5": ">=3.1.5"
   "undici@>=6.0.0 <6.28.0": "^6.28.0"
   "source-map-js@>=1.0.0 <1.2.2": ">=1.2.2"
   # GHSA-mrhx-c7xc-m3w5 (2026-10-23): every zod 4 below 4.6.6 moves to the
-  # fix within the same major; the zod 3 copies are covered in auditConfig.
+  # fix within the same major; the zod 3 copies are covered in audit.ignore.
   "zod@>=4.0.0 <4.6.6": "^4.6.6"
-  # @opentelemetry/api 1.10.0 is newer than @opentelemetry/core 2.12 accepts
-  # (peer `>=1.0.0 <1.10.0`); both come from @sentry/node inside lighthouse,
-  # which asks for api ^1.9.1. Drop once core accepts 1.10 or sentry moves to
-  # core 3. Added 2026-10-24.
-  "@opentelemetry/api": "~1.9.1"
-  "eslint": "^10.16.0"
-  "vite": "^8.4.1"
-  "@astrojs/markdown-remark>smol-toml": "^1.8.0"
+  "eslint": "^10.17.0"
+  "vite": "^8.4.5"
   "@astrojs/yaml2ts>yaml": "^2.8.3"
   # tar 8 (2026-12): the late-November tar advisories are fixed only in
   # 8.0.x (GHSA-ph3c-p786-j4rp, GHSA-p96f-8xj2-g85p and others). Every tar 7
@@ -68,7 +61,6 @@ overrides:
   "@rollup/pluginutils@^4>picomatch": "^2.3.2"
   "@rollup/pluginutils@^5>picomatch": "^4.0.4"
   "@vercel/backends>srvx": "^0.11.13"
-  "@vercel/blob>undici": "^6.28.0"
   # vercel 65.9 moved the CLI into @vercel/cli-support, which pins the same
   # undici 5.29.0 and smol-toml 1.5.2 the vercel> entries below lift.
   "@vercel/cli-support>smol-toml": "^1.9.1"
@@ -78,8 +70,7 @@ overrides:
   # floor for the other @vercel packages.
   "@vercel/container>tar": "^8.0.5"
   "@vercel/container>smol-toml": "^1.8.0"
-  # satori and its opentype.js pin fflate ^0.7.3; 0.7.5 is the patched 0.7.
-  "satori>fflate": "^0.7.5"
+  # satori's opentype.js pins fflate ^0.7.3; 0.7.5 is the patched 0.7.
   "@shuding/opentype.js>fflate": "^0.7.5"
   # GHSA-c475-qrg2-pj4r (high): only basic-ftp 6.2.1 is patched, and get-uri
   # (latest 8.0.1 included) still asks for ^5.3.1. Dev-only chain
@@ -88,12 +79,6 @@ overrides:
   # only calls access/lastMod/list/downloadTo, which are unchanged. Drop this
   # entry once get-uri depends on basic-ftp ^6.2.1.
   "get-uri>basic-ftp": "^6.2.1"
-  # @lhci/cli 0.16.0 still asks for proxy-agent ^6.5.0, while puppeteer 25.17's
-  # @puppeteer/browsers 3.2.7 declares it as an optional peer >=8.0.1 and
-  # picks up whichever copy is installed. Both only `new ProxyAgent()`, which
-  # 8.x keeps; 8.x is ESM-only, and lhci's require() loads it on Node 24.
-  # Drop once @lhci/cli asks for ^8.
-  "@lhci/cli>proxy-agent": "^8.0.2"
   # cheerio 1.2.0, the latest, still asks for encoding-sniffer ^0.2.1, whose
   # whatwg-encoding is deprecated and makes every install warn. 1.0 swaps it
   # for @exodus/bytes and keeps decodeBuffer and DecodeStream, the two names
@@ -123,10 +108,15 @@ overrides:
   "@vercel/python-analysis>minimatch": "^11.0.1"
   "@vercel/python-analysis>smol-toml": "^1.8.0"
   "@vercel/rust>smol-toml": "^1.8.0"
-  "@vercel/sandbox>undici": "^7.24.0"
   "anymatch>picomatch": "^2.3.2"
   "astro>smol-toml": "^1.8.0"
   "cheerio>undici": "^7.24.0"
+  # parse5 7 has a high advisory (denial of service through low-surrogate
+  # pairing) fixed only in 8.1.1. Its three consumers all come with cheerio
+  # 1.2.0, the latest. Drop once cheerio asks for parse5 ^8. Added 2026-12-22.
+  "parse5@>=7.0.0 <8.1.1": "^8.1.1"
+  # node-semver ReDoS (moderate), pinned by packages inside the vercel CLI.
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"
   "fdir>picomatch": "^4.0.4"
   "flat-cache>flatted": "^3.4.2"
   "micromatch>picomatch": "^2.3.2"
@@ -137,12 +127,8 @@ overrides:
   "tinyglobby>picomatch": "^4.0.4"
   "yaml-language-server>yaml": "^2.8.3"
 
-peerDependencyRules:
-  allowedVersions:
-    eslint: ">=10"
-
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # Published 2026-09-18 with no patched release: the latest braces (3.0.3)
     # is inside the vulnerable range, and it is not reachable here. Remove
     # the entry as soon as a fixed version ships, and reassess if the path

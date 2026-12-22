@@ -1,7 +1,7 @@
 # CLAUDE.md - AI Context for jmrp.io
 
 > **Purpose**: Comprehensive context for Claude, Copilot, Gemini, and other AI agents working on this codebase.
-> **Last verified**: December 2026 (Astro 7.4.13, Vite 8.3 / Rolldown, UnoCSS 66.13.0, pnpm 12.26, Node 26 LTS, Python 3.15 via pyenv)
+> **Last verified**: December 2026 (Astro 7.5.3, Vite 8.4 / Rolldown, UnoCSS 66.14.0, pnpm 12.30, Node 26 LTS, Python 3.15 via pyenv)
 
 ## Project Overview
 
@@ -30,16 +30,16 @@
 
 | Layer           | Technology               | Version        |
 | --------------- | ------------------------ | -------------- |
-| Framework       | Astro                    | 7.4.13         |
-| Bundler         | Vite (Rolldown)          | ^8.3.8         |
-| Content         | MDX                      | 8.1.6          |
-| Styling         | UnoCSS (presetWind4)     | ^66.13.0       |
-| Islands         | Preact                   | ^11.2.0        |
-| Diagrams        | Mermaid (drawn at build time by `scripts/rehype-mermaid-svg.mjs`) | ^12.4.1 |
-| Syntax          | Shiki                    | ^4.6.0         |
-| Testing         | Playwright + Axe-core    | ^1.65.1 / ^4.14.1 |
+| Framework       | Astro                    | 7.5.3          |
+| Bundler         | Vite (Rolldown)          | ^8.4.5         |
+| Content         | MDX                      | 8.2.1          |
+| Styling         | UnoCSS (presetWind4)     | ^66.14.0       |
+| Islands         | Preact                   | ^11.3.0        |
+| Diagrams        | Mermaid (drawn at build time by `scripts/rehype-mermaid-svg.mjs`) | ^13.0.0 |
+| Syntax          | Shiki                    | ^4.8.1         |
+| Testing         | Playwright + Axe-core    | ^1.66.1 / ^4.14.1 |
 | Icons           | Iconify (12 collections) | @iconify-json/* |
-| Package Manager | pnpm (corepack)          | 12.26          |
+| Package Manager | pnpm (corepack)          | 12.30          |
 | Node            | Host and CI: `.nvmrc`    | 26 LTS (floor >=24) |
 | Python          | pyenv, `.python-version` | 3.15.2 (`scripts/requirements.txt`) |
 
