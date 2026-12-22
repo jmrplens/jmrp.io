@@ -268,7 +268,7 @@ hero:
   title: "Hi, I'm José Manuel."
   subtitle: "Embedded Firmware & Software Engineer. <br>Bridging the gap between <strong>firmware</strong>, software, and applied research."
   bio:
-    - "I'm José Manuel Requena Plens, a firmware and software engineer based in Alicante, Spain, specializing in embedded firmware (C/C++, STM32/ESP32), industrial communications and test automation. My path runs from academic research in acoustics to industrial firmware development, and that breadth is what motivates me the most."
+    - "I'm José Manuel Requena Plens, a firmware and software engineer based in Alicante, Spain, specializing in embedded firmware (C/C++, STM32/ESP32), industrial communications and test automation. My path runs from academic research in acoustics to solar inverter firmware and, today, to verifying flight software for space launchers at PLD Space, and that breadth is what motivates me the most."
     - "I thrive on integrating hardware and software end to end. I'm an active Open Source contributor whose tools are used by developers around the world, and a passionate self-hoster. My homelab serves this site and the <a href='https://mcp.jmrp.io/' target='_blank' rel='external noopener noreferrer' class='external-link' aria-label='public MCP servers (opens in new tab)'>public MCP servers</a> anyone can point an AI client at. <a href='/cv/'>Check out my CV</a> to see the full journey."
 
 featured_projects:
