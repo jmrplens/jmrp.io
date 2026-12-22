@@ -45,7 +45,7 @@ overrides:
   "undici@>=6.0.0 <6.28.0": "^6.28.0"
   "source-map-js@>=1.0.0 <1.2.2": ">=1.2.2"
   # GHSA-mrhx-c7xc-m3w5 (2026-10-23): every zod 4 below 4.6.6 moves to the
-  # fix within the same major; the zod 3 copies are covered in auditConfig.
+  # fix within the same major; the zod 3 copies are covered in audit.ignore.
   "zod@>=4.0.0 <4.6.6": "^4.6.6"
   "eslint": "^10.17.0"
   "vite": "^8.4.5"
@@ -127,12 +127,8 @@ overrides:
   "tinyglobby>picomatch": "^4.0.4"
   "yaml-language-server>yaml": "^2.8.3"
 
-peerDependencyRules:
-  allowedVersions:
-    eslint: ">=10"
-
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # Published 2026-09-18 with no patched release: the latest braces (3.0.3)
     # is inside the vulnerable range, and it is not reachable here. Remove
     # the entry as soon as a fixed version ships, and reassess if the path

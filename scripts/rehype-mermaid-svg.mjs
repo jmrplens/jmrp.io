@@ -37,7 +37,7 @@ const BLANK_PAGE =
  * on its line, if there is one. Mermaid centers titles, and an arrow into a
  * subgraph usually enters at the center too. When the box is too narrow for
  * a free spot, its left side moves out just enough to make one, unless that
- * would touch another box or leave the drawing.
+ * would touch another box or an arrow, or leave the drawing.
  *
  * Runs INSIDE the browser page, like `renderInPage`, so it cannot use anything
  * from this module's scope either.
@@ -79,6 +79,13 @@ function clearTitles(svg) {
   const rects = [...svg.querySelectorAll(":scope g.cluster > rect")];
   const canWiden = (rect, strip) =>
     strip.x >= 0 &&
+    points.every(
+      (point) =>
+        point.x < strip.x ||
+        point.x > strip.x + strip.width ||
+        point.y < strip.y ||
+        point.y > strip.y + strip.height,
+    ) &&
     [
       ...rects.filter((other) => other !== rect).map((other) => boxOf(other)),
       ...obstacles.map(({ box }) => box),
@@ -90,6 +97,7 @@ function clearTitles(svg) {
         other.y + other.height <= strip.y;
       const isAround =
         other.x < strip.x &&
+        other.x + other.width >= strip.x + strip.width &&
         other.y <= strip.y &&
         other.y + other.height >= strip.y + strip.height;
       return isApart || isAround;
@@ -172,6 +180,10 @@ async function renderInPage({ diagrams, config }) {
       container.innerHTML = svg;
       const element = container.querySelector("svg");
       globalThis.clearTitles(element);
+      // Mermaid 13 says `img`, which hides the labels from screen readers and
+      // needs a name of its own. The figure around it has the name, so the
+      // drawing keeps the role Mermaid 12 gave it.
+      element.setAttribute("role", "graphics-document document");
       // Serialized as XML so the tags inside labels (`<br>`) come out closed.
       return { svg: new XMLSerializer().serializeToString(element) };
     } catch (error) {

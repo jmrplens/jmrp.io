@@ -436,7 +436,7 @@ jobs:
         # 1. JSON formatter with || true: Always produce a best-effort JSON report for dashboard
         # 2. Stylish formatter (no || true): This run determines workflow pass/fail
         run: |
-          pnpm exec html-validate -c .htmlvalidate.json --formatter json dist > html-validation.json 2>&1 || true
+          pnpm exec html-validate -c .htmlvalidate.json --formatter json dist > html-validation.json || true
           pnpm exec html-validate -c .htmlvalidate.json --formatter stylish dist 2>&1 | tee html-validation.log
           node scripts/ci/generate-html-validation-report.mjs
       - name: Upload HTML log
