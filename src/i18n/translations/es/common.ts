@@ -431,7 +431,7 @@ export const common = {
       heroSubtitle:
         "Ingeniero de Firmware y Software. <br>Tendiendo puentes entre el <strong>firmware</strong>, el software y la I+D.",
       heroBio1:
-        "Soy José Manuel Requena Plens, ingeniero de firmware y software en Alicante, especializado en firmware embebido (C/C++, STM32/ESP32), comunicaciones industriales y automatización de pruebas. Mi trayectoria va de la investigación académica en acústica al desarrollo de firmware industrial, y esa amplitud es lo que más me motiva.",
+        "Soy José Manuel Requena Plens, ingeniero de firmware y software en Alicante, especializado en firmware embebido (C/C++, STM32/ESP32), comunicaciones industriales y automatización de pruebas. Mi trayectoria va de la investigación académica en acústica al firmware de inversores solares y, hoy, a la verificación de software de vuelo para lanzadores espaciales en PLD Space, y esa amplitud es lo que más me motiva.",
       heroBio2:
         "Disfruto integrando hardware y software de principio a fin. Contribuyo activamente al Open Source, con herramientas usadas por desarrolladores de todo el mundo, y soy un apasionado del self-hosting. Mi homelab sirve este sitio y los <a href='https://mcp.jmrp.io/es/' target='_blank' rel='external noopener noreferrer' class='external-link' aria-label='servidores MCP públicos (se abre en nueva pestaña)'>servidores MCP públicos</a> a los que cualquiera puede conectar un cliente de IA. <a href='/es/cv/'>Consulta mi CV</a> para ver la trayectoria completa.",
       viewCV: "Ver CV",

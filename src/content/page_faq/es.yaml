@@ -14,7 +14,7 @@ pages:
     visible: true
     items:
       - question: ¿Quién es José Manuel Requena Plens?
-        answer: "Ingeniero de firmware y software en Valencia, con base en I+D en acústica: Ingeniería de Telecomunicación, Máster en Ingeniería Acústica y cuatro años de investigación predoctoral en la UPV (de 2019 a 2023). Entre 2023 y 2026 desarrolló firmware embebido industrial en C sobre STM32 y FreeRTOS para inversores solares y baterías, y mantiene {ownRepos} repositorios públicos propios en GitHub. Desde noviembre de 2026 es Ingeniero de Verificación y Validación (V&V) de Software de Vuelo en PLD Space."
+        answer: "Ingeniero de firmware y software en Alicante, con base en I+D en acústica: Ingeniería de Telecomunicación, Máster en Ingeniería Acústica y cuatro años de investigación predoctoral en la UPV (de 2019 a 2023). Entre 2023 y 2026 desarrolló firmware embebido industrial en C sobre STM32 y FreeRTOS para inversores solares y baterías, y mantiene {ownRepos} repositorios públicos propios en GitHub. Desde noviembre de 2026 es Ingeniero de Verificación y Validación (V&V) de Software de Vuelo en PLD Space."
       - question: ¿Qué software mantiene?
         answer: "Varios servidores Model Context Protocol en Go (entre ellos gitlab-mcp-server, que expone más de 850 acciones de GitLab, y libgen-mcp), phonometry (biblioteca de acústica para Python conforme a normas), cs-routeros-bouncer (bouncer de CrowdSec para MikroTik RouterOS), Cloudflare-DNS-Updater, las 17 herramientas web de este sitio y Kleidos, un gestor de contraseñas hardware en C++ con nueve variantes para dispositivos distintos, cada uno con su pantalla y sus botones, y el origen de la serie de firmware de este blog."
         links:
