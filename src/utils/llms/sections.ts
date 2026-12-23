@@ -125,13 +125,13 @@ export const PROFILE_SECTIONS: {
     en: {
       title: "Open-source contributions",
       lines: [
-        `A build-time snapshot (${CONTRIBUTIONS_DATE}) of the author's work on GitHub and GitLab projects he does not maintain: code and documentation pull and merge requests grouped by project, the security advisories and issues he reported, achievements on GitHub and GitLab, and accepted GitHub Discussions answers. The figures come from the author's own GitHub collector (ghchronicle) and the GitLab API, and each item links to its pull request, merge request or thread. Full page: ${CONTRIBUTIONS_URL}`,
+        `A build-time snapshot (${CONTRIBUTIONS_DATE}) of the author's work on GitHub and GitLab projects he does not maintain: code and documentation pull and merge requests grouped by project, the security advisories and issues he reported, achievements on GitHub and GitLab, and accepted GitHub Discussions answers. The figures come from the author's own GitHub collector (ghchronicle) and the GitLab API, and each item links to its pull request, merge request, advisory or thread. Full page: ${CONTRIBUTIONS_URL}`,
       ],
     },
     es: {
       title: "Aportaciones open source",
       lines: [
-        `Instantánea del build (${CONTRIBUTIONS_DATE}) del trabajo del autor en proyectos de GitHub y GitLab que no mantiene: pull requests y merge requests de código y documentación agrupadas por proyecto, los avisos de seguridad y las issues que ha reportado, logros en GitHub y GitLab y respuestas aceptadas en GitHub Discussions. Las cifras salen del recolector de GitHub del propio autor (ghchronicle) y de la API de GitLab, y cada elemento enlaza a su pull request, merge request o hilo. Página completa: ${CONTRIBUTIONS_URL}`,
+        `Instantánea del build (${CONTRIBUTIONS_DATE}) del trabajo del autor en proyectos de GitHub y GitLab que no mantiene: pull requests y merge requests de código y documentación agrupadas por proyecto, los avisos de seguridad y las issues que ha reportado, logros en GitHub y GitLab y respuestas aceptadas en GitHub Discussions. Las cifras salen del recolector de GitHub del propio autor (ghchronicle) y de la API de GitLab, y cada elemento enlaza a su pull request, merge request, aviso o hilo. Página completa: ${CONTRIBUTIONS_URL}`,
       ],
     },
   },
