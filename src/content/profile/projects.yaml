@@ -140,7 +140,6 @@ projects:
       - https://www.pulsemcp.com/servers/jmrplens-gitlab
       - https://mcpservers.org/servers/jmrplens/gitlab-mcp-server
       - https://pickmcp.com/servers/jmrplens/gitlab-mcp-server
-      - https://mcpvault.io/servers/gitlab-mcp-server
       # MCP Toplist keys its pages by MCP Registry name, so the slug is the
       # `registryId` above with its slash percent-encoded. The maintainer
       # profile it derives from the same data is in `person.sameAs`.
@@ -448,7 +447,6 @@ projects:
       # The real slug carries a suffix; /server/libgen-mcp/jmrplens is a 404.
       - https://mcp.so/servers/libgen-mcp-d62341
       - https://pickmcp.com/servers/jmrplens/libgen-mcp
-      - https://mcpvault.io/servers/libgen-mcp
       # Same percent-encoded `registryId` slug as the GitLab server above. It
       # lists this one under the registry title, "Books & Papers MCP Server",
       # not under the repository name. The two are the same server, which is
