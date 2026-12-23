@@ -2,7 +2,7 @@
 /**
  * "Contributions to other projects" block on /projects/, between the
  * maintained projects and how they are maintained. A project is a
- * repository, folded with its siblings through `displayName`. Four tiles are
+ * repository, folded with its siblings through `displayName`. Three tiles are
  * LIVE `PRJ_*` SSR tokens; the "Contributed to" strip is build-time, selected
  * by `ProjectsPage.astro` with scripts/ghc/upstream-strip.mjs from
  * `src/data/ghc/projects-contributions.json`, under a line that states the
@@ -54,10 +54,6 @@ const tiles = [
   {
     value: PRJ.upstream.prOpen,
     label: t("pages.projects.upstream.tilePrOpen"),
-  },
-  {
-    value: PRJ.upstream.answers,
-    label: t("pages.projects.upstream.tileAnswers"),
   },
 ];
 
@@ -183,7 +179,7 @@ const monthYear = (iso: string | null): string | null =>
 
   .upstream__tiles {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     padding: 0;
     margin: var(--space-md) 0 0;
     border: 1px solid var(--color-border);
@@ -354,17 +350,10 @@ const monthYear = (iso: string | null): string | null =>
     background: var(--color-bg-subtle);
   }
 
+  /* Three tiles stay in one row on a phone; only the padding narrows. */
   @media (width <= 640px) {
-    .upstream__tiles {
-      grid-template-columns: repeat(2, 1fr);
-    }
-
-    .upstream__tile:nth-child(3) {
-      border-left: 0;
-    }
-
-    .upstream__tile:nth-child(n + 3) {
-      border-top: 1px solid var(--color-hair);
+    .upstream__tile {
+      padding-inline: var(--space-sm);
     }
   }
 </style>

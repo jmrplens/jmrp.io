@@ -2,8 +2,8 @@
 /**
  * Achievements shelf: the small, closing section of
  * /projects/contributions/ (PLAN.md section 3), one group per platform
- * (GitHub, then GitLab), each under its own heading with the platform's
- * mark. Each badge is GitHub's own
+ * (GitLab, Credly, then GitHub: awards given by someone before the automatic
+ * ones), each under its own heading with the platform's mark. Each badge is GitHub's own
  * artwork for the tier currently held, with the tier also spelled out in
  * text (never color alone, WCAG 1.4.1).
  *
@@ -30,7 +30,7 @@
  *
  * Credly badges (`credlyBadges`, the committed snapshot
  * `src/data/credly-badges.json` that `scripts/credly/badges.mjs` refreshes at
- * build time) close the shelf in a group of their own: the issuer's artwork,
+ * build time) come after GitLab in a group of their own: the issuer's artwork,
  * self-hosted as `src/assets/achievements/credly-<slug>.png`, the issuing
  * organization, and a link to Credly's public verification page. Like the
  * GitLab awards, no issue date (the author dropped dates on 2026-11-24).
@@ -162,14 +162,19 @@ function multiplierOf(a: Achievement): number {
 
 const groups = [
   {
-    platform: "github" as const,
-    heading: t("pages.projectsContributions.platformGithub"),
-    items: achievements.filter((a) => a.platform !== "gitlab"),
-  },
-  {
     platform: "gitlab" as const,
     heading: t("pages.projectsContributions.platformGitlab"),
     items: achievements.filter((a) => a.platform === "gitlab"),
+  },
+  {
+    platform: "credly" as const,
+    heading: t("pages.projectsContributions.platformCredly"),
+    items: credlyBadges,
+  },
+  {
+    platform: "github" as const,
+    heading: t("pages.projectsContributions.platformGithub"),
+    items: achievements.filter((a) => a.platform !== "gitlab"),
   },
 ].filter((group) => group.items.length > 0);
 
@@ -191,7 +196,11 @@ const INITIALS: Record<string, string> = {
 };
 ---
 
-<section aria-labelledby="achievements-heading">
+<section
+  id="achievements"
+  class="ach-sec"
+  aria-labelledby="achievements-heading"
+>
   <h2
     id="achievements-heading"
     class="ach-heading"
@@ -200,193 +209,202 @@ const INITIALS: Record<string, string> = {
       ? t("pages.projectsContributions.achievementsHeadingWithCredly")
       : t("pages.projectsContributions.achievementsHeading")}
   </h2>
-  {groups.map((group) => (
-    <div class="ach-group">
-      <h3 class="ach-group__heading">
-        <span
-          class={
-            group.platform === "gitlab"
-              ? "i-mdi:gitlab ach-group__icon"
-              : "i-mdi:github ach-group__icon"
-          }
-          aria-hidden="true"
-        />
-        {group.heading}
-      </h3>
-      <ul class="ach">
-        {group.items.map((a) => {
-          const badge = badgeFor(a);
-          const meaning =
-            a.platform === "gitlab"
-              ? gitlabAwardMeaning(a.achievement, locale)
-              : null;
-          return (
-            <li>
-              <span class="ach__badge">
-                {badge ? (
-                  <Picture
-                    src={badge}
-                    alt={altFor(a)}
-                    class="ach__img"
-                    width={BADGE_PX}
-                    height={BADGE_PX}
-                    densities={[1, 2, 3]}
-                    formats={["avif", "webp"]}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <span
-                    class="ach__disc"
-                    aria-hidden="true"
-                  >
-                    {INITIALS[a.achievement] ??
-                      a.name.slice(0, 2).toUpperCase()}
-                  </span>
-                )}
-                {multiplierOf(a) > 1 && (
-                  <small
-                    class="ach__multiplier"
-                    aria-hidden="true"
-                  >{`x${multiplierOf(a)}`}</small>
-                )}
-              </span>
-              <b class="ach__name">{a.name}</b>
-              {tierLine(a) && <span class="ach__tier">{tierLine(a)}</span>}
-              {meaning && (
-                <span class="ach__extra">
-                  {meaning.text}
-                  {meaning.points && (
-                    <>
-                      <br />
-                      <a
-                        class="external-link"
-                        href={gitlabPointsUrl}
-                        target="_blank"
-                        rel="external noopener noreferrer"
-                        aria-label={t("aria.opensNewTab", {
-                          text: t(
-                            "pages.projectsContributions.gitlabPointsLink",
-                          ),
+  {groups.map((group) => {
+    if (group.platform === "credly")
+      return (
+        <div class="ach-group ach-group--credly">
+          <h3 class="ach-group__heading">
+            <span
+              class="i-mdi:certificate-outline ach-group__icon"
+              aria-hidden="true"
+            />
+            {group.heading}
+          </h3>
+          <ul class="ach">
+            {group.items.map((badge) => {
+              const art = credlyBadgeFor(badge);
+              return (
+                <li>
+                  <span class="ach__badge">
+                    {art ? (
+                      <Picture
+                        src={art}
+                        alt={t("pages.projectsContributions.badgeAltCredly", {
+                          name: badge.name,
+                          issuer: badge.issuer.name,
                         })}
-                        set:text={t(
-                          "pages.projectsContributions.gitlabPointsLink",
-                        )}
+                        class="ach__img"
+                        width={BADGE_PX}
+                        height={BADGE_PX}
+                        densities={[1, 2, 3]}
+                        formats={["avif", "webp"]}
+                        loading="lazy"
+                        decoding="async"
                       />
-                    </>
-                  )}
-                </span>
-              )}
-              {a.platform !== "gitlab" &&
-                (a.achievement === "galaxy-brain" ? (
-                  <span class="ach__extra">
-                    <a href={`#${answersAnchor}`}>
-                      {t("pages.projectsContributions.answersHeading", {
-                        count: acceptedAnswersCount,
-                      })}
-                    </a>
-                  </span>
-                ) : (
-                  a.agrees &&
-                  a.nextThreshold > 0 &&
-                  a.count !== null && (
-                    <>
-                      <span class="ach__extra">
-                        {t("pages.projectsContributions.achievementProgress", {
-                          value: a.count,
-                          max: a.nextThreshold,
-                          label: t(
-                            "pages.projectsContributions.achievementEstimated",
-                          ),
-                        })}
+                    ) : (
+                      <span
+                        class="ach__disc"
+                        aria-hidden="true"
+                      >
+                        {badge.name.slice(0, 2).toUpperCase()}
                       </span>
-                      <meter
-                        min="0"
-                        max={a.nextThreshold}
-                        value={a.count}
-                        low={0}
-                        optimum={a.nextThreshold}
-                        aria-label={`${a.count} / ${a.nextThreshold} (${t("pages.projectsContributions.achievementEstimated")})`}
-                      />
-                    </>
-                  )
-                ))}
-            </li>
-          );
-        })}
-      </ul>
-      {group.platform === "github" && (
-        <p class="ach__hidden-note">
-          {t("pages.projectsContributions.achievementsHiddenNote")}
-        </p>
-      )}
-    </div>
-  ))}
-  {credlyBadges.length > 0 && (
-    <div class="ach-group">
-      <h3 class="ach-group__heading">
-        <span
-          class="i-mdi:certificate-outline ach-group__icon"
-          aria-hidden="true"
-        />
-        {t("pages.projectsContributions.platformCredly")}
-      </h3>
-      <ul class="ach">
-        {credlyBadges.map((badge) => {
-          const art = credlyBadgeFor(badge);
-          return (
-            <li>
-              <span class="ach__badge">
-                {art ? (
-                  <Picture
-                    src={art}
-                    alt={t("pages.projectsContributions.badgeAltCredly", {
-                      name: badge.name,
+                    )}
+                  </span>
+                  <b class="ach__name">{badge.name}</b>
+                  <span class="ach__tier">
+                    {t("pages.projectsContributions.credlyIssuedBy", {
                       issuer: badge.issuer.name,
                     })}
-                    class="ach__img"
-                    width={BADGE_PX}
-                    height={BADGE_PX}
-                    densities={[1, 2, 3]}
-                    formats={["avif", "webp"]}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <span
-                    class="ach__disc"
-                    aria-hidden="true"
-                  >
-                    {badge.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <span class="ach__extra">
+                    <a
+                      class="external-link"
+                      href={badge.url}
+                      target="_blank"
+                      rel="external noopener noreferrer"
+                      aria-label={t("aria.opensNewTab", {
+                        text: t(
+                          "pages.projectsContributions.credlyVerifyNamed",
+                          {
+                            name: badge.name,
+                          },
+                        ),
+                      })}
+                      set:text={t("pages.projectsContributions.credlyVerify")}
+                    />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      );
+    return (
+      <div class={`ach-group ach-group--${group.platform}`}>
+        <h3 class="ach-group__heading">
+          <span
+            class={
+              group.platform === "gitlab"
+                ? "i-mdi:gitlab ach-group__icon"
+                : "i-mdi:github ach-group__icon"
+            }
+            aria-hidden="true"
+          />
+          {group.heading}
+        </h3>
+        <ul class="ach">
+          {group.items.map((a) => {
+            const badge = badgeFor(a);
+            const meaning =
+              a.platform === "gitlab"
+                ? gitlabAwardMeaning(a.achievement, locale)
+                : null;
+            return (
+              <li>
+                <span class="ach__badge">
+                  {badge ? (
+                    <Picture
+                      src={badge}
+                      alt={altFor(a)}
+                      class="ach__img"
+                      width={BADGE_PX}
+                      height={BADGE_PX}
+                      densities={[1, 2, 3]}
+                      formats={["avif", "webp"]}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : (
+                    <span
+                      class="ach__disc"
+                      aria-hidden="true"
+                    >
+                      {INITIALS[a.achievement] ??
+                        a.name.slice(0, 2).toUpperCase()}
+                    </span>
+                  )}
+                  {multiplierOf(a) > 1 && (
+                    <small
+                      class="ach__multiplier"
+                      aria-hidden="true"
+                    >{`x${multiplierOf(a)}`}</small>
+                  )}
+                </span>
+                <b class="ach__name">{a.name}</b>
+                {tierLine(a) && <span class="ach__tier">{tierLine(a)}</span>}
+                {meaning && (
+                  <span class="ach__extra">
+                    {meaning.text}
+                    {meaning.points && (
+                      <>
+                        <br />
+                        <a
+                          class="external-link"
+                          href={gitlabPointsUrl}
+                          target="_blank"
+                          rel="external noopener noreferrer"
+                          aria-label={t("aria.opensNewTab", {
+                            text: t(
+                              "pages.projectsContributions.gitlabPointsLink",
+                            ),
+                          })}
+                          set:text={t(
+                            "pages.projectsContributions.gitlabPointsLink",
+                          )}
+                        />
+                      </>
+                    )}
                   </span>
                 )}
-              </span>
-              <b class="ach__name">{badge.name}</b>
-              <span class="ach__tier">
-                {t("pages.projectsContributions.credlyIssuedBy", {
-                  issuer: badge.issuer.name,
-                })}
-              </span>
-              <span class="ach__extra">
-                <a
-                  class="external-link"
-                  href={badge.url}
-                  target="_blank"
-                  rel="external noopener noreferrer"
-                  aria-label={t("aria.opensNewTab", {
-                    text: t("pages.projectsContributions.credlyVerifyNamed", {
-                      name: badge.name,
-                    }),
-                  })}
-                  set:text={t("pages.projectsContributions.credlyVerify")}
-                />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  )}
+                {a.platform !== "gitlab" &&
+                  (a.achievement === "galaxy-brain" ? (
+                    <span class="ach__extra">
+                      <a href={`#${answersAnchor}`}>
+                        {t("pages.projectsContributions.answersHeading", {
+                          count: acceptedAnswersCount,
+                        })}
+                      </a>
+                    </span>
+                  ) : (
+                    a.agrees &&
+                    a.nextThreshold > 0 &&
+                    a.count !== null && (
+                      <>
+                        <span class="ach__extra">
+                          {t(
+                            "pages.projectsContributions.achievementProgress",
+                            {
+                              value: a.count,
+                              max: a.nextThreshold,
+                              label: t(
+                                "pages.projectsContributions.achievementEstimated",
+                              ),
+                            },
+                          )}
+                        </span>
+                        <meter
+                          min="0"
+                          max={a.nextThreshold}
+                          value={a.count}
+                          low={0}
+                          optimum={a.nextThreshold}
+                          aria-label={`${a.count} / ${a.nextThreshold} (${t("pages.projectsContributions.achievementEstimated")})`}
+                        />
+                      </>
+                    )
+                  ))}
+              </li>
+            );
+          })}
+        </ul>
+        {group.platform === "github" && (
+          <p class="ach__hidden-note">
+            {t("pages.projectsContributions.achievementsHiddenNote")}
+          </p>
+        )}
+      </div>
+    );
+  })}
 </section>
 
 <style>
@@ -396,7 +414,7 @@ const INITIALS: Record<string, string> = {
   }
 
   .ach-group + .ach-group {
-    margin-top: var(--space-lg);
+    margin-top: var(--space-md-lg);
   }
 
   .ach-group__heading {
@@ -492,6 +510,8 @@ const INITIALS: Record<string, string> = {
   }
 
   .ach__extra a {
+    display: inline-block;
+    padding-block: 3px;
     color: var(--color-accent);
   }
 
@@ -528,5 +548,98 @@ const INITIALS: Record<string, string> = {
     margin: var(--space-sm) 0 0;
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+  }
+
+  /* ── Tighter cards on a phone, one row per group on a wide screen ── */
+
+  .ach-group .ach {
+    gap: 8px;
+  }
+
+  @media (width <= 720px) {
+    .ach-group .ach li {
+      grid-template-columns: 44px 1fr;
+      gap: 2px 0.625rem;
+      padding: 0.5rem 0.625rem;
+    }
+
+    .ach-group .ach__badge,
+    .ach-group .ach__badge :global(picture),
+    .ach-group .ach__img {
+      width: 44px;
+      height: 44px;
+    }
+
+    .ach-group--github .ach li {
+      grid-template-columns: 36px auto minmax(0, 1fr);
+      gap: 1px 0.625rem;
+      align-items: baseline;
+    }
+
+    .ach-group--github .ach__badge {
+      align-self: center;
+    }
+
+    .ach-group--github .ach__badge,
+    .ach-group--github .ach__badge :global(picture),
+    .ach-group--github .ach__img {
+      width: 36px;
+      height: 36px;
+    }
+
+    .ach-group--github .ach__extra,
+    .ach-group--github .ach meter {
+      grid-column: 2 / -1;
+    }
+  }
+
+  @media (width >= 1200px) {
+    .ach-sec {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      column-gap: 8px;
+    }
+
+    .ach-sec > h2,
+    .ach-sec > .ach-group {
+      grid-column: 1 / -1;
+    }
+
+    .ach-sec > .ach-group--credly {
+      grid-column: 1;
+    }
+
+    .ach-sec > .ach-group--github {
+      grid-column: 2 / -1;
+    }
+
+    .ach-group--gitlab .ach {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .ach-group--credly .ach {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ach-group--github .ach {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .ach-group .ach li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+      align-content: start;
+      padding: 0.75rem 0.875rem 0.875rem;
+    }
+
+    .ach-group .ach__badge {
+      grid-row: auto;
+      margin-bottom: 0.375rem;
+    }
+
+    .ach-group .ach meter {
+      grid-column: 1;
+      margin-top: 0.25rem;
+    }
   }
 </style>

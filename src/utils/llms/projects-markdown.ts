@@ -13,6 +13,7 @@ import {
   platformOf,
   repoUrl,
 } from "@utils/contribution-links";
+import { contributionsOverview } from "@utils/contributions-overview";
 import { diffSizeText, itemDiffSize, languageCounts } from "@utils/diff-size";
 import { mergedSpan, shownHighlights } from "@utils/highlight-span";
 import { getPageFaq, pageFaqLines } from "@utils/page-faq";
@@ -259,7 +260,6 @@ function upstreamLines(locale: "en" | "es", siteUrl: string): Lines {
     `- ${t("pages.projects.upstream.tileCodeMerged")}: ${PRJ.upstream.codeMerged}`,
     `- ${t("pages.projects.upstream.tileCodeUpstreams")}: ${PRJ.upstream.codeUpstreams}`,
     `- ${t("pages.projects.upstream.tilePrOpen")}: ${PRJ.upstream.prOpen}`,
-    `- ${t("pages.projects.upstream.tileAnswers")}: ${PRJ.upstream.answers}`,
     "",
     `### ${t("pages.projects.upstream.contributedToTitle")}`,
     "",
@@ -547,37 +547,62 @@ export async function contributionsPageMarkdown(
       : [];
 
   // One entry per project across every year, like the page itself.
-  const notMerged = listed.codeNotMerged;
+  const ledgerEntries = ledgerProjects(
+    ledgerByYear,
+    contributionsData.contributedTo,
+  );
+  // The page's summary panel, a line per figure.
+  const overviewLines = contributionsOverview(
+    {
+      projects: ledgerEntries.map(({ items, merged, open }) => ({
+        platform: platformOf(items[0]?.platform),
+        merged,
+        open,
+      })),
+      issues: {
+        total: listed.issues,
+        open: listed.issuesOpen,
+        closed: listed.issuesClosed,
+        projects: Object.keys(contributionsData.issuesByProject).length,
+      },
+      advisories: {
+        published: advisories.length,
+        pending: advisoriesPending,
+        severities: (["critical", "high", "medium", "low"] as const)
+          .map((severity) => ({
+            name: advisorySeverityLabel(severity, null, t, locale),
+            count: advisories.filter((a) => a.severity === severity).length,
+          }))
+          .filter(({ count }) => count > 0),
+      },
+      languages: byLanguage,
+    },
+    t,
+    (value) => formatNumber(value, locale),
+  ).map(({ label, value, notes }) => {
+    const detail = notes.length > 0 ? ` (${notes.join(" · ")})` : "";
+    return `- ${label}: ${formatNumber(value, locale)}${detail}`;
+  });
   const ledgerLines = [
     // The page's order and rows (scripts/ghc/ledger-view.mjs): most merged
     // work first, merged rows first inside each entry.
-    ...ledgerProjects(ledgerByYear, contributionsData.contributedTo).flatMap(
-      ({ project, items, merged, open }) => [
-        // Only the non-zero counts, joined as the page's summary joins them.
-        `- **${project}** (${platformName(items[0]?.platform, t)}): ${[
-          merged > 0 ? countLabel("summaryMerged", merged, t) : "",
-          open > 0 ? countLabel("summaryOpen", open, t) : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")}`,
-        // Every row, as the page lists them (it folds the ones past the
-        // first ten under "Show the other N"; a twin has nothing to fold),
-        // and the link to the platform's listing the page prints under
-        // such an entry.
-        ...items.map((it) => `  - ${ledgerItemLabel(it, t, locale)}`),
-        ...(items.length > LEDGER_MAX_ITEMS
-          ? [`  - ${listingLink(project, items, t)}`]
-          : []),
-      ],
-    ),
-    ...(notMerged > 0
-      ? [
-          "",
-          t("pages.projectsContributions.notMergedHeading", {
-            count: notMerged,
-          }),
-        ]
-      : []),
+    ...ledgerEntries.flatMap(({ project, items, merged, open }) => [
+      // Only the non-zero counts, joined as the page's summary joins them.
+      `- **${project}** (${platformName(items[0]?.platform, t)}): ${[
+        merged > 0 ? countLabel("summaryMerged", merged, t) : "",
+        open > 0 ? countLabel("summaryOpen", open, t) : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")}`,
+      // Every row, as the page lists them (it folds the ones past the
+      // first ten under "Show the other N"; a twin has nothing to fold),
+      // and the link to the platform's listing the page prints under
+      // such an entry.
+      ...items.map((it) => `  - ${ledgerItemLabel(it, t, locale)}`),
+      ...(items.length > LEDGER_MAX_ITEMS
+        ? [`  - ${listingLink(project, items, t)}`]
+        : []),
+    ]),
     "",
   ];
 
@@ -595,7 +620,7 @@ export async function contributionsPageMarkdown(
   // the estimated progress to the next tier where the page shows it, the
   // times awarded for a repeated GitLab award, and the note naming the achievements hidden by
   // design (twin audit 2026-09-27, W4).
-  const achievementLines = achievements.map((a) => {
+  const achievementLine = (a: (typeof achievements)[number]) => {
     if (a.platform !== "gitlab") {
       const multiplier = a.tierNumber > 1 ? ` x${a.tierNumber}` : "";
       const progress =
@@ -633,8 +658,14 @@ export async function contributionsPageMarkdown(
     return details.length > 0
       ? `- **${a.name}**${multiplier} (GitLab): ${details.join("; ")}`
       : `- **${a.name}**${multiplier} (GitLab)`;
-  });
-  // The Credly group closing the shelf: issuer and verification link, as
+  };
+  const gitlabAchievementLines = achievements
+    .filter((a) => a.platform === "gitlab")
+    .map(achievementLine);
+  const githubAchievementLines = achievements
+    .filter((a) => a.platform !== "gitlab")
+    .map(achievementLine);
+  // The Credly group between the two: issuer and verification link, as
   // the page prints them.
   const credlyLines = credlySnapshot.badges.map(
     (badge) =>
@@ -677,9 +708,7 @@ export async function contributionsPageMarkdown(
       ),
     }),
     "",
-    `- ${t("pages.projects.upstream.tileCodeMerged")}: ${listed.codeMerged}`,
-    `- ${t("pages.projects.upstream.tilePrOpen")}: ${listed.codeOpen}`,
-    `- ${t("pages.projects.upstream.tileAnswers")}: ${summary.answersCount}`,
+    ...overviewLines,
     "",
     ...(byLanguage.length > 0
       ? [
@@ -699,6 +728,7 @@ export async function contributionsPageMarkdown(
       await getPageFaq("/projects/contributions/", locale),
       locale,
     ).slice(1),
+    ...advisoryBlock,
     `## ${t("pages.projectsContributions.highlightsHeading")}`,
     "",
     ...highlightLines,
@@ -711,22 +741,18 @@ export async function contributionsPageMarkdown(
           "",
         ]
       : []),
-    ...advisoryBlock,
     `## ${t("pages.projectsContributions.ledgerHeading")}`,
     "",
     t("pages.projectsContributions.ledgerIntro"),
     "",
-    ...ledgerLines,
-    `## ${t("pages.projectsContributions.answersHeading", { count: acceptedAnswers.length })}`,
-    "",
-    ...answerLines,
-    "",
-    t("pages.projectsContributions.answersFooter", {
-      accepted: summary.answersCount,
-      discussions: summary.discussionTotals.discussions,
-      repos: summary.discussionTotals.repos,
+    t("pages.projectsContributions.ledgerTotals", {
+      total: formatNumber(listed.prs, locale),
+      merged: formatNumber(listed.codeMerged, locale),
+      open: formatNumber(listed.codeOpen, locale),
+      notMerged: formatNumber(listed.codeNotMerged, locale),
     }),
     "",
+    ...ledgerLines,
     `## ${t("pages.projectsContributions.issuesHeading", {
       total: listed.issues,
       open: listed.issuesOpen,
@@ -741,11 +767,22 @@ export async function contributionsPageMarkdown(
         : t("pages.projectsContributions.achievementsHeading")
     }`,
     "",
-    ...achievementLines,
+    ...gitlabAchievementLines,
     ...credlyLines,
+    ...githubAchievementLines,
     "",
     ...(hasGithubAchievements
       ? [t("pages.projectsContributions.achievementsHiddenNote"), ""]
       : []),
+    `## ${t("pages.projectsContributions.answersHeading", { count: acceptedAnswers.length })}`,
+    "",
+    ...answerLines,
+    "",
+    t("pages.projectsContributions.answersFooter", {
+      accepted: summary.answersCount,
+      discussions: summary.discussionTotals.discussions,
+      repos: summary.discussionTotals.repos,
+    }),
+    "",
   ].join("\n");
 }

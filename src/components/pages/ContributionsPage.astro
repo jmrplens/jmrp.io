@@ -37,6 +37,7 @@ import {
   platformOf,
   repoUrl,
 } from "@utils/contribution-links";
+import { contributionsOverview } from "@utils/contributions-overview";
 import { itemDiffSize, languageCounts } from "@utils/diff-size";
 import { mergedSpan, shownHighlights } from "@utils/highlight-span";
 import { CC_BY_4_0 } from "@utils/license";
@@ -52,6 +53,8 @@ import {
   LEDGER_MAX_ITEMS,
 } from "@utils/project-facts";
 import { getSiteUrl } from "@utils/site";
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
 import { getEntry } from "astro:content";
 import type {
   Answer,
@@ -101,12 +104,13 @@ const {
   achievements,
 } = contributionsData;
 
+const pageFaq = await getPageFaq("/projects/contributions/", locale);
 const asOfDate = new Date(contributionsData.asOf);
-// The author's lead answers in view, the rest (newest first) behind a
-// disclosure (src/components/projects/answers-lead.ts). With no lead, all of
-// them are in view.
+// All of them sit behind one disclosure, the author's lead first
+// (src/components/projects/answers-lead.ts), then the rest, newest first.
+// With no lead, they are one list.
 const answersSplit = splitAnswers(acceptedAnswers, answersLeadRefs);
-const answersShown =
+const answersLead =
   answersSplit.lead.length > 0 ? answersSplit.lead : answersSplit.rest;
 const answersMore = answersSplit.lead.length > 0 ? answersSplit.rest : [];
 const gitlabUsername = contributionsData.gitlab?.username ?? "jmrp";
@@ -309,7 +313,29 @@ const projectEntries: LedgerProject[] = ledgerProjects(
 const ledgerIds = new Set(
   projectEntries.map((entry) => ledgerId(entry.project)),
 );
-const notMergedCount = listed.codeNotMerged;
+
+/** An entry's non-zero counts: "12 merged · 3 open". */
+function ledgerCounts(merged: number, open: number): string {
+  return [
+    merged > 0 ? countLabel("summaryMerged", merged) : "",
+    open > 0 ? countLabel("summaryOpen", open) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// Entries in view before "Show the other N projects": seven, or as many as
+// it takes to keep every entry a highlight links to outside the fold.
+const LEDGER_PROJECTS_IN_VIEW = 7;
+const linkedLedgerIds = new Set(
+  highlights.filter((h) => h.more > 0).map((h) => h.ledger),
+);
+const ledgerFold = Math.max(
+  LEDGER_PROJECTS_IN_VIEW,
+  projectEntries.findLastIndex((entry) =>
+    linkedLedgerIds.has(ledgerId(entry.project)),
+  ) + 1,
+);
 
 // ── Issues reported, folded by project ─────────────────────────────────────
 const issuesByProject = new Map(
@@ -464,10 +490,10 @@ const ledgerDataset =
     },
   } satisfies Dataset);
 
-// The accepted answers the page keeps in view (the author's lead, or every
+// The accepted answers the page lists first (the author's lead, or every
 // answer when there is no lead), in its order and with what it prints of
 // each: the question, linked to the answer, and the project. The answers
-// behind "Show the other N" are not restated here. At about 780 bytes each
+// after them are not restated here. At about 780 bytes each
 // they were the part of this block that grew with the data (16 answers in
 // the fixture, 24 two months later), while the lead is a fixed list of at
 // most six picked in contributions.yaml; the markdown twin, the Dataset's
@@ -480,9 +506,9 @@ const answersList = {
   "@type": "ItemList",
   "@id": `${pageUrl}#answers`,
   name: t("pages.projectsContributions.answersListName"),
-  numberOfItems: answersShown.length,
+  numberOfItems: answersLead.length,
   itemListOrder: "https://schema.org/ItemListUnordered",
-  itemListElement: answersShown.map((a, index) => {
+  itemListElement: answersLead.map((a, index) => {
     const discussionUrl = `https://github.com/${a.fullName}/discussions/${a.number}`;
     const project = foldProjectName(a.fullName, displayName);
     return {
@@ -542,6 +568,77 @@ const severityCounts = SEVERITY_ORDER.map((severity) => ({
   severity,
   count: advisories.filter((a) => a.severity === severity).length,
 })).filter((row) => row.count > 0);
+
+// ── The summary panel ─────────────────────────────────────────────────────
+const overview = contributionsOverview(
+  {
+    projects: projectEntries,
+    issues: {
+      total: listed.issues,
+      open: listed.issuesOpen,
+      closed: listed.issuesClosed,
+      projects: issuesByProject.size,
+    },
+    advisories: {
+      published: advisories.length,
+      pending: advisoriesPending,
+      severities: severityCounts.map(({ severity, count }) => ({
+        name: severityName(severity),
+        count,
+      })),
+    },
+    languages: byLanguage,
+  },
+  t,
+  (value) => formatNumber(value, locale),
+);
+
+// The awards the panel names: GitLab's two recognitions and the newest Credly
+// badge, each only when the shelf below shows it.
+const PANEL_AWARDS = new Set([
+  "gitlab-notable-contributor",
+  "gitlab-hackathon-first-place",
+]);
+const badgeFiles = import.meta.glob<ImageMetadata>(
+  "/src/assets/achievements/*.png",
+  { eager: true, import: "default" },
+);
+const newestCredly = credlySnapshot.badges.at(-1);
+const awards = [
+  ...achievements
+    .filter((a) => PANEL_AWARDS.has(a.achievement))
+    .map((a) => ({
+      text: `${a.name} (${t("pages.projectsContributions.platformGitlab")})`,
+      badge: badgeFiles[`/src/assets/achievements/${a.achievement}.png`],
+    })),
+  ...(newestCredly
+    ? [
+        {
+          text: `${newestCredly.name} (${newestCredly.issuer.name})`,
+          badge:
+            badgeFiles[
+              `/src/assets/achievements/credly-${newestCredly.slug}.png`
+            ],
+        },
+      ]
+    : []),
+];
+const awardParts = new Intl.ListFormat(locale).formatToParts(
+  awards.map((award) => award.text),
+);
+
+// Accepted answers are left out on purpose: they are the page's least
+// important list.
+const toc = [
+  ...(advisories.length > 0 || advisoriesPending > 0
+    ? [["advisories", "tocAdvisories"] as const]
+    : []),
+  ...(highlights.length > 0 ? [["highlights", "tocHighlights"] as const] : []),
+  ["ledger", "tocLedger"] as const,
+  ["issues", "tocIssues"] as const,
+  ["achievements", "tocAchievements"] as const,
+  ...(pageFaq?.visible ? [["faq", "tocFaq"] as const] : []),
+];
 
 /** How many bars of the three-bar meter a severity lights. */
 function severityLevel(severity: string): number {
@@ -671,13 +768,14 @@ function awardText(a: (typeof achievements)[number]): string {
 const personAwards = {
   "@type": "Person",
   "@id": personRef["@id"],
-  // Every badge on the shelf, the Credly group last as on the page.
+  // Every badge on the shelf, in its order: GitLab, Credly, GitHub.
   award: [
-    ...achievements.map(awardText),
+    ...achievements.filter((a) => a.platform === "gitlab").map(awardText),
     ...credlySnapshot.badges.map(
       (badge) =>
         `${t("pages.projectsContributions.platformCredly")} ${badge.name}`,
     ),
+    ...achievements.filter((a) => a.platform !== "gitlab").map(awardText),
   ].map(
     (text) =>
       ({
@@ -709,17 +807,16 @@ const schema = {
   // the Schema Markup Validator reports as a severe error (GEO audit #10, M2).
   mainEntity: [
     upstreamList,
-    ...(highlights.length > 0 ? [highlightList] : []),
     ...(advisories.length > 0 ? [advisoriesList] : []),
     ...(advisories.some((a) => a.cwes.some((cwe) => cweTerm(cwe)))
       ? [cweSet]
       : []),
+    ...(highlights.length > 0 ? [highlightList] : []),
     ...(ledgerDataset && projectEntries.length > 0 ? [ledgerDataset] : []),
-    ...(answersShown.length > 0 ? [answersList] : []),
+    ...(answersLead.length > 0 ? [answersList] : []),
   ],
 } satisfies CollectionPage;
 
-const pageFaq = await getPageFaq("/projects/contributions/", locale);
 const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
 ---
 
@@ -733,222 +830,114 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   ]}
 >
   <div class="contrib container">
-    <header class="contrib-header">
-      <p class="contrib-header__kicker">
-        <a href={translatePath("/projects/")}>
-          {t("pages.projectsContributions.backToProjects")}
-        </a>
-      </p>
-      <h1 class="page-title contrib-header__title">
-        {t("pages.projectsContributions.heading")}
-      </h1>
-      <p class="contrib-header__intro">
-        {t("pages.projectsContributions.snapshotIntro", {
-          date: formatDate(asOfDate, locale),
-          prs: formatNumber(listed.prs, locale),
-          issues: formatNumber(listed.issues, locale),
-          repos: formatNumber(
-            contributionsData.listedRepos ?? summary.contributionTotals.repos,
-            locale,
-          ),
-        })}
-      </p>
-    </header>
+    <div class="contrib-top">
+      <header class="contrib-header">
+        <p class="contrib-header__kicker">
+          <a href={translatePath("/projects/")}>
+            {t("pages.projectsContributions.backToProjects")}
+          </a>
+        </p>
+        <h1 class="page-title contrib-header__title">
+          {t("pages.projectsContributions.heading")}
+        </h1>
+        <p class="contrib-header__intro">
+          {t("pages.projectsContributions.snapshotIntro", {
+            date: formatDate(asOfDate, locale),
+            prs: formatNumber(listed.prs, locale),
+            issues: formatNumber(listed.issues, locale),
+            repos: formatNumber(
+              contributionsData.listedRepos ?? summary.contributionTotals.repos,
+              locale,
+            ),
+          })}
+        </p>
+      </header>
 
-    <dl class="contrib-tiles">
-      <div class="contrib-tile">
-        <dt>{t("pages.projects.upstream.tileCodeMerged")}</dt>
-        <dd>{listed.codeMerged}</dd>
-      </div>
-      <div class="contrib-tile">
-        <dt>{t("pages.projects.upstream.tilePrOpen")}</dt>
-        <dd>{listed.codeOpen}</dd>
-      </div>
-      <div class="contrib-tile">
-        <dt>{t("pages.projects.upstream.tileAnswers")}</dt>
-        <dd>{summary.answersCount}</dd>
-      </div>
-    </dl>
-
-    {byLanguage.length > 0 && (
-      <p class="contrib-langs">
-        <span class="contrib-langs__lead">
-          {t("pages.projectsContributions.languagesLead")}
-        </span>
-        <span class="contrib-langs__list">
-          {byLanguage.map(([language, count]) => (
-            <span class="contrib-langs__item">
-              <span lang="en">{language}</span> <b>{count}</b>
-            </span>
-          ))}
-        </span>
-      </p>
-    )}
-
-    {highlights.length > 0 && (
       <section
-        id="highlights"
-        aria-labelledby="highlights-heading"
+        class="sum"
+        aria-labelledby="overview-heading"
       >
-        <div class="hl-head">
-          <h2
-            id="highlights-heading"
-            class="contrib-h2"
-          >
-            {t("pages.projectsContributions.highlightsHeading")}
-          </h2>
-          <p class="hl-head__aside">
-            {t("pages.projectsContributions.highlightsAside", {
-              count: formatNumber(highlights.length, locale),
-              total: formatNumber(listed.codeMerged, locale),
-            })}
-          </p>
-        </div>
-        <ol class="hl-grid">
-          {highlights.map((h, index) => {
-            const lead = index < 2;
-            const advisoryCount = advisoryCountByProject.get(h.project) ?? 0;
-            const group = advisoryGroups.find((g) => g.project === h.project);
-            return (
-              <li
-                id={h.id}
-                class:list={["hl-card", { "hl-card--lead": lead }]}
-              >
-                <p class="hl-card__top">
-                  <span class="hl-card__proj">
-                    <PlatformMark platform={h.platform} />
-                    <span lang="en">{h.project}</span>
-                  </span>
-                  {h.stars !== null && (
-                    <span class="hl-card__stars">
-                      {formatCompactStars(h.stars, locale)}{" "}
-                      <span aria-hidden="true">★</span>
-                      <span class="sr-only">{t("aria.starsUnit")}</span>
-                    </span>
-                  )}
-                </p>
-                {h.domain && <p class="hl-card__domain">{h.domain}</p>}
-                <h3 class="hl-card__title">
-                  {h.headline ?? (
-                    <span lang="en">{`${h.repo} ${itemRef(h)}`}</span>
-                  )}
-                </h3>
-                <p class="hl-card__why">{h.why}</p>
-                {lead && h.tags.length > 0 && (
-                  <ul class="hl-card__tags">
-                    {h.tags.map((tag) => (
-                      <li lang="en">{tag}</li>
-                    ))}
-                  </ul>
-                )}
-                <div class="hl-card__refs">
-                  {h.series && (
-                    <p class="hl-card__count">
-                      <b>{formatNumber(h.count, locale)}</b>{" "}
-                      {t(
-                        h.platform === "gitlab"
-                          ? "pages.projectsContributions.highlightSeriesMrs"
-                          : "pages.projectsContributions.highlightSeriesPrs",
-                      )}
-                    </p>
-                  )}
-                  <p class="hl-card__chips">
-                    {h.refs.map((r) => (
+        <h2
+          id="overview-heading"
+          class="sr-only"
+        >
+          {t("pages.projectsContributions.overviewHeading")}
+        </h2>
+        <div class="sum__panel">
+          <dl class="sum__list">
+            {overview.map((figure) => (
+              <div class="sum__item">
+                <dt>
+                  <a href={`#${figure.section}`}>{figure.label}</a>
+                </dt>
+                <dd class="sum__n">{formatNumber(figure.value, locale)}</dd>
+                {figure.notes.length > 0 && (
+                  <dd class="sum__sub">
+                    {figure.notes.map((note, i) => (
                       <>
-                        {/* One line on purpose: Astro keeps the whitespace a
-                            reflowed child leaves inside the anchor. */}
-                        {/* prettier-ignore */}
-                        <a class="hl-chip" href={r.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: r.spoken })}><span lang="en">{r.label}</span></a>
-                        {!h.series && r.title && (
-                          <span
-                            class="hl-card__reftitle"
-                            lang="en"
-                          >
-                            {r.title}
-                          </span>
-                        )}
+                        <span class="sum__seg">
+                          {i < figure.notes.length - 1 ? `${note} ·` : note}
+                        </span>{" "}
                       </>
                     ))}
-                    {h.more > 0 && ledgerIds.has(h.ledger) && (
-                      <a
-                        class="hl-card__more"
-                        href={`#${h.ledger}`}
-                      >
-                        {t("pages.projectsContributions.highlightMore", {
-                          count: formatNumber(h.more, locale),
-                        })}{" "}
-                        <span aria-hidden="true">↓</span>
-                      </a>
-                    )}
-                  </p>
-                </div>
-                {advisoryCount > 0 && group && (
-                  <p class="hl-card__adv">
-                    <a href={`#${group.id}`}>
-                      {t(
-                        advisoryCount === 1
-                          ? "pages.projectsContributions.highlightAdvisoriesOne"
-                          : "pages.projectsContributions.highlightAdvisories",
-                        { count: advisoryCount },
-                      )}{" "}
-                      <span aria-hidden="true">↓</span>
-                    </a>
-                  </p>
+                  </dd>
                 )}
-                <p class="hl-card__foot">
-                  {h.when && (
-                    <span class="hl-card__merged">
-                      <span
-                        class="i-mdi:check"
-                        aria-hidden="true"
+              </div>
+            ))}
+          </dl>
+          {awards.length > 0 && (
+            <p class="sum__ack">
+              <span
+                class="sum__badges"
+                aria-hidden="true"
+              >
+                {awards.map(
+                  (award) =>
+                    award.badge && (
+                      <Image
+                        src={award.badge}
+                        alt=""
+                        width={22}
+                        height={22}
+                        densities={[1, 2, 3]}
+                        loading="eager"
                       />
-                      {t("pages.projectsContributions.highlightMerged", {
-                        when: h.when,
-                      })}
-                    </span>
-                  )}
-                  <LanguageTag language={h.language} />
-                  <DiffSize
-                    size={h.size}
-                    platform={h.platform}
-                  />
-                </p>
+                    ),
+                )}
+              </span>
+              {/* One line on purpose, as the highlights' chips. */}
+              {/* prettier-ignore */}
+              <span><a href="#achievements">{t("pages.projectsContributions.overviewAwards")}</a>: </span>
+              {awardParts.map((part) =>
+                part.type === "element" ? (
+                  <span lang="en">{part.value}</span>
+                ) : (
+                  part.value
+                ),
+              )}
+            </p>
+          )}
+        </div>
+        <nav
+          class="toc"
+          aria-labelledby="toc-label"
+        >
+          <span
+            class="toc__label"
+            id="toc-label"
+          >
+            {t("pages.projectsContributions.onThisPage")}
+          </span>
+          <ul>
+            {toc.map(([id, key]) => (
+              <li>
+                <a href={`#${id}`}>{t(`pages.projectsContributions.${key}`)}</a>
               </li>
-            );
-          })}
-        </ol>
-        {alsoNotable.length > 0 && (
-          <>
-            <h3 class="hl-also-h">
-              {t("pages.projectsContributions.alsoNotableHeading")}
-            </h3>
-            <ul class="hl-also">
-              {alsoNotable.map((a) => (
-                <li>
-                  <p class="hl-also__head">
-                    <span class="hl-also__proj">
-                      <PlatformMark platform={a.platform} />
-                      {/* One line on purpose, as the chips above. */}
-                      {/* prettier-ignore */}
-                      <a class="external-link" href={a.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: `${a.project} ${itemRef(a)}` })}><span lang="en">{`${a.project} ${itemRef(a)}`}</span></a>
-                    </span>
-                    {a.stars !== null && (
-                      <span class="hl-card__stars">
-                        {formatCompactStars(a.stars, locale)}{" "}
-                        <span aria-hidden="true">★</span>
-                        <span class="sr-only">{t("aria.starsUnit")}</span>
-                      </span>
-                    )}
-                  </p>
-                  {a.headline && <p class="hl-also__what">{a.headline}</p>}
-                  <p class="hl-also__why">{a.why}</p>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+            ))}
+          </ul>
+        </nav>
       </section>
-    )}
+    </div>
 
     {(advisories.length > 0 || advisoriesPending > 0) && (
       <section
@@ -1100,7 +1089,7 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
                       <a href={`#${g.related.id}`}>
                         {g.related.headline ??
                           `${g.related.repo} ${itemRef(g.related)}`}{" "}
-                        <span aria-hidden="true">↑</span>
+                        <span aria-hidden="true">↓</span>
                       </a>
                     </p>
                   )}
@@ -1140,7 +1129,207 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
       </section>
     )}
 
-    <section aria-labelledby="ledger-heading">
+    {highlights.length > 0 && (
+      <section
+        id="highlights"
+        aria-labelledby="highlights-heading"
+      >
+        <div class="hl-head">
+          <h2
+            id="highlights-heading"
+            class="contrib-h2"
+          >
+            {t("pages.projectsContributions.highlightsHeading")}
+          </h2>
+          <p class="hl-head__aside">
+            {t("pages.projectsContributions.highlightsAside", {
+              count: formatNumber(highlights.length, locale),
+              total: formatNumber(listed.codeMerged, locale),
+            })}
+          </p>
+        </div>
+        <ol class="hl-list">
+          {highlights.map((h) => {
+            const advisoryCount = advisoryCountByProject.get(h.project) ?? 0;
+            const group = advisoryGroups.find((g) => g.project === h.project);
+            return (
+              <li
+                id={h.id}
+                class="hl-row"
+              >
+                <details class="hl-row__d">
+                  <summary class="hl-row__sum">
+                    {h.domain && <span class="hl-row__kick">{h.domain}</span>}
+                    <h3 class="hl-card__title">
+                      {h.headline ?? (
+                        <span lang="en">{`${h.repo} ${itemRef(h)}`}</span>
+                      )}
+                    </h3>
+                    <span class="hl-row__meta">
+                      <span class="hl-row__proj">
+                        <span class="hl-card__proj">
+                          <PlatformMark platform={h.platform} />
+                          <span lang="en">{h.project}</span>
+                        </span>
+                        {h.stars !== null && (
+                          <span class="hl-card__stars">
+                            {formatCompactStars(h.stars, locale)}{" "}
+                            <span aria-hidden="true">★</span>
+                            <span class="sr-only">{t("aria.starsUnit")}</span>
+                          </span>
+                        )}
+                      </span>
+                      <span class="hl-row__facts">
+                        {h.when && (
+                          <span class="hl-card__merged">
+                            <span
+                              class="i-mdi:check"
+                              aria-hidden="true"
+                            />
+                            {t("pages.projectsContributions.highlightMerged", {
+                              when: h.when,
+                            })}
+                          </span>
+                        )}
+                        {h.series && (
+                          <span class="hl-row__count">
+                            {formatNumber(h.count, locale)}{" "}
+                            {t(
+                              h.platform === "gitlab"
+                                ? "pages.projectsContributions.highlightSeriesMrs"
+                                : "pages.projectsContributions.highlightSeriesPrs",
+                            )}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    <span
+                      class="ledger-toggle"
+                      aria-hidden="true"
+                    >
+                      <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
+                      <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
+                    </span>
+                  </summary>
+                  <div class="hl-row__body">
+                    <div>
+                      <p class="hl-card__why">{h.why}</p>
+                      {h.tags.length > 0 && (
+                        <ul class="hl-card__tags">
+                          {h.tags.map((tag) => (
+                            <li lang="en">{tag}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div class="hl-row__side">
+                      <div class="hl-card__refs">
+                        <p class="hl-card__chips">
+                          {h.refs.map((r) => (
+                            <>
+                              {/* One line on purpose: Astro keeps the whitespace a
+                            reflowed child leaves inside the anchor. */}
+                              {/* prettier-ignore */}
+                              <a class="hl-chip" href={r.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: r.spoken })}><span lang="en">{r.label}</span></a>
+                              {!h.series && r.title && (
+                                <span
+                                  class="hl-card__reftitle"
+                                  lang="en"
+                                >
+                                  {r.title}
+                                </span>
+                              )}
+                            </>
+                          ))}
+                          {h.more > 0 && ledgerIds.has(h.ledger) && (
+                            <a
+                              class="hl-card__more"
+                              href={`#${h.ledger}`}
+                            >
+                              {t("pages.projectsContributions.highlightMore", {
+                                count: formatNumber(h.more, locale),
+                              })}{" "}
+                              <span aria-hidden="true">↓</span>
+                            </a>
+                          )}
+                        </p>
+                      </div>
+                      {advisoryCount > 0 && group && (
+                        <p class="hl-card__adv">
+                          <a href={`#${group.id}`}>
+                            {t(
+                              advisoryCount === 1
+                                ? "pages.projectsContributions.highlightAdvisoriesOne"
+                                : "pages.projectsContributions.highlightAdvisories",
+                              { count: advisoryCount },
+                            )}{" "}
+                            <span aria-hidden="true">↑</span>
+                          </a>
+                        </p>
+                      )}
+                      <p class="hl-row__size">
+                        <LanguageTag language={h.language} />
+                        <DiffSize
+                          size={h.size}
+                          platform={h.platform}
+                        />
+                      </p>
+                    </div>
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ol>
+        {alsoNotable.length > 0 && (
+          <details class="hl-more">
+            <summary>
+              <h3 class="hl-also-h">
+                {`${t("pages.projectsContributions.alsoNotableHeading")} (${alsoNotable.length})`}
+              </h3>
+              <span lang="en">
+                {alsoNotable.map((a) => a.project).join(", ")}
+              </span>
+              <span
+                class="ledger-toggle"
+                aria-hidden="true"
+              >
+                <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
+                <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
+              </span>
+            </summary>
+            <ul class="hl-also">
+              {alsoNotable.map((a) => (
+                <li>
+                  <p class="hl-also__head">
+                    <span class="hl-also__proj">
+                      <PlatformMark platform={a.platform} />
+                      {/* One line on purpose, as the chips above. */}
+                      {/* prettier-ignore */}
+                      <a class="external-link" href={a.url} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: `${a.project} ${itemRef(a)}` })}><span lang="en">{`${a.project} ${itemRef(a)}`}</span></a>
+                    </span>
+                    {a.stars !== null && (
+                      <span class="hl-card__stars">
+                        {formatCompactStars(a.stars, locale)}{" "}
+                        <span aria-hidden="true">★</span>
+                        <span class="sr-only">{t("aria.starsUnit")}</span>
+                      </span>
+                    )}
+                  </p>
+                  {a.headline && <p class="hl-also__what">{a.headline}</p>}
+                  <p class="hl-also__why">{a.why}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+    )}
+
+    <section
+      id="ledger"
+      aria-labelledby="ledger-heading"
+    >
       <h2
         id="ledger-heading"
         class="contrib-h2"
@@ -1150,203 +1339,198 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
       <p class="contrib-intro">
         {t("pages.projectsContributions.ledgerIntro")}
       </p>
-      {projectEntries.map((entry) => (
-        <details
-          id={ledgerId(entry.project)}
-          data-project={entry.project}
-          data-merged={entry.merged}
-        >
-          <summary>
-            <b class="ledger-name">
-              {/* bdi, not span: `summary span` sets the mono count style. */}
-              <bdi lang="en">{entry.project}</bdi>
-              <PlatformMark platform={entry.platform} />
-            </b>
-            <span>
-              {entry.merged > 0 && countLabel("summaryMerged", entry.merged)}
-              {entry.merged > 0 && entry.open > 0 && " · "}
-              {entry.open > 0 && countLabel("summaryOpen", entry.open)}
-            </span>
-            <span
-              class="ledger-toggle"
-              aria-hidden="true"
+      <p class="ledger-sum">
+        {t("pages.projectsContributions.ledgerTotals", {
+          total: formatNumber(listed.prs, locale),
+          merged: formatNumber(listed.codeMerged, locale),
+          open: formatNumber(listed.codeOpen, locale),
+          notMerged: formatNumber(listed.codeNotMerged, locale),
+        })}{" "}
+        {pageFaq?.visible && (
+          <a href="#faq">{t("pages.projectsContributions.ledgerSource")}</a>
+        )}
+      </p>
+      {byLanguage.length > 0 && (
+        <p class="contrib-langs">
+          <span class="contrib-langs__lead">
+            {t("pages.projectsContributions.languagesLead")}
+          </span>
+          <span class="contrib-langs__list">
+            {byLanguage.map(([language, count]) => (
+              <span class="contrib-langs__item">
+                <span lang="en">{language}</span> <b>{count}</b>
+              </span>
+            ))}
+          </span>
+        </p>
+      )}
+      {/* The first entries in view, the rest inside one more disclosure: 70
+          closed rows took 3,600 px of a phone. `ledgerFold` keeps every entry
+          an on-page link points at outside it. */}
+      <div class="ledger-rows">
+        {[
+          projectEntries.slice(0, ledgerFold),
+          projectEntries.slice(ledgerFold),
+        ].map((entries, half) => {
+          if (entries.length === 0) return null;
+          const rows = entries.map((entry) => (
+            <details
+              id={ledgerId(entry.project)}
+              data-project={entry.project}
+              data-merged={entry.merged}
             >
-              <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
-              <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
-            </span>
-          </summary>
-          {/* Every row: the first ten in view, the rest folded under
+              <summary>
+                <b class="ledger-name">
+                  {/* bdi, not span: `summary span` sets the mono count style. */}
+                  <bdi lang="en">{entry.project}</bdi>
+                  <PlatformMark platform={entry.platform} />
+                </b>
+                <span>{ledgerCounts(entry.merged, entry.open)}</span>
+                <span
+                  class="ledger-toggle"
+                  aria-hidden="true"
+                >
+                  <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
+                  <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
+                </span>
+              </summary>
+              {/* Every row: the first ten in view, the rest folded under
               "Show the other N" (a nested, zero-JS disclosure), so the page
               and its markdown twin name every change, not ten per project.
               One row template for both halves; `Wrap` is the only
               difference. */}
-          {[
-            entry.items.slice(0, MAX_ITEMS_PER_PROJECT),
-            entry.items.slice(MAX_ITEMS_PER_PROJECT),
-          ].map((rows, part) => {
-            if (rows.length === 0) return null;
-            const Wrap = part === 0 ? "div" : "details";
-            return (
-              <Wrap class={part === 0 ? undefined : "items-more"}>
-                {part === 1 && (
-                  <summary>
-                    <span
-                      class="ledger-toggle"
-                      aria-hidden="true"
-                    >
-                      <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
-                      <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
-                    </span>
-                    {t("pages.projectsContributions.ledgerMore", {
-                      count: rows.length,
-                    })}
-                  </summary>
+              {[
+                entry.items.slice(0, MAX_ITEMS_PER_PROJECT),
+                entry.items.slice(MAX_ITEMS_PER_PROJECT),
+              ].map((rows, part) => {
+                if (rows.length === 0) return null;
+                const Wrap = part === 0 ? "div" : "details";
+                return (
+                  <Wrap class={part === 0 ? undefined : "items-more"}>
+                    {part === 1 && (
+                      <summary>
+                        <span
+                          class="ledger-toggle"
+                          aria-hidden="true"
+                        >
+                          <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
+                          <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
+                        </span>
+                        {t("pages.projectsContributions.ledgerMore", {
+                          count: rows.length,
+                        })}
+                      </summary>
+                    )}
+                    <ul class="items">
+                      {rows.map((item) => (
+                        <li>
+                          <span class={pillClass(item.state)}>
+                            {pillText(item.state)}
+                          </span>
+                          {item.redacted || !item.title ? (
+                            <span>
+                              {t("pages.projectsContributions.itemRedacted")}
+                            </span>
+                          ) : (
+                            <span class="items__t">
+                              {/* One line on purpose, as the highlights' anchor above. */}
+                              {/* prettier-ignore */}
+                              <a class="external-link" href={itemUrl(item)} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: `${item.fullName} ${itemRef(item)}: ${item.title}` })}><span lang="en">{itemLabel(entry.items, item)}</span></a>
+                            </span>
+                          )}
+                          {itemDiffSize(item) ? (
+                            <span class="items__sz">
+                              <DiffSize
+                                size={itemDiffSize(item)}
+                                platform={item.platform ?? entry.platform}
+                              />
+                            </span>
+                          ) : (
+                            <span aria-hidden="true" />
+                          )}
+                          <span class="items__w">{itemTiming(item)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Wrap>
+                );
+              })}
+              {entry.items.length > MAX_ITEMS_PER_PROJECT &&
+                entry.platform === "gitlab" && (
+                  <p class="items__more">
+                    <a
+                      class="external-link"
+                      href={gitlabListing(entry.items).url}
+                      target="_blank"
+                      rel="external noopener noreferrer"
+                      aria-label={t("aria.opensNewTab", {
+                        text: t("pages.projectsContributions.seeAllOnGitlab", {
+                          repo: gitlabListing(entry.items).repo,
+                        }),
+                      })}
+                      set:text={t(
+                        "pages.projectsContributions.seeAllOnGitlab",
+                        {
+                          repo: gitlabListing(entry.items).repo,
+                        },
+                      )}
+                    />
+                  </p>
                 )}
-                <ul class="items">
-                  {rows.map((item) => (
-                    <li>
-                      <span class={pillClass(item.state)}>
-                        {pillText(item.state)}
-                      </span>
-                      {item.redacted || !item.title ? (
-                        <span>
-                          {t("pages.projectsContributions.itemRedacted")}
-                        </span>
-                      ) : (
-                        <span class="items__t">
-                          {/* One line on purpose, as the highlights' anchor above. */}
-                          {/* prettier-ignore */}
-                          <a class="external-link" href={itemUrl(item)} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: `${item.fullName} ${itemRef(item)}: ${item.title}` })}><span lang="en">{itemLabel(entry.items, item)}</span></a>
-                        </span>
+              {entry.items.length > MAX_ITEMS_PER_PROJECT &&
+                entry.platform === "github" && (
+                  <p class="items__more">
+                    <a
+                      class="external-link"
+                      href={githubSearchUrl(entry.items)}
+                      target="_blank"
+                      rel="external noopener noreferrer"
+                      aria-label={t("aria.opensNewTab", {
+                        text: t("pages.projectsContributions.seeAllOnGithub", {
+                          total: entry.items.length,
+                          project: entry.project,
+                        }),
+                      })}
+                      set:text={t(
+                        "pages.projectsContributions.seeAllOnGithub",
+                        {
+                          total: entry.items.length,
+                          project: entry.project,
+                        },
                       )}
-                      {itemDiffSize(item) ? (
-                        <span class="items__sz">
-                          <DiffSize
-                            size={itemDiffSize(item)}
-                            platform={item.platform ?? entry.platform}
-                          />
-                        </span>
-                      ) : (
-                        <span aria-hidden="true" />
-                      )}
-                      <span class="items__w">{itemTiming(item)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Wrap>
-            );
-          })}
-          {entry.items.length > MAX_ITEMS_PER_PROJECT &&
-            entry.platform === "gitlab" && (
-              <p class="items__more">
-                <a
-                  class="external-link"
-                  href={gitlabListing(entry.items).url}
-                  target="_blank"
-                  rel="external noopener noreferrer"
-                  aria-label={t("aria.opensNewTab", {
-                    text: t("pages.projectsContributions.seeAllOnGitlab", {
-                      repo: gitlabListing(entry.items).repo,
-                    }),
+                    />
+                  </p>
+                )}
+            </details>
+          ));
+          if (half === 0) return rows;
+          return (
+            <details class="ledger-rest">
+              <summary>
+                <b>
+                  {t("pages.projectsContributions.ledgerMoreProjects", {
+                    count: entries.length,
                   })}
-                  set:text={t("pages.projectsContributions.seeAllOnGitlab", {
-                    repo: gitlabListing(entry.items).repo,
-                  })}
-                />
-              </p>
-            )}
-          {entry.items.length > MAX_ITEMS_PER_PROJECT &&
-            entry.platform === "github" && (
-              <p class="items__more">
-                <a
-                  class="external-link"
-                  href={githubSearchUrl(entry.items)}
-                  target="_blank"
-                  rel="external noopener noreferrer"
-                  aria-label={t("aria.opensNewTab", {
-                    text: t("pages.projectsContributions.seeAllOnGithub", {
-                      total: entry.items.length,
-                      project: entry.project,
-                    }),
-                  })}
-                  set:text={t("pages.projectsContributions.seeAllOnGithub", {
-                    total: entry.items.length,
-                    project: entry.project,
-                  })}
-                />
-              </p>
-            )}
-        </details>
-      ))}
-      {notMergedCount > 0 && (
-        <p class="contrib-not-merged">
-          {t("pages.projectsContributions.notMergedHeading", {
-            count: notMergedCount,
-          })}
-        </p>
-      )}
-    </section>
-
-    <section
-      id={answersAnchor}
-      aria-labelledby="answers-heading"
-    >
-      <h2
-        id="answers-heading"
-        class="contrib-h2"
-      >
-        {t("pages.projectsContributions.answersHeading", {
-          count: acceptedAnswers.length,
-        })}
-      </h2>
-      {/* The question is the link and the project sits under it: the
-          repository path and discussion number told a reader nothing. */}
-      <ul class="answers">
-        {answersShown.map((a) => (
-          <li>
-            {/* One line on purpose, as the highlights' anchor above. */}
-            {/* prettier-ignore */}
-            <a class="external-link answers__q" href={a.answerUrl} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: a.title })}><span lang="en">{a.title}</span></a>
-            <span class="answers__project">
-              {foldProjectName(a.fullName, displayName)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {answersMore.length > 0 && (
-        <details class="answers-more">
-          <summary>
-            <span
-              class="ledger-toggle"
-              aria-hidden="true"
-            >
-              <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
-              <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
-            </span>
-            {t("pages.projectsContributions.answersMore", {
-              count: answersMore.length,
-            })}
-          </summary>
-          <ul class="answers answers--more">
-            {answersMore.map((a) => (
-              <li>
-                {/* prettier-ignore */}
-                <a class="external-link answers__q" href={a.answerUrl} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: a.title })}><span lang="en">{a.title}</span></a>
-                <span class="answers__project">
-                  {foldProjectName(a.fullName, displayName)}
+                </b>
+                <span>
+                  {ledgerCounts(
+                    entries.reduce((sum, entry) => sum + entry.merged, 0),
+                    entries.reduce((sum, entry) => sum + entry.open, 0),
+                  )}
                 </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <p class="contrib-footnote">
-        {t("pages.projectsContributions.answersFooter", {
-          accepted: summary.answersCount,
-          discussions: summary.discussionTotals.discussions,
-          repos: summary.discussionTotals.repos,
+                <span
+                  class="ledger-toggle"
+                  aria-hidden="true"
+                >
+                  <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
+                  <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
+                </span>
+              </summary>
+              <div class="ledger-rest__list">{rows}</div>
+            </details>
+          );
         })}
-      </p>
+      </div>
     </section>
 
     {/* A section with its h2, like every other list on the page: as a bare
@@ -1405,6 +1589,82 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
       gitlabPointsUrl={gitlabPointsUrl(gitlabUsername)}
     />
 
+    {/* One closed row, the last list of the page (the author, 2026-12-24:
+        the answers add little and took a headline tile and a section). */}
+    {acceptedAnswers.length > 0 && (
+      <section
+        id={answersAnchor}
+        class="ans-sec"
+        aria-labelledby="answers-heading"
+      >
+        <h2
+          id="answers-heading"
+          class="contrib-h2"
+        >
+          {t("pages.projectsContributions.answersHeading", {
+            count: acceptedAnswers.length,
+          })}
+        </h2>
+        <details>
+          <summary>
+            <b>
+              {t("pages.projectsContributions.answersAll", {
+                count: acceptedAnswers.length,
+              })}
+            </b>
+            <span>
+              {t("pages.projectsContributions.answersScope", {
+                discussions: summary.discussionTotals.discussions,
+                repos: summary.discussionTotals.repos,
+              })}
+            </span>
+            <span
+              class="ledger-toggle"
+              aria-hidden="true"
+            >
+              <span class="i-mdi:plus ledger-toggle__icon ledger-toggle__icon--closed" />
+              <span class="i-mdi:minus ledger-toggle__icon ledger-toggle__icon--open" />
+            </span>
+          </summary>
+          <p class="contrib-footnote">
+            {t("pages.projectsContributions.answersFooter", {
+              accepted: summary.answersCount,
+              discussions: summary.discussionTotals.discussions,
+              repos: summary.discussionTotals.repos,
+            })}
+          </p>
+          {/* The question is the link and the project sits under it: the
+              repository path and discussion number told a reader nothing. */}
+          <ul class="answers">
+            {answersLead.map((a) => (
+              <li>
+                {/* One line on purpose, as the highlights' chips. */}
+                {/* prettier-ignore */}
+                <a class="external-link answers__q" href={a.answerUrl} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: a.title })}><span lang="en">{a.title}</span></a>
+                <span class="answers__project">
+                  {foldProjectName(a.fullName, displayName)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {answersMore.length > 0 && (
+            <ul class="answers answers--more">
+              {answersMore.map((a) => (
+                <li>
+                  {/* One line on purpose, as the highlights' chips. */}
+                  {/* prettier-ignore */}
+                  <a class="external-link answers__q" href={a.answerUrl} target="_blank" rel="external noopener noreferrer" aria-label={t("aria.opensNewTab", { text: a.title })}><span lang="en">{a.title}</span></a>
+                  <span class="answers__project">
+                    {foldProjectName(a.fullName, displayName)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+      </section>
+    )}
+
     {pageFaq?.visible && <FAQ items={pageFaq.items} />}
   </div>
 </BaseLayout>
@@ -1413,8 +1673,8 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   .contrib {
     display: flex;
     flex-direction: column;
-    gap: var(--space-lg-xl);
-    padding-top: var(--space-xl);
+    gap: 2.75rem;
+    padding-top: var(--space-lg);
     padding-bottom: var(--space-xl);
   }
 
@@ -1438,53 +1698,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     margin: 0;
     font-size: var(--text-md);
     color: var(--color-text);
-  }
-
-  .contrib-tiles {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    padding: 0;
-    margin: 0;
-    background: var(--color-bg-secondary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-  }
-
-  .contrib-tile {
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-sm) var(--space-md);
-    border-left: 1px solid var(--color-hair);
-  }
-
-  .contrib-tile:first-child {
-    border-left: 0;
-  }
-
-  /* Three tiles stay in one row on a phone; only the padding narrows. */
-  @media (width <= 640px) {
-    .contrib-tile {
-      padding-inline: var(--space-sm);
-    }
-  }
-
-  /* The DOM is label then value, the order HTML pairs them in (GEO audit
-     #11, C2: with the value first, answer engines paired each label with the
-     next tile's figure). The figure is drawn above its label here instead. */
-  .contrib-tile dd {
-    order: -1;
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: var(--text-xl);
-    font-weight: var(--fw-semibold);
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text-heading);
-  }
-
-  .contrib-tile dt {
-    margin: 2px 0 0;
-    font-size: var(--text-xs);
-    color: var(--color-text-muted);
   }
 
   .contrib-h2 {
@@ -1536,32 +1749,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     color: var(--color-meta);
   }
 
-  .hl-grid {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--space-md);
-    padding: 0;
-    margin: 0;
-    list-style: none;
-  }
-
-  .hl-card {
-    display: flex;
-    flex-direction: column;
-    grid-column: span 2;
-    padding: var(--space-md) var(--space-md) 0.875rem;
-    background: var(--color-bg-secondary);
-    border: var(--border-1);
-    border-radius: var(--radius-md);
-  }
-
-  .hl-card--lead {
-    grid-column: span 3;
-    padding: 1.375rem 1.375rem 1rem;
-    border-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
-  }
-
-  .hl-card__top,
   .hl-also__head {
     display: flex;
     gap: var(--space-sm);
@@ -1588,28 +1775,14 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     white-space: nowrap;
   }
 
-  .hl-card__domain {
-    margin: 0.875rem 0 0;
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    color: var(--color-primary);
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-  }
-
   .hl-card__title {
-    margin: 0.3rem 0 0;
+    margin: 0.125rem 0 0;
     font-family: var(--font-display);
-    font-size: 1.0625rem;
+    font-size: 1rem;
     font-weight: var(--fw-semibold);
-    line-height: 1.25;
+    line-height: 1.3;
     color: var(--color-text-heading);
-    text-wrap: balance;
-  }
-
-  .hl-card--lead .hl-card__title {
-    font-size: 1.375rem;
-    line-height: 1.18;
+    text-wrap: pretty;
   }
 
   .hl-card__why {
@@ -1660,24 +1833,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     margin: 0.875rem 0 var(--space-md);
   }
 
-  .hl-card__count {
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    color: var(--color-meta);
-  }
-
-  .hl-card__count b {
-    font-family: var(--font-display);
-    font-size: 1.375rem;
-    font-weight: var(--fw-bold);
-    color: var(--color-text-heading);
-  }
-
-  .hl-card--lead .hl-card__count b {
-    font-size: 1.875rem;
-  }
-
   .hl-card__chips {
     display: flex;
     flex-wrap: wrap;
@@ -1718,19 +1873,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     margin: -0.375rem 0 var(--space-md);
     font-family: var(--font-mono);
     font-size: var(--text-micro);
-  }
-
-  .hl-card__foot {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px var(--space-md);
-    align-items: baseline;
-    padding-top: 0.6875rem;
-    margin: auto 0 0;
-    font-family: var(--font-mono);
-    font-size: var(--text-micro);
-    color: var(--color-meta);
-    border-top: 1px solid var(--color-border);
   }
 
   .hl-card__merged {
@@ -2076,11 +2218,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   }
 
   @media (width <= 980px) {
-    .hl-card,
-    .hl-card--lead {
-      grid-column: span 3;
-    }
-
     .hl-also {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -2096,20 +2233,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   }
 
   @media (width <= 720px) {
-    .hl-grid {
-      gap: 0.75rem;
-    }
-
-    .hl-card,
-    .hl-card--lead {
-      grid-column: 1 / -1;
-      padding: var(--space-md) var(--space-md) 0.8rem;
-    }
-
-    .hl-card--lead .hl-card__title {
-      font-size: 1.1875rem;
-    }
-
     .hl-also {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -2144,7 +2267,7 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     flex-wrap: wrap;
     gap: var(--space-xs) var(--space-sm);
     align-items: baseline;
-    margin: 0;
+    margin: 0 0 var(--space-md);
     font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
@@ -2201,6 +2324,7 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     display: inline-flex;
     align-self: center;
     margin-inline-start: auto;
+    font-size: var(--text-xs);
   }
 
   .ledger-toggle__icon {
@@ -2233,9 +2357,10 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     align-items: center;
   }
 
-  /* A link to a section (the achievements shelf links #answers) lands on the
-     section's own top, which only headings keep clear of the sticky header
-     (base.css); without this the h2 sat under it. */
+  /* A link to a section, a highlight or a ledger entry lands on the box's own
+     top, which only headings keep clear of the sticky header (base.css). */
+  .hl-row,
+  .ledger-rows details[id],
   section[id] {
     scroll-margin-top: calc(var(--header-height) + 1rem);
   }
@@ -2249,7 +2374,8 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     vertical-align: -0.125em;
   }
 
-  summary span {
+  /* Only the bare counts: a row with classes sets its own type. */
+  summary > span:not([class]) {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     color: var(--color-text-muted);
@@ -2381,15 +2507,6 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     margin-top: var(--space-sm);
   }
 
-  .contrib-not-merged {
-    padding: var(--space-sm) var(--space-md);
-    margin: 8px 0 0;
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-    background: var(--color-bg-subtle);
-    border-radius: var(--radius-sm);
-  }
-
   .answers {
     display: grid;
     gap: var(--space-md);
@@ -2426,50 +2543,735 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     color: var(--color-text-muted);
   }
 
-  /* The rest of the answers: a quiet disclosure, not one of the page's
-     bordered boxes, so the lead keeps the eye. */
-  .answers-more {
-    margin-top: var(--space-md);
-    background: none;
-    border: 0;
-  }
-
-  .answers-more > summary {
-    gap: 6px;
-    align-items: center;
-    padding: 4px 0;
-    font-size: var(--text-sm);
-    color: var(--color-accent);
-  }
-
-  .answers-more > summary:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .answers-more .ledger-toggle {
-    order: -1;
-    margin-inline-start: 0;
-  }
-
-  .answers-more .ledger-toggle__icon {
-    color: var(--color-accent);
-  }
-
-  .answers--more {
-    gap: 0.75rem;
-    margin-top: var(--space-sm);
-  }
-
-  .answers--more .answers__q {
-    font-size: var(--text-base);
-    font-weight: var(--fw-normal);
-  }
-
   .contrib-footnote {
     max-width: 62ch;
     margin: var(--space-sm) 0 0;
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+  }
+
+  /* ── Header and summary ── */
+
+  .contrib-top {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+  }
+
+  .contrib-top .contrib-header__title {
+    padding-bottom: 0.625rem;
+    margin-bottom: 0.625rem;
+  }
+
+  .contrib-top .contrib-header__intro {
+    max-width: 68ch;
+    font-size: var(--text-base);
+    line-height: 1.5;
+  }
+
+  .sum {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .sum__panel {
+    overflow: hidden;
+    background: var(--color-bg-secondary);
+    border: var(--border-1);
+    border-radius: var(--radius-md);
+  }
+
+  .sum__list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    overflow: hidden;
+  }
+
+  .sum__item {
+    position: relative;
+    display: grid;
+    grid-template-columns: 3.375rem minmax(0, 1fr) 0.875rem;
+    gap: 1px 0.75rem;
+    align-items: center;
+    padding: 0.5rem 0.875rem;
+    margin: -1px 0 0 -1px;
+    background: var(--color-bg-secondary);
+    border-block-start: 1px solid var(--color-hair);
+    border-inline-start: 1px solid var(--color-hair);
+  }
+
+  .sum__item:hover {
+    background: var(--color-surface-2);
+  }
+
+  @supports selector(:has(a)) {
+    .sum__item:has(a:focus-visible) {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+    }
+
+    .sum__item dt a:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
+  }
+
+  .sum__item dt {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: end;
+    font-size: var(--text-sm);
+    font-weight: var(--fw-medium);
+    line-height: 1.3;
+    color: var(--color-text-heading);
+  }
+
+  .sum__item dt a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .sum__item dt a::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  .sum__item:hover dt a {
+    text-decoration: underline;
+    text-decoration-color: var(--color-accent);
+    text-underline-offset: 3px;
+  }
+
+  .sum__n {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: var(--fw-bold);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--color-text-heading);
+    text-align: right;
+  }
+
+  .sum__sub {
+    grid-row: 2;
+    grid-column: 2;
+    align-self: start;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: 1.4;
+    color: var(--color-meta);
+  }
+
+  .sum__seg {
+    white-space: nowrap;
+  }
+
+  .sum__item::after {
+    grid-row: 1 / span 2;
+    grid-column: 3;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--color-accent);
+    text-align: right;
+    content: "↓" / "";
+  }
+
+  .sum__ack {
+    padding: 0.5625rem 0.875rem 0.625rem;
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.6;
+    color: var(--color-text);
+    border-top: 1px solid var(--color-hair);
+  }
+
+  .sum__badges {
+    display: inline-flex;
+    gap: 2px;
+    margin-inline-end: 0.375rem;
+    vertical-align: -0.4375em;
+  }
+
+  .sum__badges img {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+
+  .sum__ack a {
+    font-weight: var(--fw-medium);
+    color: var(--color-accent);
+  }
+
+  .toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 0.75rem;
+    align-items: center;
+  }
+
+  .toc__label {
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+  }
+
+  .toc ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .toc a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 0.6875rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text);
+    text-decoration: none;
+    background: var(--color-bg-secondary);
+    border: var(--border-1);
+    border-radius: var(--radius-pill);
+  }
+
+  .toc a:hover,
+  .toc a:focus-visible {
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+  }
+
+  @media (width >= 600px) {
+    .sum__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sum__item:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* The figure over its label: three then two on a tablet, five in a row
+     from 960 px. */
+  @media (width >= 768px) {
+    .sum__list {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .sum__item:nth-child(n + 4),
+    .sum__item:last-child:nth-child(odd) {
+      grid-column: span 3;
+    }
+
+    .sum__item {
+      grid-template-rows: auto auto 1fr;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-column: span 2;
+      gap: 2px 0.5rem;
+      align-items: start;
+      padding: 1rem 1.125rem 0.9375rem;
+    }
+
+    .sum__n {
+      grid-row: 1;
+      grid-column: 1;
+      font-size: 2.25rem;
+      text-align: left;
+    }
+
+    .sum__item::after {
+      grid-row: 1;
+      grid-column: 2;
+    }
+
+    .sum__item dt {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      align-self: start;
+      margin-top: 0.5rem;
+    }
+
+    .sum__sub {
+      grid-row: 3;
+      grid-column: 1 / -1;
+      margin-top: 2px;
+    }
+
+    .sum__ack {
+      padding: 0.75rem 1.125rem;
+      font-size: var(--text-sm);
+    }
+  }
+
+  @media (width >= 960px) {
+    .sum__list {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .sum__item,
+    .sum__item:nth-child(n + 4),
+    .sum__item:last-child:nth-child(odd) {
+      grid-column: auto;
+    }
+  }
+
+  /* ── Advisories: same content, tighter rows on small screens ── */
+
+  @media (width <= 720px) {
+    .adv-panel__side {
+      padding: 0.75rem var(--space-md) 0.875rem;
+    }
+
+    .adv-panel__nums {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 1.25rem;
+    }
+
+    .adv-panel .adv-panel__nums div {
+      flex-direction: row;
+      gap: 0.5rem;
+      align-items: baseline;
+    }
+
+    .adv-panel .adv-panel__nums dd {
+      font-size: 1.75rem;
+    }
+
+    .adv-panel .adv-panel__nums dt {
+      margin: 0;
+    }
+
+    .adv-panel__label {
+      margin: 0.75rem 0 0.375rem;
+    }
+
+    .adv-grp {
+      padding: 0.75rem var(--space-md) 0.75rem;
+    }
+
+    .adv-row {
+      display: block;
+      padding: 0.5625rem 0 0.625rem;
+    }
+
+    .adv-row__sev {
+      display: inline;
+      margin: 0 0.375rem 0 0;
+    }
+
+    .adv-row__sev .sev {
+      vertical-align: 0.0625em;
+    }
+
+    .adv-row > div {
+      display: contents;
+    }
+
+    .adv-row__title {
+      display: inline;
+      font-size: 0.875rem;
+      line-height: 1.5;
+    }
+
+    .adv-row__meta {
+      display: block;
+      margin-top: 3px;
+      line-height: 1.5;
+    }
+
+    .adv-pending {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.25rem 0.75rem;
+      align-items: center;
+      padding: 0.75rem var(--space-md);
+      margin-top: var(--space-md);
+    }
+
+    .adv-pending > div {
+      display: contents;
+    }
+
+    .adv-pending__h {
+      grid-row: 1;
+      grid-column: 1;
+      margin: 0;
+    }
+
+    .adv-pending__slots {
+      grid-row: 1;
+      grid-column: 2;
+      gap: 3px;
+    }
+
+    .adv-pending p {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* ── Highlights: rows that open ── */
+
+  .hl-list {
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    list-style: none;
+    background: var(--color-bg-secondary);
+    border: var(--border-1);
+    border-radius: var(--radius-md);
+  }
+
+  .hl-row + .hl-row {
+    border-top: 1px solid var(--color-hair);
+  }
+
+  .hl-row__d {
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .hl-row:target {
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+
+  .hl-row__sum {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    padding: 0.75rem 0.875rem;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .hl-row__sum::-webkit-details-marker {
+    display: none;
+  }
+
+  .hl-row__sum:hover {
+    background: var(--color-bg-subtle);
+  }
+
+  .hl-row__sum:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .hl-row__kick {
+    grid-column: 1;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+  }
+
+  .hl-row__sum .hl-card__title {
+    grid-column: 1;
+    margin: 0.125rem 0 0;
+    font-size: 1rem;
+    line-height: 1.3;
+    text-wrap: pretty;
+  }
+
+  .hl-row__meta {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1;
+    gap: 2px 0.875rem;
+    align-items: baseline;
+    margin-top: 0.4375rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+  }
+
+  .hl-row__proj {
+    display: inline-flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .hl-row__facts {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px 0.875rem;
+    align-items: baseline;
+  }
+
+  .hl-row__sum .ledger-toggle {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+  }
+
+  .hl-row__body {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0 0.875rem 0.875rem;
+  }
+
+  .hl-row__body .hl-card__why {
+    max-width: 70ch;
+    margin: 0;
+  }
+
+  .hl-row__side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .hl-row__side .hl-card__refs,
+  .hl-row__side .hl-card__adv {
+    margin: 0;
+  }
+
+  .hl-row__size {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 0.75rem;
+    align-items: baseline;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    color: var(--color-meta);
+  }
+
+  @media (width < 900px) {
+    .hl-row__facts {
+      display: contents;
+    }
+
+    .hl-row__proj {
+      order: 1;
+    }
+
+    .hl-row__count {
+      order: 2;
+    }
+
+    .hl-row__meta .hl-card__merged {
+      order: 3;
+    }
+  }
+
+  @media (width <= 560px) {
+    .hl-row__meta .hl-card__merged {
+      flex-basis: 100%;
+    }
+  }
+
+  details.hl-more {
+    margin-top: 8px;
+  }
+
+  @media (width < 900px) {
+    .hl-more > summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 0.75rem;
+      align-items: center;
+    }
+
+    .hl-more > summary > .hl-also-h,
+    .hl-more > summary > span[lang] {
+      grid-column: 1;
+    }
+
+    .hl-more > summary > .ledger-toggle {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+      margin: 0;
+    }
+  }
+
+  .hl-more > summary .hl-also-h {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .hl-more > .hl-also {
+    padding: 0 var(--space-md) 0.25rem;
+  }
+
+  @media (width >= 900px) {
+    .hl-row__sum {
+      grid-template-columns: minmax(0, 1fr) 13.5rem 14.5rem 1.25rem;
+      column-gap: 1.5rem;
+      align-items: center;
+      padding: 0.8125rem 1.125rem;
+    }
+
+    .hl-row__kick {
+      grid-row: 1;
+    }
+
+    .hl-row__sum .hl-card__title {
+      grid-row: 2;
+      font-size: 1.0625rem;
+    }
+
+    .hl-row__meta {
+      display: contents;
+    }
+
+    .hl-row__proj {
+      flex-direction: column;
+      grid-row: 1 / span 2;
+      grid-column: 2;
+      gap: 2px;
+      align-items: flex-start;
+      font-family: var(--font-mono);
+    }
+
+    .hl-row__facts {
+      flex-direction: column;
+      grid-row: 1 / span 2;
+      grid-column: 3;
+      gap: 2px;
+      font-family: var(--font-mono);
+      font-size: var(--text-micro);
+      color: var(--color-meta);
+    }
+
+    .hl-row__sum .ledger-toggle {
+      grid-row: 1 / span 2;
+      grid-column: 4;
+      justify-self: end;
+    }
+
+    .hl-row__body {
+      grid-template-columns: minmax(0, 1fr) 32.25rem;
+      gap: 1.5rem;
+      padding: 0.25rem 1.125rem 1.125rem;
+    }
+  }
+
+  /* ── Ledger ── */
+
+  .ledger-sum {
+    max-inline-size: 65ch;
+    margin: 0 0 var(--space-md);
+    font-size: var(--text-sm);
+    color: var(--color-text);
+  }
+
+  details.ledger-rest {
+    background: none;
+    border: 0;
+  }
+
+  details.ledger-rest > summary {
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .ledger-rows details.ledger-rest > summary b {
+    color: var(--color-accent);
+  }
+
+  .ledger-rest__list {
+    margin-top: 8px;
+  }
+
+  @media (width <= 560px) {
+    .ledger-rows > details > summary,
+    .ledger-rest__list > details > summary,
+    .ans-sec details > summary {
+      position: relative;
+      row-gap: 0;
+      padding-right: 2.75rem;
+    }
+
+    /* Every project row reads the same: name, then its counts on a second line. */
+    .ledger-rows > details > summary > b + span,
+    .ledger-rest__list > details > summary > b + span,
+    .ans-sec details > summary > b + span {
+      flex-basis: 100%;
+    }
+
+    .ledger-rows > details > summary > .ledger-toggle,
+    .ledger-rest__list > details > summary > .ledger-toggle,
+    .ans-sec details > summary > .ledger-toggle {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: var(--space-md);
+      align-items: center;
+      margin: 0;
+    }
+  }
+
+  /* ── Accepted answers: one folded row ── */
+
+  .ans-sec .contrib-h2 {
+    margin-bottom: 0.625rem;
+    font-size: 1.0625rem;
+  }
+
+  .ans-sec .contrib-footnote {
+    max-width: none;
+    padding: 0 var(--space-md) var(--space-sm);
+    margin: 0;
+  }
+
+  .ans-sec .answers {
+    gap: 0.625rem;
+    max-width: none;
+    padding: 0 var(--space-md) var(--space-md);
+  }
+
+  .ans-sec .answers__q {
+    padding-block: 2px;
+    font-size: var(--text-sm);
+    font-weight: var(--fw-normal);
+  }
+
+  .ans-sec .answers__project {
+    font-size: var(--text-xs);
+  }
+
+  @media (width >= 900px) {
+    .ans-sec .answers {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.625rem 2rem;
+    }
+  }
+
+  /* ── 24px targets in the reshaped blocks ── */
+
+  .hl-row__body .hl-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+  }
+
+  .hl-row__body .hl-card__more,
+  .hl-row__body .hl-card__adv a {
+    display: inline-block;
+    padding-block: 3px;
+  }
+
+  .hl-more .hl-also__proj a {
+    display: inline-block;
+    padding-block: 3px;
+  }
+
+  .ledger-sum a {
+    display: inline-block;
+    padding-block: 2px;
   }
 </style>

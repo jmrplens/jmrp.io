@@ -1034,7 +1034,6 @@ export const common = {
         tileCodeMerged: "code & docs PRs and MRs merged",
         tileCodeUpstreams: "projects with merged code or docs",
         tilePrOpen: "code PRs and MRs under review",
-        tileAnswers: "accepted answers in GitHub Discussions",
         contributedToTitle: "Contributed to",
         contributedToRule:
           "Projects with a merge in the last 12 months, most merged changes first, at most two per owner.",
@@ -1064,14 +1063,38 @@ export const common = {
     projectsContributions: {
       title: "Open-source contributions",
       description:
-        "Code and docs that José Manuel Requena Plens has merged into GitHub and GitLab projects he does not maintain, plus accepted answers and achievements.",
+        "Code and docs that José Manuel Requena Plens has merged into GitHub and GitLab projects he does not maintain, plus security advisories and achievements.",
       schemaDescription:
-        "Snapshot of code and documentation contributed to third-party open-source projects on GitHub and GitLab, plus accepted answers in GitHub Discussions, generated at build time from ghchronicle and the GitLab API.",
+        "Snapshot of code and documentation contributed to third-party open-source projects on GitHub and GitLab, with the security advisories and issues reported to them and the accepted answers in GitHub Discussions, generated at build time from ghchronicle and the GitLab API.",
       kicker: "// PROJECTS",
       backToProjects: "← Projects",
       heading: "Open-source contributions",
       snapshotIntro:
         "Snapshot as of {date} · {prs} pull and merge requests and {issues} issues in {repos} repositories that are not mine, on GitHub and GitLab.",
+      // The summary panel at the top: five figures, each a link to the
+      // section it counts, with a second line of detail.
+      overviewHeading: "Summary",
+      overviewOnGitlab: "{count} on GitLab",
+      overviewOnGithub: "{count} on GitHub",
+      overviewInProjects: "in {count} projects",
+      overviewInProjectsOne: "in {count} project",
+      overviewAdvisories: "published security advisories",
+      overviewAdvisoriesOne: "published security advisory",
+      overviewInTriage: "{count} more in triage",
+      overviewIssues: "issues reported",
+      overviewIssuesState: "{open} open, {closed} closed",
+      overviewProjects: "{count} projects",
+      overviewProjectsOne: "{count} project",
+      overviewMoreLanguages: "{count} more languages",
+      overviewMoreLanguagesOne: "{count} more language",
+      overviewAwards: "Achievements and badges",
+      onThisPage: "On this page",
+      tocAdvisories: "Advisories",
+      tocHighlights: "Highlights",
+      tocLedger: "Code",
+      tocIssues: "Issues",
+      tocAchievements: "Achievements",
+      tocFaq: "Questions",
       highlightsHeading: "Highlights",
       highlightsAside:
         "{count} picks out of {total} merged changes, largest projects and deepest fixes first.",
@@ -1162,9 +1185,14 @@ export const common = {
         "One entry per project, most merged changes first. Each lists all its changes: merged ones first, then open ones, newest first within each.",
       // The rows of an entry past its first ten, folded under this line.
       ledgerMore: "Show the other {count}",
-      notMergedHeading: "Not merged ({count}), counted only",
+      ledgerTotals:
+        "{total} pull and merge requests: {merged} merged, {open} under review and {notMerged} not merged, which are only counted.",
+      ledgerSource: "Where do these figures come from?",
+      // The projects past the first few, folded under this line.
+      ledgerMoreProjects: "Show the other {count} projects",
       answersHeading: "Accepted answers in GitHub Discussions ({count})",
-      answersMore: "Show the other {count}",
+      answersAll: "Show the {count} answers",
+      answersScope: "out of {discussions} discussions, in {repos} repositories",
       answersFooter:
         "{accepted} accepted out of {discussions} discussions I took part in, across {repos} repositories. Each one links to the accepted reply; who accepted it is never published.",
       issuesHeading: "Issues reported ({total}: {open} open, {closed} closed)",

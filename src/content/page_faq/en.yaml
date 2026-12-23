@@ -51,7 +51,7 @@ pages:
     visible: true
     items:
       - question: Which open-source projects has José Manuel Requena Plens contributed to?
-        answer: "Projects he does not maintain, on GitHub and GitLab, where his code or documentation was merged: among them GitLab and its official Go client, the official MCP SDKs for Go and Rust, Trilium Notes, Nginx Proxy Manager, Beszel, acme.sh, Podman and Renovate. The page lists his merged and open code and documentation pull and merge requests by project, each with its state and size, merged ones first: all of them, the first ten of each project in view and the rest one click away; the ones that were not merged are counted but not listed."
+        answer: "Projects he does not maintain, on GitHub and GitLab, where his code or documentation was merged: among them GitLab and its official Go client, the official MCP SDKs for Go and Rust, Trilium Notes, Nginx Proxy Manager, Beszel, acme.sh, Podman and Renovate. The page lists his merged and open code and documentation pull and merge requests by project, each with its state and size, merged ones first: all of them, folded under each project; the ones that were not merged are counted but not listed."
       - question: Which of these contributions stand out?
         answer: "Security fixes that landed upstream: single-use TOTP codes in Trilium Notes, sessions ended by a password change in Nginx Proxy Manager, revoked GPG identities no longer accepted as verified in GitLab, and a trusted-proxy allowlist in Beszel. Also protocol fixes in the official MCP SDKs for Go and Rust, and changes to how GitLab's REST API reports what an access token may do and answers one it refuses."
       - question: Where do these figures come from?

@@ -1,5 +1,5 @@
 /**
- * SSR metric tokens for /projects — the contract between this repo and
+ * SSR metric tokens for /projects: the contract between this repo and
  * nginx, mirroring `src/components/homelab/ssr-tokens.ts` one prefix over.
  *
  * ── How this works (no client-side JavaScript) ──────────────────────────
@@ -9,39 +9,39 @@
  * HTML at build time. At serve time, nginx replaces every `PRJ_*` token with
  * a fresh, locale-formatted value before the response leaves the server, the
  * same `body_filter_by_lua` pattern `homelab_ssr_metrics.lua` already runs
- * for `/homelab/` — see `plan/projects-ghchronicle/PLAN.md` section 7 for
+ * for `/homelab/`; see `plan/projects-ghchronicle/PLAN.md` section 7 for
  * the nginx side (`/etc/nginx/lua/projects_ssr_metrics.lua`, a LATER task;
  * this registry is the repo-side half of that contract). The FORMATTING
  * spec both that Lua module and `astro dev`'s `vite-plugin-dev-prj-tokens.ts`
- * must follow lives in `scripts/ghc/format.mjs` — read that module's doc
+ * must follow lives in `scripts/ghc/format.mjs`: read that module's doc
  * comment before adding a token that needs a kind other than a plain count.
  *
  * Unlike `/homelab/`, which has nginx query InfluxDB directly, nginx reads a
- * small JSON summary written by `scripts/ghc/write-summary.mjs` — see that
+ * small JSON summary written by `scripts/ghc/write-summary.mjs`; see that
  * module's doc comment and `plan/projects-ghchronicle/json-vs-influx.md` for
  * why: every /projects figure needs repo-specific logic (deduplication,
  * privacy filtering, YAML-driven classification/folding) that belongs in
- * Node, tested, shared with the build — not duplicated into Lua.
+ * Node, tested, shared with the build, not duplicated into Lua.
  *
- * Any token nginx does not recognize is replaced with an em dash ("—"), so
+ * Any token nginx does not recognize is replaced with an em dash (U+2014), so
  * an out-of-sync registry degrades to a "no data" state, never to a leaked
  * placeholder string reaching a reader.
  *
  * ── Adding, renaming or removing a metric ───────────────────────────────
  *
- * 1. Add/rename/remove the token HERE (keep the `PRJ_` prefix — the
+ * 1. Add/rename/remove the token HERE (keep the `PRJ_` prefix: the
  *    substitution pattern is `PRJ_[A-Z0-9_]+`).
  * 2. Add/rename/remove the matching key in `write-summary.mjs`'s
  *    `buildSummaryTokens()`, which is what actually produces the value nginx
- *    reads — this file only DECLARES the token name.
+ *    reads; this file only DECLARES the token name.
  * 3. Mirror the change in the `METRICS` table of the (future)
  *    `/etc/nginx/lua/projects_ssr_metrics.lua`, then `nginx -s reload`.
  * 4. Render the token from the component.
  * 5. Rebuild. In `astro preview` (no nginx) the raw token is visible on the
- *    page — expected; only nginx performs the substitution.
+ *    page, as expected; only nginx performs the substitution.
  *
  * Values are PRE-FORMATTED by Lua per locale (thousands separators, dates),
- * so components must render them verbatim and never re-format them — same
+ * so components must render them verbatim and never re-format them, same
  * rule as `HLM_*`.
  *
  * @module
@@ -53,14 +53,14 @@ import { ACTIVE_REPOS, projectTokenId } from "../../../scripts/ghc/roster.mjs";
  * One project card's live SSR figures. `stars30dClass`/`relClass` carry a
  * CSS class (`"prj-hide"` or `""`) because nginx, not the SSR component,
  * decides whether a figure is missing (0 stars gained in 30 days, no stable
- * release yet) — the same pattern `NodeSsr.statusClass` uses in
+ * release yet), the same pattern `NodeSsr.statusClass` uses in
  * `homelab/ssr-tokens.ts` for a branch the build-time component cannot make,
  * since at build time every one of these fields is still the raw token.
  *
  * There is no `dl7d`/`dl7dClass` here: `CardLiveBox.astro` shows only the
  * TOTAL download figure, an existing build-time number
  * (`downloadsOf(project)`, from `src/data/downloads.json`), never the
- * 7-day delta the mockup originally sketched — see the comment in that
+ * 7-day delta the mockup originally sketched; see the comment in that
  * component. `PRJ_<ID>_DL_7D`/`_DL_7D_CLASS` were retired from this
  * registry, `write-summary.mjs` and their tests for exactly that reason:
  * a token nothing renders is not a live figure, it is dead weight in every
@@ -70,7 +70,7 @@ export interface ProjectCardSsr {
   /** Live star count. */
   readonly stars: string;
   /**
-   * Stars gained in the last 30 days, as a plain (unsigned) count — the
+   * Stars gained in the last 30 days, as a plain (unsigned) count: the
    * `+` and `"in 30 d"` wording come from `pages.projects.card
    * .stars30dSuffix` in `common.ts`, not from this token; see
    * `scripts/ghc/format.mjs`'s doc comment for why the PER-CARD token stays
@@ -100,15 +100,13 @@ export const PRJ = {
     /** Merged PRs: code and docs only (packaging/listing counted separately). */
     codeMerged: "PRJ_CODE_MERGED",
     /**
-     * Distinct upstream PROJECTS (not repos — an owner, with the
+     * Distinct upstream PROJECTS (not repos: an owner, with the
      * `contributions.yaml` `displayName` folding applied) with at least one
      * merged code/docs PR.
      */
     codeUpstreams: "PRJ_CODE_UPSTREAMS",
     /** PRs currently open/under review, any classification. */
     prOpen: "PRJ_PR_OPEN",
-    /** Accepted answers in GitHub Discussions on repos the account owns. */
-    answers: "PRJ_ANSWERS",
   },
 
   /** Activity band at the top of /projects/ (4 tiles). */
@@ -129,7 +127,7 @@ export const PRJ = {
    * the token name can never drift from the roster by a typo; the literal
    * result is what actually ships (this loop runs at MODULE LOAD, producing
    * a plain object of string literals, same as `HLM.nodes` being written out
-   * by hand — the loop just guarantees the naming rule instead of trusting a
+   * by hand; the loop just guarantees the naming rule instead of trusting a
    * human to apply it consistently across 9 repos × 6 fields).
    */
   cards: Object.fromEntries(
