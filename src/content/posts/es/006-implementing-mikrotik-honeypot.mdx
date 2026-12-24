@@ -234,7 +234,7 @@ flowchart TD
 Realizamos la **detección** en la **tabla Filter** (cadena Input), pero aplicamos el **bloqueo** en la **tabla Raw** (cadena Prerouting).
 
 <Callout type="tip" title="Ventaja de rendimiento">
-La **[tabla Raw](https://help.mikrotik.com/docs/spaces/ROS/pages/250708066/Firewall)** procesa los paquetes *antes* del [Connection Tracking](https://help.mikrotik.com/docs/spaces/ROS/pages/130220087/Connection+tracking). Al bloquear a los atacantes aquí, el router no asigna memoria ni ciclos de CPU para rastrear sus conexiones. En routers que gestionan miles de ataques diarios, esto puede reducir significativamente el uso de recursos.
+La **[tabla Raw](https://manual.mikrotik.com/docs/firewall-and-quality-of-service/firewall/raw/)** procesa los paquetes *antes* del [Connection Tracking](https://manual.mikrotik.com/docs/firewall-and-quality-of-service/connection-tracking/). Al bloquear a los atacantes aquí, el router no asigna memoria ni ciclos de CPU para rastrear sus conexiones. En routers que gestionan miles de ataques diarios, esto puede reducir significativamente el uso de recursos.
 </Callout>
 
 ---

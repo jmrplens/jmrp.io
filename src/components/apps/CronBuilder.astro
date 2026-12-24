@@ -134,6 +134,7 @@ const i18n = {
   invalidExpressionFormat: t("tools.cronBuilder.invalidExpressionFormat"),
   invalidExpressionShort: t("tools.cronBuilder.invalidExpressionShort"),
   noExecutions: t("tools.cronBuilder.noExecutions"),
+  allRunsSkipped: t("tools.cronBuilder.allRunsSkipped"),
   relativeInDH: t("tools.cronBuilder.relativeInDH"),
   relativeInHM: t("tools.cronBuilder.relativeInHM"),
   relativeInM: t("tools.cronBuilder.relativeInM"),
@@ -481,6 +482,9 @@ const i18n = {
 
     var syncing = false;
 
+    /* Text of each field in the last valid expression */
+    var fieldTexts = ["*", "*", "*", "*", "*"];
+
     var dayNames = i18n.dayNames;
     var monthNames = i18n.monthNames;
 
@@ -565,50 +569,55 @@ const i18n = {
     /* ── Next executions ── */
     function getNextExecutions(cron, count) {
       var results = [];
-      var date = new Date();
-      date.setSeconds(0, 0);
-      date.setMinutes(date.getMinutes() + 1);
+      var clockSkipped = false;
+      var now = new Date();
 
-      var allDays = cron.raw[2] === "*";
-      var allWeekdays = cron.raw[4] === "*";
-      var maxIterations = 525960;
+      // Same test as Debian's cron and cronie: a day field that starts with
+      // "*" ("*" and "*/2" alike) must match together with the other one;
+      // otherwise matching either field is enough.
+      var needBoth =
+        cron.raw[2].charAt(0) === "*" || cron.raw[4].charAt(0) === "*";
 
-      for (
-        var iter = 0;
-        iter < maxIterations && results.length < count;
-        iter++
-      ) {
-        var month = date.getMonth() + 1;
-        var day = date.getDate();
-        var weekday = date.getDay();
-        var hour = date.getHours();
-        var minute = date.getMinutes();
+      /* Walk the calendar day by day, skipping whole months that do not match.
+         Dates and weekdays repeat every 400 years, so a schedule with no run
+         in that span has none at all. */
+      var firstMonth = now.getFullYear() * 12 + now.getMonth();
+      for (var m = firstMonth; m <= firstMonth + 4800; m++) {
+        var year = Math.floor(m / 12);
+        var month = m % 12;
+        if (cron.months.indexOf(month + 1) === -1) continue;
 
-        var monthMatch = cron.months.indexOf(month) !== -1;
-        var minuteMatch = cron.minutes.indexOf(minute) !== -1;
-        var hourMatch = cron.hours.indexOf(hour) !== -1;
+        var lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+        var day = m === firstMonth ? now.getDate() : 1;
+        for (; day <= lastDay; day++) {
+          var weekday = new Date(Date.UTC(year, month, day)).getUTCDay();
+          var domMatch = cron.days.indexOf(day) !== -1;
+          var dowMatch = cron.weekdays.indexOf(weekday) !== -1;
+          if (needBoth ? !(domMatch && dowMatch) : !(domMatch || dowMatch)) {
+            continue;
+          }
 
-        var dayMatch;
-        if (allDays && allWeekdays) {
-          dayMatch = true;
-        } else if (allDays) {
-          dayMatch = cron.weekdays.indexOf(weekday) !== -1;
-        } else if (allWeekdays) {
-          dayMatch = cron.days.indexOf(day) !== -1;
-        } else {
-          dayMatch =
-            cron.days.indexOf(day) !== -1 ||
-            cron.weekdays.indexOf(weekday) !== -1;
+          for (var hour = 0; hour < 24; hour++) {
+            if (cron.hours.indexOf(hour) === -1) continue;
+            for (var minute = 0; minute < 60; minute++) {
+              if (cron.minutes.indexOf(minute) === -1) continue;
+              var date = new Date(year, month, day, hour, minute);
+              /* Leave out local times that a DST change skips */
+              if (date.getHours() !== hour || date.getMinutes() !== minute) {
+                clockSkipped = true;
+                continue;
+              }
+              if (date <= now) continue;
+              results.push(date);
+              if (results.length === count) {
+                return { dates: results, clockSkipped: clockSkipped };
+              }
+            }
+          }
         }
-
-        if (monthMatch && dayMatch && hourMatch && minuteMatch) {
-          results.push(new Date(date));
-        }
-
-        date.setMinutes(date.getMinutes() + 1);
       }
 
-      return results;
+      return { dates: results, clockSkipped: clockSkipped };
     }
 
     /* ── Human-readable description ── */
@@ -748,8 +757,11 @@ const i18n = {
       var totalValues = fDef.max - fDef.min + 1;
       if (selected.length === totalValues) return "*";
 
-      /* Try to detect step patterns */
-      if (selected.length > 1) {
+      /* Try to detect step patterns, except in the two day fields: there a
+         leading "*" makes cron require both fields, so a step and its list are
+         different schedules once the other day field is restricted. */
+      var isDayField = fieldId === "dom" || fieldId === "dow";
+      if (!isDayField && selected.length > 1) {
         var step = selected[1] - selected[0];
         if (step > 1) {
           var isStep = true;
@@ -759,7 +771,10 @@ const i18n = {
               break;
             }
           }
-          if (isStep && selected[0] === fDef.min) {
+          // "*/n" runs on to the end of the field, so it only equals the
+          // selected values when no further step would fit.
+          var reachesEnd = selected[selected.length - 1] + step > fDef.max;
+          if (isStep && selected[0] === fDef.min && reachesEnd) {
             return "*/" + step;
           }
         }
@@ -780,12 +795,14 @@ const i18n = {
       return selected.join(",");
     }
 
-    function syncExprFromSelectors() {
+    /* Rewrites only the clicked field: the others keep the text they had, such
+       as a typed step in a day field, which a list would not replace. */
+    function syncExprFromSelectors(fieldId) {
       if (syncing) return;
       syncing = true;
 
       var parts = fieldDefs.map(function (f) {
-        return buildFieldString(f.id);
+        return f.id === fieldId ? buildFieldString(f.id) : fieldTexts[f.idx];
       });
       exprInput.value = parts.join(" ");
 
@@ -815,6 +832,8 @@ const i18n = {
         return;
       }
 
+      fieldTexts = cron.raw;
+
       /* Human-readable */
       if (humanEl) humanEl.textContent = toHumanReadable(cron);
 
@@ -835,10 +854,13 @@ const i18n = {
       /* Next executions */
       if (nextList) {
         nextList.textContent = "";
-        var executions = getNextExecutions(cron, 10);
+        var next = getNextExecutions(cron, 10);
+        var executions = next.dates;
 
         if (executions.length === 0) {
-          nextList.textContent = i18n.noExecutions;
+          nextList.textContent = next.clockSkipped
+            ? i18n.allRunsSkipped
+            : i18n.noExecutions;
           return;
         }
 
@@ -906,7 +928,7 @@ const i18n = {
             "aria-pressed",
             String(btn.classList.contains("active")),
           );
-          syncExprFromSelectors();
+          syncExprFromSelectors(group.dataset.field);
         });
       }
 
@@ -925,7 +947,7 @@ const i18n = {
               b.setAttribute("aria-pressed", "false");
             });
           }
-          syncExprFromSelectors();
+          syncExprFromSelectors(group.dataset.field);
         });
       });
     });

@@ -192,7 +192,7 @@ DIGI delegates a /56 prefix, which gives you 256 /64 subnets to work with. This 
 ## Prerequisites
 
 <Prerequisite title="Before You Start">
-  - **MikroTik router** with RouterOS 7.x or later
+  - **MikroTik router** with RouterOS 7.21 or later (7.17 to 7.20 need the alternative in [Step 7](#step-7-configure-neighbor-discovery-slaac))
   - **DIGI fiber connection** with ONT in bridge mode (or your ISP's equivalent)
   - **PPPoE credentials** from your ISP (DIGI format: `identifier@digi`)
   - **Physical ethernet cable** between ONT and router
@@ -255,7 +255,7 @@ If your ISP doesn't require VLAN tagging, skip this step entirely. In Step 3, se
 
 Common ISP VLAN configurations:
 - **DIGI Spain**: VLAN 20
-- **Movistar Spain**: VLAN 6 (internet) + VLAN 2 (VoIP) + VLAN 3 (IPTV)
+- **Movistar Spain**: VLAN 6 (internet) + VLAN 3 (VoIP) + VLAN 2 (IPTV)
 - **Orange Spain**: VLAN 832
 - **No VLAN**: Many ISPs (especially cable/DOCSIS providers)
 
@@ -452,9 +452,12 @@ For LAN devices to automatically configure their IPv6 addresses via [SLAAC (Stat
     ra-preference=high \
     hop-limit=64 \
     mtu=1500 \
-    dns=fe80::1 \
+    advertise-dns=self \
     reachable-time=30s \
     retransmit-interval=1s
+
+# Let the router answer DNS queries from the LAN
+/ip dns set allow-remote-requests=yes
 ```
 </Code>
 
@@ -478,9 +481,9 @@ For LAN devices to automatically configure their IPv6 addresses via [SLAAC (Stat
       <td>TTL for outgoing packets (standard value)</td>
     </tr>
     <tr>
-      <td>`dns`</td>
-      <td>fe80::1</td>
-      <td>Router's link-local address as DNS (RDNSS)</td>
+      <td>`advertise-dns`</td>
+      <td>self</td>
+      <td>Announces the bridge's own link-local address as DNS (RDNSS)</td>
     </tr>
     <tr>
       <td>`other-configuration`</td>
@@ -489,6 +492,18 @@ For LAN devices to automatically configure their IPv6 addresses via [SLAAC (Stat
     </tr>
   </tbody>
 </Table>
+
+<Callout type="warning" title="The router must answer DNS, but only for the LAN">
+RouterOS answers other devices' DNS queries only with `allow-remote-requests=yes`, and then it does so on all its addresses. Keep port 53 closed from the WAN, over IPv4 and IPv6, or your router becomes an open resolver. The [basic firewall rules](#basic-firewall-rules) below drop that traffic.
+
+`advertise-dns=self` needs RouterOS 7.21 or later. On 7.17 to 7.20, use `dns=fe80::1` instead and assign that address to the bridge, with `advertise=no` so that the script from Step 5 does not remove it:
+
+```routeros
+/ipv6 address add address=fe80::1/64 interface=bridge advertise=no
+```
+
+Versions before 7.17 are not enough: DHCPv6 reconfigure (`allow-reconfigure` in Step 5) and manual link-local addresses both [arrived in 7.17](https://mikrotik.com/download/changelogs).
+</Callout>
 
 ---
 
@@ -635,7 +650,8 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
 # PHYSICAL INTERFACE
 # ───────────────────────────────────────────────────────────────────────────────
 
-/interface ethernet set [ find default-name=ether1 ] \          # ← CUSTOMIZE port
+# ← CUSTOMIZE default-name: the port connected to the ONT
+/interface ethernet set [ find default-name=ether1 ] \
     comment="DIGI ONT" \
     rx-flow-control=auto \
     tx-flow-control=auto
@@ -644,24 +660,28 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
 # VLAN CONFIGURATION (skip if your ISP doesn't use VLANs)
 # ───────────────────────────────────────────────────────────────────────────────
 
+# ← CUSTOMIZE vlan-id (VLAN ID) and interface (port)
 /interface vlan add \
     name=VLAN_DIGI \
-    vlan-id=20 \                                                   # ← CUSTOMIZE VLAN ID
-    interface=ether1 \                                              # ← CUSTOMIZE port
+    vlan-id=20 \
+    interface=ether1 \
     comment="VLAN for ISP connection"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # PPPoE CLIENT
 # ───────────────────────────────────────────────────────────────────────────────
 
+# ← CUSTOMIZE user and password (your ISP credentials)
+# ← CUSTOMIZE interface: use the ether port if there is no VLAN
+# max-mtu is only the upper limit; the server negotiates the actual MTU via LCP
 /interface pppoe-client add \
     name=PPPoE_DIGI \
-    interface=VLAN_DIGI \                                           # ← Use ether port if no VLAN
-    user="your_number@digi" \                                       # ← CUSTOMIZE credentials
-    password="your_password" \                                      # ← CUSTOMIZE credentials
+    interface=VLAN_DIGI \
+    user="your_number@digi" \
+    password="your_password" \
     add-default-route=yes \
     use-peer-dns=yes \
-    max-mtu=1500 \                                                  # Upper limit; server negotiates actual MTU via LCP
+    max-mtu=1500 \
     profile=default-encryption \
     disabled=no \
     comment="PPPoE client for ISP DIGI"
@@ -714,14 +734,21 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
     reachable-time=30s \
     retransmit-interval=1s
 
+# advertise-dns=self needs RouterOS 7.21 or later; an older version stops the import here.
+# On 7.17 to 7.20, use dns=fe80::1 instead and add this address to the bridge:
+#   /ipv6 address add address=fe80::1/64 interface=bridge advertise=no
 /ipv6 nd add \
     interface=bridge \
     ra-preference=high \
     hop-limit=64 \
     mtu=1500 \
-    dns=fe80::1 \
+    advertise-dns=self \
     reachable-time=30s \
     retransmit-interval=1s
+
+# Let the router answer DNS queries from the LAN.
+# Keep port 53 closed from the WAN in the input chain (IPv4 and IPv6)
+/ip dns set allow-remote-requests=yes
 
 # ───────────────────────────────────────────────────────────────────────────────
 # IPv4 NAT (MASQUERADE)

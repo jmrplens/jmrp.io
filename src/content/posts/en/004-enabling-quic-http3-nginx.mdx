@@ -303,7 +303,7 @@ sequenceDiagram
     participant C as Client
     
     rect rgba(255, 0, 0, 0.1)
-        note over S,C: **HTTP/2 over TCP: HOL Blocking**
+        note over S,C: HTTP/2 over TCP: HOL Blocking
         S->>N: Stream A: Packet 1
         S->>N: Stream B: Packet 1
         S->>N: Stream A: Packet 2 (LOST)
@@ -315,7 +315,7 @@ sequenceDiagram
     end
     
     rect rgba(0, 255, 0, 0.1)
-        note over S,C: **HTTP/3 over QUIC: Independent Streams**
+        note over S,C: HTTP/3 over QUIC: Independent Streams
         S->>N: Stream A: Packet 1
         S->>N: Stream B: Packet 1
         S->>N: Stream A: Packet 2 (LOST)
@@ -486,7 +486,7 @@ This creates 4 distinct address spaces:
 For a packet to be processed, it must pass **two** independent checks:
 1. **Connection-Level**: Is there `MAX_DATA` credit for the entire connection?
 2. **Stream-Level**: Is there `MAX_STREAM_DATA` credit for this specific stream?
-If *either* is exhausted, transmission blocks until a `WINDOW_UPDATE` frame arrives.
+If *either* is exhausted, transmission blocks until the receiver raises that limit with a new `MAX_DATA` or `MAX_STREAM_DATA` frame.
 
 ---
 
@@ -503,7 +503,7 @@ sequenceDiagram
     participant S as Server
     
     rect rgba(0, 100, 255, 0.05)
-        note over C,S: **QUIC 1-RTT Handshake**
+        note over C,S: QUIC 1-RTT Handshake
         C->>S: Initial Packet<br/>ClientHello + QUIC Transport Params
         Note right of C: Contains SCID, DCID, version
         S->>C: Initial + Handshake Packets<br/>ServerHello + Cert + Finished
@@ -527,7 +527,7 @@ sequenceDiagram
     participant S as Server
     
     rect rgba(0, 255, 0, 0.1)
-        note over C,S: **QUIC 0-RTT (Resumed Connection)**
+        note over C,S: QUIC 0-RTT (Resumed Connection)
         C->>S: Initial + 0-RTT Packets<br/>ClientHello + Early Data (HTTP GET)
         Note right of C: Data sent before handshake completes!
         S->>C: Initial + Handshake + 1-RTT<br/>ServerHello + Cert + Response Data
@@ -752,6 +752,7 @@ Now let's implement HTTP/3 on Nginx. This section covers everything from prerequ
   **Version Requirements**
   
   - **Nginx**: Version 1.25.0+ (HTTP/3 support added mid-2023)
+  - **Security floor**: 1.31.11 (mainline) or 1.30.9 (stable) as of 24 December 2026. The [nginx security advisories](https://nginx.org/en/security_advisories.html) list flaws in HTTP/3 and `ssl_early_data` in the releases before those two
   - **SSL Library**: One of the following with QUIC support:
     - OpenSSL 3.5.1+ (recommended for 0-RTT)
     - BoringSSL
@@ -787,9 +788,13 @@ configure arguments: ... --with-http_v3_module ...
 <Tabs>
   <TabPanel label="Official Nginx repository (Recommended)">
     The packages nginx.org publishes for Debian and Ubuntu are built
-    `--with-http_v3_module` against OpenSSL 3.5, so HTTP/3 needs no custom build.
-    The same commands work on both distributions: `/etc/os-release` supplies the
-    vendor and the codename.
+    `--with-http_v3_module`, so HTTP/3 needs no custom build. 0-RTT depends on the
+    release: the packages for Debian 13 and Ubuntu 26.04 are built against OpenSSL
+    3.5, while those for Debian 12, Ubuntu 22.04 and Ubuntu 24.04 are built against
+    OpenSSL 3.0 and go through nginx's compatibility layer, which serves HTTP/3 but
+    [does not support early data](https://nginx.org/en/docs/quic.html). The same
+    commands work on both distributions: `/etc/os-release` supplies the vendor and
+    the codename.
 
     ```bash
     sudo apt install curl gnupg2 ca-certificates
@@ -822,14 +827,20 @@ configure arguments: ... --with-http_v3_module ...
     Only needed if you want a module the packages don't carry. Nginx builds HTTP/3
     against any SSL library exposing a QUIC API: OpenSSL 3.5+, BoringSSL or
     LibreSSL 3.6+. On a current distribution the system OpenSSL is enough: the
-    official Debian 13 package is itself built against OpenSSL 3.5.6.
+    official Debian 13 package is itself built against OpenSSL 3.5.
+
+    Take the version number from the [download page](https://nginx.org/en/download.html)
+    rather than from here: it was 1.31.11 (mainline) and 1.30.9 (stable) on 24
+    December 2026, and the releases before those two have [published
+    vulnerabilities](https://nginx.org/en/security_advisories.html) in HTTP/3.
 
     ```bash
-    openssl version   # 3.5.0 or newer
+    openssl version   # 3.5.1 or newer, or 0-RTT will not be available
 
-    wget https://nginx.org/download/nginx-1.31.4.tar.gz
-    tar xzf nginx-1.31.4.tar.gz
-    cd nginx-1.31.4
+    VERSION=1.31.11   # replace with the current release
+    wget "https://nginx.org/download/nginx-$VERSION.tar.gz"
+    tar xzf "nginx-$VERSION.tar.gz"
+    cd "nginx-$VERSION"
 
     ./configure \
         --with-http_v3_module \

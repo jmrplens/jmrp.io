@@ -5,7 +5,7 @@
  * - CopyButton: click-to-copy, success state
  * - Collapsible: toggle open/closed, aria-expanded
  * - TableOfContentsDrawer: open/close, heading navigation
- * - Mermaid: SVG rendered, aria-label present
+ * - Mermaid: SVG rendered, aria-label present, label contrast, phone scroll
  * - Tabs: arrow navigation, panel visibility
  * - TerminalSession: command/output display, copy
  * - ThemeToggle: persistence, CSS variable update
@@ -192,6 +192,131 @@ test.describe("Mermaid Diagrams", () => {
       expect(problems).toEqual([]);
     });
   }
+
+  // axe leaves the contrast of SVG text undecided, so nothing else checks it.
+  for (const colorScheme of ["light", "dark"] as const) {
+    for (const path of [
+      "/blog/003-implementing-content-security-policy-nginx/",
+      "/es/blog/006-implementing-mikrotik-honeypot/",
+      "/blog/007-mikrotik-wireguard-dual-stack-vpn/",
+      "/es/blog/009-running-tor-bridge/",
+      "/blog/016-esp32-authenticated-ota-no-downgrade/",
+    ]) {
+      test(`keeps box labels readable in the ${colorScheme} theme on ${path}`, async ({
+        page,
+      }) => {
+        await blockCloudflare(page);
+        await page.emulateMedia({ colorScheme });
+        await page.goto(path);
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-theme",
+          colorScheme,
+        );
+
+        const { labels, problems } = await page
+          .locator('svg[id^="mermaid-"]')
+          .evaluateAll((svgs) => {
+            const luminance = (color: string) => {
+              const [r, g, b] = (color.match(/[\d.]+/g) ?? [])
+                .slice(0, 3)
+                .map((channel) => {
+                  const value = Number(channel) / 255;
+                  return value <= 0.04045
+                    ? value / 12.92
+                    : ((value + 0.055) / 1.055) ** 2.4;
+                });
+              return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            };
+            let labels = 0;
+            const problems: string[] = [];
+            for (const svg of svgs) {
+              for (const shape of svg.querySelectorAll(
+                ":scope g.node > :is(rect, polygon, circle, path), rect.actor, rect.note",
+              )) {
+                const label = shape.parentElement?.querySelector("text");
+                if (!label) continue;
+                labels += 1;
+                const [low, high] = [label, shape]
+                  .map((element) => luminance(getComputedStyle(element).fill))
+                  .toSorted((a, b) => a - b);
+                const ratio = (high + 0.05) / (low + 0.05);
+                if (ratio >= 4.5) continue;
+                problems.push(
+                  `${svg.id}: "${label.textContent.trim()}" ${ratio.toFixed(2)}`,
+                );
+              }
+            }
+            return { labels, problems };
+          });
+        expect(labels).toBeGreaterThan(0);
+        expect(problems).toEqual([]);
+      });
+    }
+  }
+
+  test("scrolls a wide diagram on a phone instead of shrinking its text", async ({
+    page,
+  }) => {
+    await blockCloudflare(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/blog/009-running-tor-bridge/");
+
+    const area = page.locator(".mermaid-content").first();
+    await area.scrollIntoViewIfNeeded();
+    const measure = () =>
+      area.evaluate((element) => {
+        const svg = element.querySelector("svg")!;
+        const box = svg.getBoundingClientRect();
+        return {
+          textSize:
+            (Number.parseFloat(getComputedStyle(svg).fontSize) * box.width) /
+            svg.viewBox.baseVal.width,
+          hiddenLeft: element.getBoundingClientRect().left - box.left,
+          hiddenRight: box.right - element.getBoundingClientRect().right,
+        };
+      });
+
+    const start = await measure();
+    expect(start.textSize).toBeGreaterThanOrEqual(9.99);
+    expect(start.hiddenLeft).toBeCloseTo(0, 0);
+    expect(start.hiddenRight).toBeGreaterThan(100);
+
+    // Reachable by keyboard, with a name, and able to show the far end.
+    await expect(area).toHaveRole("group");
+    await expect(area).toHaveAccessibleName(/^Onion routing/);
+    await area.focus();
+    await expect(area).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(async () => (await measure()).hiddenLeft)
+      .toBeGreaterThan(0);
+    await area.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+    });
+    await expect
+      .poll(async () => (await measure()).hiddenRight)
+      .toBeLessThanOrEqual(1);
+
+    // Only the diagram scrolls sideways, never the page.
+    await page.evaluate(() => window.scrollBy(500, 0));
+    expect(await page.evaluate(() => window.scrollX)).toBe(0);
+  });
+
+  test("does not enlarge a small diagram on a phone", async ({ page }) => {
+    await blockCloudflare(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/blog/001-secure-nginx-client-certificates/");
+
+    // The second diagram: 325 px wide, in a figure limited to 260 px.
+    const area = page.locator(".mermaid-content").nth(1);
+    await expect(area).not.toHaveAttribute("tabindex");
+    const sizes = await area.evaluate((element) => ({
+      drawing: element.querySelector("svg")!.getBoundingClientRect().width,
+      scroll: element.scrollWidth - element.clientWidth,
+    }));
+    expect(sizes.drawing).toBeCloseTo(260, 0);
+    expect(sizes.scroll).toBe(0);
+  });
 });
 
 // ─── Tabs ────────────────────────────────────────────────────────────

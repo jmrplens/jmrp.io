@@ -26,8 +26,9 @@ interface Props {
   statusText?: string;
   /**
    * Optional extra class for the pill. The homelab cards pass an `HLM_*`
-   * token here that nginx replaces at serve time with "is-online" or
-   * "is-offline" (see ssr-tokens.ts), so the pill state is live without JS.
+   * token here that nginx replaces at serve time with "is-online",
+   * "is-offline" or, for a Tor node whose state cannot be read, "is-unknown"
+   * (see ssr-tokens.ts), so the pill state is live without JS.
    */
   statusClass?: string;
 }
@@ -178,8 +179,8 @@ const t = useTranslations(locale);
     border-radius: 50%;
   }
 
-  /* Offline variant: driven by an island (e.g. TorStats) reflecting live
-     `data.running===false`, so the header pill never contradicts the card body. */
+  /* Offline variant: nginx injects the class with the pill's word, so the
+     header never contradicts the card body. */
   .service-status-pill.is-offline {
     color: var(--color-status-offline);
     border-color: color-mix(
@@ -191,6 +192,16 @@ const t = useTranslations(locale);
 
   .service-status-pill.is-offline .service-status-dot {
     background: var(--color-status-offline);
+  }
+
+  /* State not known: the word is a dash, so the dot must not claim "online". */
+  .service-status-pill.is-unknown {
+    color: var(--color-text-muted);
+    border-color: var(--color-border);
+  }
+
+  .service-status-pill.is-unknown .service-status-dot {
+    background: var(--color-text-muted);
   }
 
   /* Title on its own line below the header */

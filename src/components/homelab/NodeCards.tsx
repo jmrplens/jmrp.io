@@ -66,9 +66,9 @@ interface Props {
 }
 
 /**
- * Compact infrastructure node grid — one card per monitored node showing live
- * CPU / RAM / temperature. Every figure — including the meter widths and the
- * status pill — arrives pre-formatted from nginx as an `HLM_*` token, so the
+ * Compact infrastructure node grid: one card per monitored node showing live
+ * CPU / RAM / temperature. Every figure, the meter widths and the
+ * status pill included, arrives pre-formatted from nginx as an `HLM_*` token, so the
  * component fetches nothing and never hydrates.
  */
 export default function NodeCards({ translations: t, nodes, ssr }: Props) {
@@ -94,7 +94,7 @@ export default function NodeCards({ translations: t, nodes, ssr }: Props) {
               </div>
               {/* Class and icon are injected tokens, so the pill's color
                     and shape stay coherent with the injected "High load" /
-                    "Optimal" text — the component itself cannot compute them
+                    "Optimal" text: the component itself cannot compute them
                     at build time. */}
               <span
                 className={`node-card__status ${v?.statusClass ?? "node-card__status--ok"}`}

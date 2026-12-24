@@ -101,7 +101,12 @@ function medianOf(values) {
  * shared by every query below that needs the full ledger. Open items are
  * re-stamped daily, and a state change (open → merged/closed) creates a new
  * series under the same `(full_name, number, kind)`: always take the latest
- * row (`datos.md`, idea 0's "Advertencias"). Rows whose repository is
+ * row (`datos.md`, idea 0's "Advertencias"). Two rows can share that latest
+ * time: ghchronicle stamped getarcaneapp/arcane#5700's last open row with the
+ * very second it was merged. `state` is a tag, so both rows stay, and with
+ * nothing to break the tie each query picked its own winner: /projects/ said
+ * 586 merged while the ledger listed 587 (GEO audit #15). The final state
+ * wins, merged before closed before open. Rows whose repository is
  * private are dropped after that pick: the collector runs its searches with
  * the account's token, so an organization's private repository can come back
  * beside the public ones, and since ghchronicle 2.6.0 each row says so in
@@ -110,15 +115,16 @@ function medianOf(values) {
  * the table also holds the discussions the account opened elsewhere
  * (`kind = 'discussion'`); every reader below counts pull requests and
  * issues, and the ledger maps any kind that is not `issue` to a pull
- * request, so the CTE keeps those two kinds only.
+ * request, so the CTE keeps those two kinds only. Exported for its test.
  *
  * @returns {string} A `WITH ... r AS (...)` CTE prefix; `r` holds only
  *   `rn = 1` rows, and callers keep their `WHERE rn = 1` as a no-op guard.
  */
-function dedupedContributionsCte() {
+export function dedupedContributionsCte() {
   return `WITH r_all AS (
     SELECT *, ROW_NUMBER() OVER (
-      PARTITION BY full_name, number, kind ORDER BY time DESC
+      PARTITION BY full_name, number, kind ORDER BY time DESC,
+        CASE state WHEN 'merged' THEN 0 WHEN 'closed' THEN 1 ELSE 2 END
     ) AS rn
     FROM gh_external_contribution
     WHERE time >= '2018-01-01' AND user = 'jmrplens'
@@ -427,6 +433,53 @@ const PENDING_ADVISORY_STATES = new Set(["triage", "draft"]);
  */
 
 /**
+ * The latest state of every advisory.
+ *
+ * @param {readonly {ghsa: unknown, advisory_state: unknown, time: unknown}[]} stateRows -
+ *   Every snapshot's id, state and time.
+ * @returns {Map<string, {state: string, time: string}>} By GHSA id.
+ */
+function latestAdvisoryStates(stateRows) {
+  const latest = new Map();
+  for (const row of stateRows) {
+    const ghsa = str(row.ghsa);
+    const time = str(row.time);
+    if (!ghsa || !time) continue;
+    const seen = latest.get(ghsa);
+    if (!seen || time > seen.time) {
+      latest.set(ghsa, { state: str(row.advisory_state), time });
+    }
+  }
+  return latest;
+}
+
+/**
+ * The first moment and the latest snapshot of every published advisory.
+ *
+ * @param {readonly Record<string, unknown>[]} publishedRows - Full snapshots
+ *   whose state is `published`.
+ * @param {Map<string, {state: string}>} latest - Latest state by GHSA id;
+ *   an advisory withdrawn since is left out.
+ * @returns {Map<string, {first: string, row: Record<string, unknown>}>} By GHSA id.
+ */
+function publishedAdvisorySnapshots(publishedRows, latest) {
+  const published = new Map();
+  for (const row of publishedRows) {
+    const ghsa = str(row.ghsa);
+    const time = str(row.time);
+    if (!ghsa || !time || latest.get(ghsa)?.state === "withdrawn") continue;
+    const seen = published.get(ghsa);
+    if (!seen) {
+      published.set(ghsa, { first: time, row });
+      continue;
+    }
+    if (time < seen.first) seen.first = time;
+    if (time > str(seen.row.time)) seen.row = row;
+  }
+  return published;
+}
+
+/**
  * Shapes the advisories the account reported in other people's repositories
  * into what the contributions page may show: the published ones in full and,
  * of the rest, ONLY a count of those still heading for publication. Pure.
@@ -446,39 +499,12 @@ const PENDING_ADVISORY_STATES = new Set(["triage", "draft"]);
  *   advisories, newest first, and the pending count.
  */
 export function shapeReportedAdvisories(stateRows, publishedRows) {
-  /** @type {Map<string, {state: string, time: string}>} */
-  const latest = new Map();
-  for (const row of stateRows) {
-    const ghsa = str(row.ghsa);
-    const time = str(row.time);
-    if (!ghsa || !time) continue;
-    const seen = latest.get(ghsa);
-    if (!seen || time > seen.time) {
-      latest.set(ghsa, { state: str(row.advisory_state), time });
-    }
-  }
-
-  /** @type {Map<string, {first: string, row: Record<string, unknown>}>} */
-  const published = new Map();
-  for (const row of publishedRows) {
-    const ghsa = str(row.ghsa);
-    const time = str(row.time);
-    if (!ghsa || !time || latest.get(ghsa)?.state === "withdrawn") continue;
-    const seen = published.get(ghsa);
-    if (!seen) {
-      published.set(ghsa, { first: time, row });
-      continue;
-    }
-    if (time < seen.first) seen.first = time;
-    if (time > str(seen.row.time)) seen.row = row;
-  }
-
-  let pending = 0;
-  for (const [ghsa, { state }] of latest) {
-    if (!published.has(ghsa) && PENDING_ADVISORY_STATES.has(state)) {
-      pending += 1;
-    }
-  }
+  const latest = latestAdvisoryStates(stateRows);
+  const published = publishedAdvisorySnapshots(publishedRows, latest);
+  const pending = [...latest].filter(
+    ([ghsa, { state }]) =>
+      !published.has(ghsa) && PENDING_ADVISORY_STATES.has(state),
+  ).length;
 
   return {
     published: [...published]

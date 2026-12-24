@@ -29,8 +29,6 @@ const i18n = {
   modiconAddress: t("tools.modbusFrameBuilder.modiconAddress"),
   hexAddr: t("tools.modbusFrameBuilder.hexAddr"),
   // Dynamic labels
-  labelValue: t("tools.modbusFrameBuilder.labelValue"),
-  labelQuantity: t("tools.modbusFrameBuilder.labelQuantity"),
   coilValue: t("tools.modbusFrameBuilder.coilValue"),
   registerValue: t("tools.modbusFrameBuilder.registerValue"),
   diagnosticsData: t("tools.modbusFrameBuilder.diagnosticsData"),
@@ -42,6 +40,10 @@ const i18n = {
   tcpFrameTooShort: t("tools.modbusFrameBuilder.tcpFrameTooShort"),
   asciiFrameTooShort: t("tools.modbusFrameBuilder.asciiFrameTooShort"),
   enterHexFrame: t("tools.modbusFrameBuilder.enterHexFrame"),
+  enterWriteData: t("tools.modbusFrameBuilder.enterWriteData"),
+  writeDataLength: t("tools.modbusFrameBuilder.writeDataLength"),
+  invalidHex: t("tools.modbusFrameBuilder.invalidHex"),
+  invalidDecimal: t("tools.modbusFrameBuilder.invalidDecimal"),
   // Data interpretation
   dataInterpretation: t("tools.modbusFrameBuilder.dataInterpretation"),
   byteCount: t("tools.modbusFrameBuilder.byteCount"),
@@ -310,7 +312,12 @@ const i18n = {
               <option value="hex">
                 {t("tools.modbusFrameBuilder.hexBytes")}
               </option>
-              <option value="uint16">Unsigned Int 16</option>
+              <option
+                value="uint16"
+                selected
+              >
+                Unsigned Int 16
+              </option>
               <option value="int16">Signed Int 16</option>
               <option value="uint32">Unsigned Int 32</option>
               <option value="float32">Float 32</option>
@@ -922,6 +929,7 @@ const i18n = {
       <div
         class="mbus-frame-display"
         id={`${uniqueId}-frame`}
+        aria-live="polite"
       >
         <span class="mbus-frame-placeholder">
           {t("tools.modbusFrameBuilder.framePlaceholder")}
@@ -1038,6 +1046,7 @@ const i18n = {
     var presetsGrid = $id("presets");
 
     var currentFrame = "";
+    var currentBytes = []; // the same frame as the bytes sent on the wire
     var currentMode = "build";
 
     /* ── CRC-16 Modbus ── */
@@ -1071,15 +1080,66 @@ const i18n = {
       return toHex(v & 0xff, 2);
     }
 
+    /** A string or Python bytes literal made only of \xNN escapes. */
+    var ESCAPED_BYTES =
+      /^(?:b?(['"])(?:\\x[0-9a-f]{2})*\1|(?:\\x[0-9a-f]{2})+)$/i;
+
+    /**
+     * Hex text to bytes: "01 03", "0103", "01h 03h", "0x01, 0x03" and b'\x01\x03' all
+     * give [1, 3]. Returns null for a half byte or a character that is not hex,
+     * so that no caller builds or decodes a frame from guessed bytes. That
+     * includes a Python literal with printable bytes: the "dd" of b'\x00dd' is
+     * 64 64, not DD.
+     */
     function parseHexStr(str) {
-      if (!str) return [];
-      return str
-        .replace(/[^0-9a-fA-F\s]/g, "")
-        .split(/\s+/)
-        .filter(Boolean)
-        .map(function (h) {
-          return parseInt(h, 16);
-        });
+      var text = str.trim();
+      if (/^b['"]|\\x/i.test(text) && !ESCAPED_BYTES.test(text)) return null;
+      var tokens = text
+        .replace(/^b(?=['"])/i, "") // Python bytes prefix
+        .replace(/[0\\]x|h/gi, " ") // 0x01, \x01 and 01h
+        .split(/[^0-9a-z]+/i)
+        .filter(Boolean);
+      var bytes = [];
+      for (var i = 0; i < tokens.length; i++) {
+        var tok = tokens[i].length === 1 ? "0" + tokens[i] : tokens[i];
+        if (tok.length % 2 || /[^0-9a-f]/i.test(tok)) return null;
+        for (var j = 0; j < tok.length; j += 2)
+          bytes.push(parseInt(tok.slice(j, j + 2), 16));
+      }
+      return bytes;
+    }
+
+    /**
+     * Bytes of the hex data field. Without the bytes the request needs, shows
+     * why instead of a frame and returns null: the tool never fills in a value
+     * that a slave would write.
+     */
+    function readWriteData(expected) {
+      var bytes = parseHexStr(writeData.value);
+      if (!bytes) {
+        showPlaceholder(i18n.invalidHex);
+      } else if (!bytes.length) {
+        showPlaceholder(i18n.enterWriteData);
+      } else if (bytes.length !== expected) {
+        showPlaceholder(
+          tpl(i18n.writeDataLength, {
+            expected: expected,
+            actual: bytes.length,
+          }),
+        );
+      } else {
+        return bytes;
+      }
+      return null;
+    }
+
+    /**
+     * Data bytes of an FC 08 request: two, or any number of pairs for Return
+     * Query Data (V1.1b3, section 6.8), so an odd count asks for one more byte.
+     */
+    function diagnosticsLength(sub) {
+      var entered = sub === "0000" ? parseHexStr(writeData.value) : null;
+      return entered ? Math.max(2, Math.ceil(entered.length / 2) * 2) : 2;
     }
 
     function isWriteFC(fc) {
@@ -1149,6 +1209,19 @@ const i18n = {
     }
 
     /* ── Data format conversion ── */
+    var FORMAT_RANGES = {
+      uint16: [0, 0xffff],
+      int16: [-0x8000, 0x7fff],
+      uint32: [0, 0xffffffff],
+    };
+
+    function fitsFormat(v, fmt) {
+      var n = Number(v);
+      if (fmt === "float32") return Number.isFinite(Math.fround(n));
+      var range = FORMAT_RANGES[fmt];
+      return !range || (Number.isInteger(n) && n >= range[0] && n <= range[1]);
+    }
+
     function convertValues() {
       var fmt = dataFmt.value;
       var order = byteOrder.value;
@@ -1160,22 +1233,35 @@ const i18n = {
         .filter(Boolean);
       if (!vals.length) return;
 
+      var allFit = vals.every(function (v) {
+        return fitsFormat(v, fmt);
+      });
+      if (!allFit) {
+        writeData.value = "";
+        showPlaceholder(
+          tpl(i18n.invalidDecimal, {
+            format: dataFmt.options[dataFmt.selectedIndex].text,
+          }),
+        );
+        return;
+      }
+
       var hexBytes = [];
       var buf, view;
 
       vals.forEach(function (v) {
         if (fmt === "uint16") {
-          var u16 = parseInt(v) & 0xffff;
+          var u16 = Number(v);
           hexBytes.push(hexB(u16 >> 8), hexB(u16));
         } else if (fmt === "int16") {
           buf = new ArrayBuffer(2);
           view = new DataView(buf);
-          view.setInt16(0, parseInt(v), false);
+          view.setInt16(0, Number(v), false);
           hexBytes.push(hexB(view.getUint8(0)), hexB(view.getUint8(1)));
         } else if (fmt === "uint32") {
           buf = new ArrayBuffer(4);
           view = new DataView(buf);
-          view.setUint32(0, parseInt(v) >>> 0, false);
+          view.setUint32(0, Number(v), false);
           var b = [
             hexB(view.getUint8(0)),
             hexB(view.getUint8(1)),
@@ -1186,7 +1272,7 @@ const i18n = {
         } else if (fmt === "float32") {
           buf = new ArrayBuffer(4);
           view = new DataView(buf);
-          view.setFloat32(0, parseFloat(v), false);
+          view.setFloat32(0, Number(v), false);
           var b2 = [
             hexB(view.getUint8(0)),
             hexB(view.getUint8(1)),
@@ -1203,11 +1289,26 @@ const i18n = {
       }
     }
 
+    /** Every order is its own inverse, so this both builds and decodes. */
     function applyOrder(bytes4, order) {
-      if (order === "LE") return [bytes4[1], bytes4[0], bytes4[3], bytes4[2]];
+      if (order === "LE") return [bytes4[2], bytes4[3], bytes4[0], bytes4[1]]; // CD AB
       if (order === "MBE") return [bytes4[1], bytes4[0], bytes4[3], bytes4[2]]; // BA DC
       if (order === "MLE") return [bytes4[3], bytes4[2], bytes4[1], bytes4[0]]; // DC BA
       return bytes4; // BE = AB CD
+    }
+
+    /* ── Current frame, as the copy buttons need it ── */
+    function setBinaryFrame(bytes) {
+      currentBytes = bytes;
+      currentFrame = bytes.map(hexB).join(" ");
+    }
+
+    /** ASCII framing: ":" + hex characters of the ADU and LRC + CR LF. */
+    function setAsciiFrame(aduAndLrc) {
+      currentFrame = ":" + aduAndLrc.map(hexB).join("");
+      currentBytes = Array.from(currentFrame + "\r\n", function (ch) {
+        return ch.charCodeAt(0);
+      });
     }
 
     /* ── Build Frame ── */
@@ -1216,7 +1317,7 @@ const i18n = {
       var slave = parseInt(slaveInput.value) || 0;
       var fc = funcSel.value;
       var addr = resolveAddress();
-      var qty = parseInt(quantity.value) || 1;
+      var qty = Math.max(1, parseInt(quantity.value) || 1);
 
       var pdu = [];
       var fcNum = parseInt(fc, 16);
@@ -1232,7 +1333,8 @@ const i18n = {
           parseInt(sub.substring(2, 4), 16),
         );
         // Diagnostics data from write field
-        var diagData = parseHexStr(writeData.value.trim() || "12 34");
+        var diagData = readWriteData(diagnosticsLength(sub));
+        if (!diagData) return;
         diagData.forEach(function (b) {
           pdu.push(b);
         });
@@ -1241,29 +1343,25 @@ const i18n = {
         pdu.push((addr >> 8) & 0xff, addr & 0xff);
         pdu.push((qty >> 8) & 0xff, qty & 0xff);
         var wa = parseInt(writeAddr.value) || 0;
-        var wq = parseInt(writeQty.value) || 1;
+        var wq = Math.max(1, parseInt(writeQty.value) || 1);
         pdu.push((wa >> 8) & 0xff, wa & 0xff);
         pdu.push((wq >> 8) & 0xff, wq & 0xff);
-        var wBytes = parseHexStr(writeData.value.trim() || "00 0A");
+        var wBytes = readWriteData(wq * 2);
+        if (!wBytes) return;
         pdu.push(wBytes.length);
         wBytes.forEach(function (b) {
           pdu.push(b);
         });
       } else if (isWriteFC(fc)) {
         pdu.push((addr >> 8) & 0xff, addr & 0xff);
-        if (fc === "05") {
-          var coilVal = writeData.value.trim() || "FF 00";
-          var coilB = parseHexStr(coilVal);
-          while (coilB.length < 2) coilB.push(0);
-          pdu.push(coilB[0], coilB[1]);
-        } else if (fc === "06") {
-          var regVal = writeData.value.trim() || "00 0A";
-          var regB = parseHexStr(regVal);
-          while (regB.length < 2) regB.push(0);
-          pdu.push(regB[0], regB[1]);
+        if (fc === "05" || fc === "06") {
+          var valueB = readWriteData(2);
+          if (!valueB) return;
+          pdu.push(valueB[0], valueB[1]);
         } else if (isMultiWrite(fc)) {
           pdu.push((qty >> 8) & 0xff, qty & 0xff);
-          var dataB = parseHexStr(writeData.value.trim() || "00 0A");
+          var dataB = readWriteData(fc === "0F" ? Math.ceil(qty / 8) : qty * 2);
+          if (!dataB) return;
           pdu.push(dataB.length);
           dataB.forEach(function (b) {
             pdu.push(b);
@@ -1360,12 +1458,7 @@ const i18n = {
         var aduBytes = [slave].concat(pdu);
         var lrcVal = lrc(aduBytes);
         aduBytes.push(lrcVal);
-        // ASCII frame is ":HEXHEX...HEXCRLF"
-        var asciiHex = aduBytes.map(hexB).join("");
-        frame = [0x3a]; // ':'
-        for (var i = 0; i < asciiHex.length; i++)
-          frame.push(asciiHex.charCodeAt(i));
-        frame.push(0x0d, 0x0a); // CR LF
+        setAsciiFrame(aduBytes);
 
         segments.push({
           label: i18n.segStart,
@@ -1397,18 +1490,7 @@ const i18n = {
         });
       }
 
-      currentFrame = frame.map(hexB).join(" ");
-      if (protocol === "ascii") {
-        // Display readable ASCII representation
-        currentFrame =
-          ":" +
-          [slave]
-            .concat(pdu)
-            .concat([lrc([slave].concat(pdu))])
-            .map(hexB)
-            .join("");
-      }
-
+      if (protocol !== "ascii") setBinaryFrame(frame);
       renderFrame(segments);
       if (dataInterp) dataInterp.hidden = true;
     }
@@ -1430,7 +1512,11 @@ const i18n = {
       } else {
         var fcNum = parseInt(fc, 16);
         pdu.push(fcNum);
-        var respBytes = parseHexStr(respData.value.trim());
+        var respBytes = parseHexStr(respData.value);
+        if (!respBytes) {
+          showPlaceholder(i18n.invalidHex);
+          return;
+        }
         respBytes.forEach(function (b) {
           pdu.push(b);
         });
@@ -1547,13 +1633,13 @@ const i18n = {
           bytes: ["CR", "LF"],
           cls: "seg-protocol",
         });
-        currentFrame = ":" + aduB.concat([lrcV]).map(hexB).join("");
+        setAsciiFrame(aduB.concat([lrcV]));
         renderFrame(segments);
         if (dataInterp) dataInterp.hidden = true;
         return;
       }
 
-      currentFrame = frame.map(hexB).join(" ");
+      setBinaryFrame(frame);
       renderFrame(segments);
 
       // Show hint for response data format
@@ -1572,31 +1658,61 @@ const i18n = {
       if (dataInterp) dataInterp.hidden = true;
     }
 
+    /** An RTU frame ends with the CRC-16 of the bytes before it, low byte first. */
+    function hasRtuCrc(bytes) {
+      if (bytes.length < 4) return false;
+      var crc = crc16(bytes.slice(0, -2));
+      return (
+        bytes[bytes.length - 2] === (crc & 0xff) &&
+        bytes[bytes.length - 1] === crc >> 8
+      );
+    }
+
+    /** An MBAP header has protocol 0 and counts the bytes that follow it. */
+    function hasMbapHeader(bytes) {
+      return (
+        bytes.length >= 8 &&
+        bytes[2] === 0 &&
+        bytes[3] === 0 &&
+        ((bytes[4] << 8) | bytes[5]) === bytes.length - 6
+      );
+    }
+
+    /** Text of an ASCII frame given as its wire bytes (3A ... 0D 0A), or null. */
+    function asciiFromWire(bytes) {
+      var text = String.fromCharCode.apply(null, bytes);
+      return /^:(?:[0-9a-f]{2})+\r\n$/i.test(text) ? text.trim() : null;
+    }
+
     /* ── Decode Frame ── */
     function decodeFrame() {
       var proto = decodeProtocol.value;
       var inputHex = decodeInput.value.trim();
 
-      // Strip ASCII framing if present
-      if (inputHex.startsWith(":")) {
-        inputHex = inputHex.replace(/^:/, "").replace(/\r?\n$/, "");
-        if (proto === "auto") proto = "ascii";
-      }
+      // Only an ASCII frame starts with a colon
+      if (inputHex.startsWith(":")) proto = "ascii";
 
       var bytes = parseHexStr(inputHex);
+      if (!bytes) {
+        showPlaceholder(i18n.invalidHex);
+        return;
+      }
+      if (proto === "auto" || proto === "ascii") {
+        var wireText = asciiFromWire(bytes);
+        if (wireText) {
+          proto = "ascii";
+          bytes = parseHexStr(wireText);
+        }
+      }
       if (bytes.length < 2) {
         showPlaceholder(i18n.frameTooShort);
         return;
       }
 
-      // Auto-detect protocol
-      if (proto === "auto") {
-        if (bytes.length >= 9 && bytes[2] === 0 && bytes[3] === 0) {
-          proto = "tcp"; // Protocol identifier 0x0000
-        } else {
-          proto = "rtu";
-        }
-      }
+      // Auto-detect protocol. The CRC goes first: an RTU write to address 0
+      // can also look like an MBAP header.
+      if (proto === "auto")
+        proto = !hasRtuCrc(bytes) && hasMbapHeader(bytes) ? "tcp" : "rtu";
 
       var segments = [];
       var dataBytes = [];
@@ -1828,7 +1944,8 @@ const i18n = {
         });
       }
 
-      currentFrame = bytes.map(hexB).join(" ");
+      if (proto === "ascii") setAsciiFrame(bytes);
+      else setBinaryFrame(bytes);
       renderFrame(segments);
 
       // Data interpretation
@@ -1909,7 +2026,7 @@ const i18n = {
           "</th></tr></thead><tbody>";
         for (var j = 0; j + 3 < regData.length; j += 4) {
           var b4 = [regData[j], regData[j + 1], regData[j + 2], regData[j + 3]];
-          var ordered = reorderBytes(b4, order);
+          var ordered = applyOrder(b4, order);
           var buf = new ArrayBuffer(4);
           var dv = new DataView(buf);
           dv.setUint8(0, ordered[0]);
@@ -1940,15 +2057,9 @@ const i18n = {
       return v >= 0x8000 ? v - 0x10000 : v;
     }
 
-    function reorderBytes(b4, order) {
-      if (order === "LE") return [b4[1], b4[0], b4[3], b4[2]];
-      if (order === "MBE") return [b4[1], b4[0], b4[3], b4[2]];
-      if (order === "MLE") return [b4[3], b4[2], b4[1], b4[0]];
-      return b4; // BE
-    }
-
     /* ── Render ── */
     function showPlaceholder(msg) {
+      setBinaryFrame([]); // nothing to copy while no frame is shown
       if (frameDisplay)
         frameDisplay.innerHTML =
           '<span class="mbus-frame-placeholder">' + msg + "</span>";
@@ -2008,6 +2119,15 @@ const i18n = {
     });
 
     /* ── Build UI Updates ── */
+    var WRITE_EXAMPLES = {
+      "05": "FF 00",
+      "06": "00 64",
+      "08": "12 34",
+      "0F": "CD 01",
+      10: "00 0A 00 64",
+      17: "00 0A 00 64",
+    };
+
     function updateBuildUI() {
       var fc = funcSel.value;
       var isWrite = isWriteFC(fc);
@@ -2024,14 +2144,10 @@ const i18n = {
       var dataFields = $id("data-fields");
       if (dataFields) dataFields.hidden = fc === "07";
 
-      // Update quantity label
-      var qtyLabel = root.querySelector(
-        'label[for="' + uniqueId + '-quantity"]',
-      );
-      if (qtyLabel) {
-        if (fc === "05" || fc === "06") qtyLabel.textContent = i18n.labelValue;
-        else qtyLabel.textContent = i18n.labelQuantity;
-      }
+      // Single writes have no quantity: their value comes from the hex field
+      quantity.closest(".mbus-field").hidden = fc === "05" || fc === "06";
+
+      if (WRITE_EXAMPLES[fc]) writeData.placeholder = WRITE_EXAMPLES[fc];
 
       // Update write data label
       var wdLabel = root.querySelector(
@@ -2166,22 +2282,20 @@ const i18n = {
         if (fmt === "nospaces") {
           text = currentFrame.replace(/\s/g, "");
         } else if (fmt === "carray") {
-          var bytes2 = currentFrame.split(/\s+/).filter(Boolean);
           text =
             "{ " +
-            bytes2
+            currentBytes
               .map(function (b) {
-                return "0x" + b;
+                return "0x" + hexB(b);
               })
               .join(", ") +
             " }";
         } else if (fmt === "python") {
-          var bytes3 = currentFrame.split(/\s+/).filter(Boolean);
           text =
             "b'" +
-            bytes3
+            currentBytes
               .map(function (b) {
-                return "\\x" + b.toLowerCase();
+                return "\\x" + hexB(b).toLowerCase();
               })
               .join("") +
             "'";
@@ -2214,6 +2328,10 @@ const i18n = {
           params.set("qty", quantity.value);
           params.set("afmt", addrFmtSel.value);
           if (writeData.value) params.set("wd", writeData.value);
+          if (funcSel.value === "17") {
+            params.set("wa", writeAddr.value);
+            params.set("wq", writeQty.value);
+          }
           if (protocolSel.value === "tcp") {
             params.set("tid", transId.value);
             params.set("uid", unitId.value);
@@ -2260,6 +2378,8 @@ const i18n = {
         if (params.get("qty")) quantity.value = params.get("qty");
         if (params.get("afmt")) addrFmtSel.value = params.get("afmt");
         if (params.get("wd")) writeData.value = params.get("wd");
+        if (params.get("wa")) writeAddr.value = params.get("wa");
+        if (params.get("wq")) writeQty.value = params.get("wq");
         if (params.get("tid")) transId.value = params.get("tid");
         if (params.get("uid")) unitId.value = params.get("uid");
         updateBuildUI();

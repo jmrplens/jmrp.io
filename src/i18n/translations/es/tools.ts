@@ -389,6 +389,8 @@ export const tools = {
     lookaround: "Búsqueda anticipada/posterior",
     enterPrompt: "(Introduce un patrón y una cadena de prueba)",
     invalidReplacement: "(reemplazo no válido)",
+    matchLimit:
+      "Solo se muestran las primeras {count} coincidencias; el texto tiene más.",
   },
   regexFlavorTable: {
     feature: "Característica",
@@ -577,7 +579,10 @@ export const tools = {
     fieldOutOfRange: "Valor de {field} fuera de rango",
     // JS description templates
     enterExpression: "Introduce una expresión cron",
-    noExecutions: "No se encontraron ejecuciones en el próximo año",
+    noExecutions:
+      "Esta programación no se ejecuta nunca: ninguna fecha del calendario la cumple",
+    allRunsSkipped:
+      "No hay ejecuciones que mostrar: en tu zona horaria, el cambio de hora se salta esa hora en todas las fechas que coinciden con la programación",
     descriptionAt: "A las",
     descriptionEvery: "cada",
     descriptionOn: "el",
@@ -663,6 +668,7 @@ export const tools = {
     // Pill meta
     dRemaining: "{days}d restantes",
     expired: "Expirado",
+    notYetValid: "Aún no válido",
     // Parse errors
     invalidPem: "Pega un certificado en formato PEM (BEGIN CERTIFICATE)",
     invalidStructure: "Estructura de certificado no válida",
@@ -687,6 +693,9 @@ export const tools = {
     caCertificate: "Certificado CA",
     endEntityCertificate: "Certificado de Entidad Final",
     validDaysRemaining: "Válido ({days} días restantes)",
+    otherCertificates: "Otros certificados",
+    otherCertificatesIgnored:
+      "{count} más en el texto pegado, sin analizar: solo se inspecciona el primero",
     // Subject/Issuer labels
     commonName: "Nombre Común (CN)",
     organization: "Organización (O)",
@@ -727,6 +736,8 @@ export const tools = {
     // Security findings
     unknown: "Desconocido",
     certExpired: "El certificado ha expirado",
+    certNotYetValid:
+      "El certificado aún no es válido: su validez empieza el {date}",
     certExpiresIn: "El certificado expira en {days} días",
     certValid: "El certificado es válido",
     rsaKeyTooSmall:
@@ -747,8 +758,9 @@ export const tools = {
     ctSctsPresent: "SCTs de Transparencia de Certificados presentes \u{2713}",
     noCtScts: "No se encontraron SCTs de CT: puede no ser confiable por Chrome",
     validityExceeds:
-      "Validez del certificado {days} días: excede el máximo de 398 días (CA/B Forum)",
-    validityPeriodOk: "Período de validez {days} días \u{2713}",
+      "Validez del certificado {days} días: excede el máximo de {max} días para un certificado TLS público emitido el {date} (CA/B Forum)",
+    validityPeriodOk:
+      "Período de validez {days} días, dentro del máximo de {max} días para su fecha de emisión \u{2713}",
   },
   httpHeadersAnalyzer: {
     // UI labels
@@ -1030,8 +1042,6 @@ export const tools = {
     modiconAddress: "Modicon {raw} \u{2192} dirección {addr} (0x{hex})",
     hexAddr: "Hex: 0x{hex}",
     // JS: dynamic labels
-    labelValue: "Valor",
-    labelQuantity: "Cantidad",
     coilValue: "Valor de Coil (FF 00=ON, 00 00=OFF)",
     registerValue: "Valor del registro (bytes hex)",
     diagnosticsData: "Datos de diagnóstico (bytes hex)",
@@ -1043,6 +1053,13 @@ export const tools = {
     tcpFrameTooShort: "Trama TCP demasiado corta (mín. 8 bytes)",
     asciiFrameTooShort: "Trama ASCII demasiado corta",
     enterHexFrame: "Introduce una trama hex y haz clic en Decodificar",
+    enterWriteData:
+      "Introduce los datos que quieres escribir, en hex, para construir la trama",
+    writeDataLength:
+      "Bytes de datos que necesita esta petición: {expected}. Bytes introducidos: {actual}",
+    invalidHex:
+      "Hex no válido: escribe cada byte con dos dígitos hexadecimales, por ejemplo 00 0A",
+    invalidDecimal: "Algún valor no es un número que quepa en {format}",
     // JS: data interpretation
     byteCount: "Conteo de bytes: {n}",
     rawData: "Sin procesar: {data}",
@@ -1139,7 +1156,7 @@ export const tools = {
     toggleTarpit: "Tarpit en peticiones bloqueadas",
     toggleBodyLimit: "Límite de tamaño de cuerpo (16M)",
     hintTarpit:
-      "El tarpitting devuelve respuestas lentas para malgastar recursos del atacante. Ver",
+      "Las peticiones bloqueadas reciben una respuesta de 4 KB a 10 bytes por segundo en lugar de un error, y cada una retiene una conexión más de 5 minutos. Ver",
     hintTarpitLink: "Implementar un Tarpit en Nginx",
     // Performance & Caching
     sectionPerformance: "Rendimiento y caché",
@@ -1172,11 +1189,19 @@ export const tools = {
     // Network Settings
     sectionNetwork: "Red",
     labelVpnIpv4Subnet: "Subred IPv4 VPN",
-    hintGatewayV4: "La puerta de enlace será .1",
+    hintGatewayV4: "La puerta de enlace es la primera dirección de la subred",
     labelHomeLanSubnet: "Subred LAN local",
     toggleEnableIpv6: "Habilitar IPv6 (Dual-Stack)",
     labelVpnIpv6Prefix: "Prefijo ULA IPv6 VPN",
-    hintGatewayV6: "La puerta de enlace será ::1",
+    hintGatewayV6: "La puerta de enlace es la dirección del prefijo más 1",
+    errIpv4Subnet:
+      "No es una subred IPv4 válida. Escribe una dirección y una longitud de prefijo, como 10.8.0.0/24.",
+    errIpv6Prefix:
+      "No es un prefijo IPv6 válido. Escribe una dirección y una longitud de prefijo, como fd00:1111:2222:100::/64.",
+    errNoFreeAddress:
+      "{subnet} no tiene direcciones suficientes para todos los peers. Usa una subred mayor o escribe a mano la dirección que falta en su peer.",
+    errOutput:
+      "Corrige los campos de red marcados y la configuración aparecerá aquí.",
     toggleAdditionalLans: "Subredes LAN adicionales",
     labelSubnets: "Subredes",
     placeholderExtraLans: "192.168.99.0/24, 10.0.0.0/16 (separadas por coma)",
@@ -1378,6 +1403,7 @@ export const tools = {
     // Preview section
     generatedPolicy: "Política generada",
     formatLabel: "Formato:",
+    fileLabel: "Archivo:",
     copyAriaLabel: "Copiar política CSP",
     securityLevel: "Nivel de seguridad:",
     // Warnings
@@ -1411,6 +1437,22 @@ export const tools = {
       "block-all-mixed-content está obsoleto. Los navegadores modernos bloquean el contenido mixto por defecto.",
     warnNoDefaultSrc:
       "Falta default-src. Sin él, algunas directivas pueden no tener respaldo.",
+    warnNoncePlaceholder:
+      "Sustituye {RANDOM} por un valor aleatorio nuevo en cada respuesta y pon ese mismo valor en el atributo nonce de cada etiqueta script. Un archivo fijo (un alojamiento estático o una etiqueta meta en HTML estático) no puede hacerlo: usa en su lugar el hash de cada script inline.",
+    warnNoScriptRestriction:
+      "No están ni script-src ni default-src, así que esta política no limita los scripts de ninguna forma.",
+    warnScriptAnyOrigin:
+      "script-src permite {sources}, así que una etiqueta script inyectada puede cargar código desde cualquier origen, y el nonce no lo impide. Indica los orígenes exactos o añade 'strict-dynamic'.",
+    warnScriptData:
+      "script-src permite URL data:, así que una etiqueta script inyectada puede llevar su propio código en la dirección, y el nonce no lo impide. Quita data: o añade 'strict-dynamic'.",
+    warnScriptCdnBypass:
+      "script-src permite {sources}: estos dominios sirven código que un atacante puede usar para saltarse la política. Aloja tú los archivos o añade 'strict-dynamic' y cárgalos con el nonce.",
+    warnScriptUnsafeEval:
+      "'unsafe-eval' permite que eval() y funciones parecidas ejecuten texto como código. Ni un nonce ni 'strict-dynamic' lo anulan.",
+    warnScriptInlineIgnored:
+      "Los navegadores ignoran 'unsafe-inline' en script-src porque hay un nonce. Solo sirve para navegadores antiguos que no admiten nonces.",
+    warnScriptHostsIgnored:
+      "Con 'strict-dynamic', los navegadores ignoran {sources} en script-src: las etiquetas script necesitan el nonce, sea cual sea su origen.",
   },
   etmEnvelope: {
     secretLabel: "Secreto a guardar",
@@ -1545,7 +1587,8 @@ export const tools = {
     charsetFull: "Todo ASCII imprimible: 95",
     lengthLabel: "Longitud",
     iterationsLabel: "Iteraciones PBKDF2",
-    presetProd: "35.000 (producción del dispositivo)",
+    presetProd: "175.000 (producción en ESP32-S3)",
+    presetProdClassic: "40.000 (producción en ESP32 clásico)",
     presetOwasp: "600.000 (OWASP 2025)",
     presetBench: "1.000 (benchmark de hashcat)",
     hardwareLabel: "Hardware del atacante",
@@ -1582,6 +1625,8 @@ export const tools = {
     unitHour: "horas",
     unitDay: "días",
     unitYear: "años",
+    // The tool gives this value in millions on the Spanish page.
+    unitBillionYears: "millones de años",
     unitUniverse: "× la edad del universo",
     subMs: "< 1 ms",
   },

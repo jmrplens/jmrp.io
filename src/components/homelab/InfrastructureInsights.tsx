@@ -39,7 +39,7 @@ export interface InfrastructureTranslations {
   totalSecurityBlocks: string;
   /** Unit label for block counts. */
   blocks: string;
-  /** Label for the Nginx ban count. */
+  /** Label for the requests the nginx bouncer refused, 24 h. */
   nginxBans: string;
   /**
    * Extra descriptive text composed after the visible link text to build an

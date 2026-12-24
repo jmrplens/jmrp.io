@@ -32,22 +32,29 @@ const BLANK_PAGE =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body></body></html>';
 
 /* c8 ignore start */
+// The functions from here to `clearTitles` run INSIDE the browser page: the
+// renderer sends their source, IN_PAGE_HELPERS first. They can call each other
+// and nothing else of this module.
+
 /**
- * Moves every subgraph title an arrow runs through to the nearest free spot
- * on its line, if there is one. Mermaid centers titles, and an arrow into a
- * subgraph usually enters at the center too. When the box is too narrow for
- * a free spot, its left side moves out just enough to make one, unless that
- * would touch another box or an arrow, or leave the drawing.
+ * An element's box in the coordinates of the drawing.
  *
- * Runs INSIDE the browser page, like `renderInPage`, so it cannot use anything
- * from this module's scope either.
- *
- * @param {SVGSVGElement} svg Drawing attached to the document.
+ * @param {SVGGraphicsElement} element Any drawn element.
+ * @returns {{ x: number, y: number, width: number, height: number }} Its box.
  */
-function clearTitles(svg) {
-  // Half an arrowhead plus air, and the gap kept to the sides of the box.
-  const reach = 6;
-  const inset = 8;
+function boxOf(element) {
+  const { x, y, width, height } = element.getBBox();
+  const { a, d, e, f } = element.getCTM();
+  return { x: x * a + e, y: y * d + f, width: width * a, height: height * d };
+}
+
+/**
+ * Points along every arrow, one every two units.
+ *
+ * @param {SVGSVGElement} svg The drawing.
+ * @returns {DOMPoint[]} In the coordinates of the drawing.
+ */
+function arrowPoints(svg) {
   const points = [];
   for (const path of svg.querySelectorAll(
     ":scope .flowchart-link path:not(.marker)",
@@ -58,16 +65,91 @@ function clearTitles(svg) {
       points.push(path.getPointAtLength(at).matrixTransform(matrix));
     }
   }
-  const boxOf = (element) => {
-    const { x, y, width, height } = element.getBBox();
-    const { a, d, e, f } = element.getCTM();
-    return {
-      x: x * a + e,
-      y: y * d + f,
-      width: width * a,
-      height: height * d,
-    };
-  };
+  return points;
+}
+
+/**
+ * Whether two boxes share some area; touching edges do not count.
+ *
+ * @param {{ x: number, y: number, width: number, height: number }} one A box.
+ * @param {{ x: number, y: number, width: number, height: number }} two Another.
+ * @returns {boolean} `true` when they overlap.
+ */
+function boxesOverlap(one, two) {
+  return (
+    one.x < two.x + two.width &&
+    one.x + one.width > two.x &&
+    one.y < two.y + two.height &&
+    one.y + one.height > two.y
+  );
+}
+
+/**
+ * Whether a box can take a strip on its left: inside the drawing, clear of
+ * the arrows, and of every other box that does not surround it whole.
+ *
+ * @param {{ x: number, y: number, width: number, height: number }} strip The new area.
+ * @param {DOMPoint[]} points Points along the arrows.
+ * @param {{ x: number, y: number, width: number, height: number }[]} boxes The other boxes.
+ * @returns {boolean} `true` when nothing is in the way.
+ */
+function canWiden(strip, points, boxes) {
+  const right = strip.x + strip.width;
+  const bottom = strip.y + strip.height;
+  const isOutside = (point) =>
+    point.x < strip.x ||
+    point.x > right ||
+    point.y < strip.y ||
+    point.y > bottom;
+  const isAround = (box) =>
+    box.x < strip.x &&
+    box.x + box.width >= right &&
+    box.y <= strip.y &&
+    box.y + box.height >= bottom;
+  return (
+    strip.x >= 0 &&
+    points.every((point) => isOutside(point)) &&
+    boxes.every((box) => !boxesOverlap(box, strip) || isAround(box))
+  );
+}
+
+/**
+ * The places a title can take inside its box, nearest first.
+ *
+ * @param {number} from Where it is now.
+ * @param {number} first Leftmost place.
+ * @param {number} last Rightmost place.
+ * @returns {number[]} One every two units.
+ */
+function spotsByDistance(from, first, last) {
+  const spots = [];
+  for (let x = first; x <= last; x += 2) spots.push(x);
+  return spots.sort((p, q) => Math.abs(p - from) - Math.abs(q - from));
+}
+
+/** What `clearTitles` calls, sent to the page with it. */
+const IN_PAGE_HELPERS = [
+  boxOf,
+  arrowPoints,
+  boxesOverlap,
+  canWiden,
+  spotsByDistance,
+];
+
+/**
+ * Moves every subgraph title an arrow runs through to the nearest free spot
+ * on its line, if there is one. Mermaid centers titles, and an arrow into a
+ * subgraph usually enters at the center too. When the box is too narrow for
+ * a free spot, its left side moves out just enough to make one, unless that
+ * would touch another box or an arrow, or leave the drawing.
+ *
+ * @param {SVGSVGElement} svg Drawing attached to the document.
+ */
+function clearTitles(svg) {
+  // Half an arrowhead plus air, and the gap kept to the sides of the box.
+  const reach = 6;
+  const inset = 8;
+  const points = arrowPoints(svg);
   const titles = [...svg.querySelectorAll("text.cluster-label")].filter(
     (title) => title.textContent.trim(),
   );
@@ -75,33 +157,7 @@ function clearTitles(svg) {
     ...svg.querySelectorAll("g.node, g.edgeLabel"),
     ...titles,
   ].map((element) => ({ element, box: boxOf(element) }));
-
   const rects = [...svg.querySelectorAll(":scope g.cluster > rect")];
-  const canWiden = (rect, strip) =>
-    strip.x >= 0 &&
-    points.every(
-      (point) =>
-        point.x < strip.x ||
-        point.x > strip.x + strip.width ||
-        point.y < strip.y ||
-        point.y > strip.y + strip.height,
-    ) &&
-    [
-      ...rects.filter((other) => other !== rect).map((other) => boxOf(other)),
-      ...obstacles.map(({ box }) => box),
-    ].every((other) => {
-      const isApart =
-        other.x >= strip.x + strip.width ||
-        other.x + other.width <= strip.x ||
-        other.y >= strip.y + strip.height ||
-        other.y + other.height <= strip.y;
-      const isAround =
-        other.x < strip.x &&
-        other.x + other.width >= strip.x + strip.width &&
-        other.y <= strip.y &&
-        other.y + other.height >= strip.y + strip.height;
-      return isApart || isAround;
-    });
 
   for (const title of titles) {
     const box = boxOf(title);
@@ -110,36 +166,31 @@ function clearTitles(svg) {
     const isFree = (x) =>
       points.every(
         (point) =>
-          !(
-            point.x > x - reach &&
-            point.x < x + box.width + reach &&
-            point.y > box.y &&
-            point.y < box.y + box.height
-          ),
+          point.x <= x - reach ||
+          point.x >= x + box.width + reach ||
+          point.y <= box.y ||
+          point.y >= box.y + box.height,
       ) &&
       obstacles.every(
         ({ element, box: other }) =>
-          !(
-            element !== title &&
-            other.x < x + box.width &&
-            other.x + other.width > x &&
-            other.y < box.y + box.height &&
-            other.y + other.height > box.y
-          ),
+          element === title || !boxesOverlap(other, { ...box, x }),
       );
     if (isFree(box.x)) continue;
     const first = frame.x + inset;
     const last = frame.x + frame.width - inset - box.width;
-    const spots = [];
-    for (let x = first; x <= last; x += 2) spots.push(x);
-    spots.sort((p, q) => Math.abs(p - box.x) - Math.abs(q - box.x));
     const { a } = title.getCTM();
-    let free = spots.find((x) => isFree(x));
+    let free = spotsByDistance(box.x, first, last).find((x) => isFree(x));
     for (let x = first - 2; free === undefined && x >= 0; x -= 2) {
       if (!isFree(x)) continue;
       const added = first - x;
       const strip = { ...frame, x: frame.x - added, width: added };
-      if (!canWiden(rect, strip)) break;
+      const others = [
+        ...rects
+          .filter((other) => !other.isSameNode(rect))
+          .map((other) => boxOf(other)),
+        ...obstacles.map((obstacle) => obstacle.box),
+      ];
+      if (!canWiden(strip, points, others)) break;
       rect.x.baseVal.value -= added / a;
       rect.width.baseVal.value += added / a;
       free = x;
@@ -225,7 +276,7 @@ export function createMermaidRenderer(mermaidConfig = {}) {
         await page.setContent(BLANK_PAGE);
         await page.addScriptTag({ content: await script });
         await page.addScriptTag({
-          content: `globalThis.clearTitles = ${clearTitles};`,
+          content: `${IN_PAGE_HELPERS.join("\n")}\nglobalThis.clearTitles = ${clearTitles};`,
         });
         return await page.evaluate(renderInPage, { diagrams, config });
       } finally {

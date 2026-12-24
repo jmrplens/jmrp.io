@@ -14,9 +14,9 @@ import { projectLicenseValue } from "../utils/license-expression.mjs";
  * (never by text, so rewording the summary cannot silently lift or hide the
  * exception). An accepted divergence is still printed, as "accepted".
  *
- * gitlab-mcp-server: the action count in `summary.en` and the tool count on
- * its docs site measure different GitLab tiers, so both are true (author
- * decision, 2026-09-03; see `src/content/profile/projects.yaml`).
+ * gitlab-mcp-server: `summary.en` states lower bounds and its docs site the
+ * exact counts of the current release, so both are true (author decision,
+ * 2026-09-03; see `src/content/profile/projects.yaml`).
  *
  * cs-routeros-bouncer: `summary` gained its final full stop on 2026-11-21
  * (GEO audit #13), because the documentation hub's llms.txt printed the
@@ -30,7 +30,7 @@ export const ACCEPTED_DIVERGENCES = Object.freeze({
   "gitlab-mcp-server": Object.freeze({
     properties: Object.freeze(["description"]),
     reason:
-      "the action count and the tool count measure different GitLab tiers",
+      "jmrp.io states lower bounds, its docs site the exact counts of a release",
     decided: "2026-09-03",
   }),
   "cs-routeros-bouncer": Object.freeze({

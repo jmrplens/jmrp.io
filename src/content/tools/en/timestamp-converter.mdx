@@ -20,7 +20,7 @@ faq:
   - question: "How do I know if my timestamp is in seconds or milliseconds?"
     answer: "Count the digits: 10 digits or fewer is almost always seconds, while 13 digits (what JavaScript's Date.now() returns) is milliseconds. This tool auto-detects the unit by magnitude, but you can override it with the Seconds / Milliseconds toggle."
   - question: "Does a Unix timestamp depend on the timezone?"
-    answer: "No. The same Unix timestamp represents the same instant everywhere on Earth; only its human-readable rendering changes per timezone. This tool shows that single moment across 11 cities at once so you can compare local times side by side."
+    answer: "No. The same Unix timestamp represents the same instant everywhere on Earth; only its human-readable rendering changes per timezone. This tool shows that single moment in 9 cities at once, next to UTC and your local time, so you can compare local times side by side."
   - question: "What is the Year 2038 problem (Y2K38)?"
     answer: "On systems that store time in a signed 32-bit integer, the timestamp 2147483647 (2038-01-19 03:14:07 UTC) is the maximum value; one second later it overflows to a negative number. The fix is to use 64-bit timestamps, which this tool handles without issue."
   - question: "Is my data sent to a server?"
@@ -65,9 +65,9 @@ import {
     2822, short date (YYYY-MM-DD), week number, and day of year
   </li>
   <li>
-    <strong>Timezone comparison</strong>: view the same moment across 11 cities
-    (New York, Los Angeles, Chicago, London, Berlin, Tokyo, Shanghai, Kolkata,
-    Sydney) with your local timezone highlighted
+    <strong>Timezone comparison</strong>: view the same moment in UTC and in 9
+    cities (New York, Los Angeles, Chicago, London, Berlin, Tokyo, Shanghai,
+    Kolkata, Sydney) with your local timezone highlighted
   </li>
   <li>
     <strong>Live clock</strong>: current Unix timestamp updates every second

@@ -605,6 +605,8 @@ export const common = {
       servicesKicker: "Servicios públicos",
       nodesUnit: "nodos",
       nodesLiveHint: "carga en vivo · inyectada al servir",
+      nodesCpuNote:
+        "La CPU es todo el tiempo que el procesador no estuvo ocioso, incluido el trabajo en segundo plano de baja prioridad; el estado no cuenta ese trabajo.",
       nodesAriaLabel: "Carga de recursos de los nodos de infraestructura",
       // A long dash, not "sin datos": see the note on the English version.
       noData: "\u{2014}",
@@ -798,6 +800,8 @@ export const common = {
       torBridgeLink: "Ver en Tor Metrics",
       torRelayLink: "Ver en Tor Metrics",
       torRelayEsLink: "Ver en Tor Metrics",
+      // Mirrored by TOR_WORDS in /etc/nginx/lua/homelab_ssr_metrics.lua, which
+      // injects them per node at serve time (HLM_TOR_*_STATUS).
       torRunning: "Activo",
       torOffline: "Inactivo",
       torVersion: "Versión",
@@ -811,7 +815,7 @@ export const common = {
       torClients24h: "Conexiones (24h)",
       torOrConnections: "Conexiones OR",
       torCircuits: "Circuitos Abiertos",
-      torConnections24h: "Pares (24h)",
+      torConnections24h: "Conexiones (24h)",
       torAdvertisedBandwidth: "BW Anunciado",
       torLocation: "Ubicación",
       torStatsError: "No se pudieron cargar las estadísticas de Tor.",
@@ -1063,6 +1067,8 @@ export const common = {
       overviewMoreLanguages: "{count} lenguajes más",
       overviewMoreLanguagesOne: "{count} lenguaje más",
       overviewAwards: "Logros e insignias",
+      overviewSource:
+        "Cifras de ghchronicle, mi recolector de GitHub, y de la API de GitLab. Cada fila de código enlaza a su PR o MR, salvo las marcadas como «Detalles no publicados».",
       onThisPage: "En esta página",
       tocAdvisories: "Avisos",
       tocHighlights: "Destacadas",
@@ -1072,7 +1078,7 @@ export const common = {
       tocFaq: "Preguntas",
       highlightsHeading: "Destacadas",
       highlightsAside:
-        "{count} elegidas de {total} cambios fusionados, primero los proyectos más grandes y los arreglos más profundos.",
+        "{count} elegidos de {total} cambios fusionados, primero los proyectos más grandes y los arreglos más profundos.",
       highlightSeriesPrs: "pull requests",
       highlightSeriesMrs: "merge requests",
       highlightMore: "+ {count} más en el registro",
@@ -1102,6 +1108,10 @@ export const common = {
       advisorySeverityHigh: "Alta",
       advisorySeverityMedium: "Media",
       advisorySeverityLow: "Baja",
+      advisorySeverityCriticalMany: "Críticas",
+      advisorySeverityHighMany: "Altas",
+      advisorySeverityMediumMany: "Medias",
+      advisorySeverityLowMany: "Bajas",
       advisoryPublishedOn: "publicado el {date}",
       advisoryCreditReporter: "acreditado como informante",
       advisoryCreditFinder: "acreditado como descubridor",

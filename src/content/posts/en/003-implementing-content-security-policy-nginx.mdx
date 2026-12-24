@@ -1271,11 +1271,9 @@ eval(userInput);                         // Remote code execution
 
 **Trusted Types** forces developers to sanitize data before passing it to these sinks.
 
-<StateNotice
-  type="experimental"
-  feature="Trusted Types"
-  title="Trusted Types are experimental but maturing"
-/>
+<Callout type="info">
+  **Browser support:** Trusted Types has been [Baseline since February 2026](https://webstatus.dev/features/trusted-types): Chrome and Edge 83+, Safari 26+ and Firefox 148+. Browsers older than those do not enforce it, so keep sanitizing on your side too.
+</Callout>
 
 ### How Trusted Types Work
 
@@ -1502,7 +1500,7 @@ CSP's built-in reporting tells you when violations occur, which is essential for
 />
 
 <Callout type="info">
-  **For maximum compatibility, use both:** Chrome 70+ uses `report-to` and ignores `report-uri`. Firefox and Safari still rely on `report-uri`.
+  **For maximum compatibility, use both:** `report-to` works in Chrome 70+, Safari 16.4+ and Firefox 149+ (March 2026), and a browser that supports it ignores `report-uri` when the policy carries both. Older Safari and Firefox versions only understand `report-uri`.
 </Callout>
 
 ### Option 1: Log the reports with Nginx
@@ -1543,7 +1541,7 @@ Each line then carries the browser's JSON report, which says which directive fir
 
 <FileContent filename="CSP Header with reporting">
 ```nginx
-# Modern Reporting API (Chrome 70+)
+# Modern Reporting API (Chrome 96+, Safari 16.4+, Firefox 149+)
 add_header Reporting-Endpoints 'csp-endpoint="/csp-report"' always;
 
 # CSP with both legacy and modern reporting

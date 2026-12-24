@@ -43,6 +43,24 @@ export function advisorySeverityLabel(
 }
 
 /**
+ * The severity's name as it reads after a count: "1 alta", "2 medias".
+ *
+ * @param severity - `low`, `medium`, `high` or `critical`.
+ * @param count - How many advisories have it.
+ * @param t - Translator of the page's locale.
+ * @returns The name, capitalized as the labels are.
+ */
+export function advisorySeverityCountName(
+  severity: keyof typeof SEVERITY_KEY,
+  count: number,
+  t: Translate,
+): string {
+  return t(
+    `pages.projectsContributions.${SEVERITY_KEY[severity]}${count === 1 ? "" : "Many"}`,
+  );
+}
+
+/**
  * The owner's credit on an advisory ("credited as reporter"), or null for a
  * credit type the site has no words for.
  *

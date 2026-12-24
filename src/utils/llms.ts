@@ -112,8 +112,8 @@ const MCP_PROSE: Record<string, { en: string; es: string }> = {
     es: "Busca y descarga libros, artículos, cómics, revistas y normas de Library Genesis. Sin credenciales.",
   },
   "gitlab-mcp-server": {
-    en: "850+ GitLab actions as tools (1,000+ depending on edition and deployment). Needs a `PRIVATE-TOKEN` header per request; the token is never stored server-side.",
-    es: "Más de 850 acciones de GitLab como tools (más de 1.000 según edición y despliegue). Requiere una cabecera `PRIVATE-TOKEN` por petición; el token nunca se guarda en el servidor.",
+    en: "Over 700 GitLab operations: projects, merge requests, pipelines. Sign in to gitlab.com with OAuth, or send a gitlab.com personal access token as `Authorization: Bearer` on each request; the token is never written to disk.",
+    es: "Más de 700 operaciones de GitLab: proyectos, merge requests, pipelines. Inicia sesión en gitlab.com con OAuth o envía un token de acceso personal de gitlab.com como `Authorization: Bearer` en cada petición; el token nunca se escribe en disco.",
   },
 };
 

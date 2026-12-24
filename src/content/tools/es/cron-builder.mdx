@@ -23,7 +23,7 @@ faq:
   - question: "¿Esta herramienta envía mi expresión cron a un servidor?"
     answer: "No. Todo el análisis, la descripción legible y la vista previa de próximas ejecuciones se realizan íntegramente en tu navegador. El enlace compartible solo codifica la expresión en la URL."
   - question: "¿Qué ocurre cuando se definen a la vez el día del mes y el día de la semana?"
-    answer: "La mayoría de implementaciones de cron usan lógica OR: cuando ninguno de los dos campos es \"*\", la tarea se ejecuta cuando se cumple cualquiera de las dos condiciones (día del mes o día de la semana)."
+    answer: "La mayoría de implementaciones de cron usan lógica OR: cuando ninguno de los dos campos empieza por \"*\", la tarea se ejecuta cuando se cumple cualquiera de las dos condiciones (día del mes o día de la semana). En el cron de Debian y en cronie, un paso como \"*/2\" también empieza por \"*\", así que deben cumplirse las dos: \"0 0 */2 * 1\" solo se ejecuta los lunes de fecha impar. La vista previa de esta página sigue esa regla."
   - question: "¿Por qué falla mi tarea cron si la programación es correcta?"
     answer: "Cron se ejecuta con un PATH mínimo y la zona horaria del sistema, así que usa rutas absolutas para los comandos y comprueba timedatectl. Redirige la salida con \">> /var/log/myjob.log 2>&1\" para capturar errores."
 ---
@@ -72,7 +72,8 @@ import {
     <strong>Generación inteligente de expresiones</strong>: detecta
     automáticamente patrones de paso (<code>{"*/5"}</code>), rangos (
     <code>1-5</code>) y listas (<code>1,15</code>) a partir de los valores
-    seleccionados
+    seleccionados. En los dos campos de día solo genera rangos y listas, porque
+    ahí un <code>{"*"}</code> inicial cambia cómo se combinan
   </li>
   <li>
     <strong>14 presets comunes</strong>: cada minuto, 5/15/30 min, cada hora,
@@ -441,8 +442,11 @@ import {
 <ul>
   <li>
     <strong>Zona horaria</strong>: cron usa la zona horaria del sistema por
-    defecto. Compruébala con <code>timedatectl</code> o establece la variable de
-    entorno <code>TZ</code> al principio de tu crontab.
+    defecto. Compruébala con <code>timedatectl</code>. En el cron de Debian y
+    Ubuntu, una línea <code>TZ</code> en el crontab llega a los comandos, pero no
+    cambia cuándo se ejecutan. Las implementaciones que documentan{" "}
+    <code>CRON_TZ</code>, como cronie, la usan como zona horaria de las
+    programaciones del crontab.
   </li>
   <li>
     <strong>PATH</strong>: cron se ejecuta con un <code>PATH</code> mínimo. Usa
@@ -455,9 +459,13 @@ import {
     <code>&gt;&gt; /var/log/myjob.log 2&gt;&amp;1</code>.
   </li>
   <li>
-    <strong>Día del mes + Día de la semana</strong>: cuando ambos campos están
-    definidos (no <code>{"*"}</code>), cron usa lógica <strong>OR</strong>: la
-    tarea se ejecuta si se cumple <em>cualquiera</em> de las condiciones.
+    <strong>Día del mes + Día de la semana</strong>: cuando ninguno de los dos
+    campos empieza por <code>{"*"}</code>, cron usa lógica <strong>OR</strong>:
+    la tarea se ejecuta si se cumple <em>cualquiera</em> de las condiciones.
+    Cuando alguno empieza así, incluidos los pasos como <code>{"*/2"}</code>, el
+    cron de Debian y cronie exigen que se cumplan <em>las dos</em>. El manual de
+    Debian advierte de que esto difiere de POSIX, que ejecutaría{" "}
+    <code>{"0 0 */2 * 1"}</code> los días impares y también todos los lunes.
   </li>
   <li>
     <strong>Depuración</strong>: consulta <code>/var/log/syslog</code>

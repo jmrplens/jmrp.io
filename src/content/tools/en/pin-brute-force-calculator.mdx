@@ -76,6 +76,12 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
   the vault after a handful of wrong tries. The iteration count is sized for
   unlock latency, not as the brute-force defense.
 </p>
+<p>
+  The attacker rate is an estimate from raw SHA-256 speed, and it favors the
+  attacker. At 175,000 iterations it gives an RTX 5090 about 81,000 guesses per
+  second; the article scales a published PBKDF2 benchmark of the same card and
+  gets about 63,700. Either way, every 4-digit PIN falls in under 0.2 seconds.
+</p>
 
 <h3>Privacy</h3>
 <p>

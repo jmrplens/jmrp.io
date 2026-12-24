@@ -1273,11 +1273,9 @@ eval(userInput);                         // Remote code execution
 
 **Trusted Types** obliga a los desarrolladores a sanitizar los datos antes de pasarlos a estos sinks.
 
-<StateNotice
-  type="experimental"
-  feature="Trusted Types"
-  title="Trusted Types es experimental pero está madurando"
-/>
+<Callout type="info">
+  **Compatibilidad de navegadores:** Trusted Types es [Baseline desde febrero de 2026](https://webstatus.dev/features/trusted-types): Chrome y Edge 83+, Safari 26+ y Firefox 148+. Los navegadores anteriores a esas versiones no lo aplican, así que mantén también tu propia sanitización.
+</Callout>
 
 ### Cómo funcionan los Trusted Types
 
@@ -1504,7 +1502,7 @@ El reporting integrado de CSP te informa cuando se producen violaciones, algo es
 />
 
 <Callout type="info">
-  **Para máxima compatibilidad, usa ambos:** Chrome 70+ utiliza `report-to` e ignora `report-uri`. Firefox y Safari aún dependen de `report-uri`.
+  **Para máxima compatibilidad, usa ambos:** `report-to` funciona en Chrome 70+, Safari 16.4+ y Firefox 149+ (marzo de 2026), y un navegador que lo admite ignora `report-uri` cuando la política lleva ambos. Las versiones anteriores de Safari y Firefox solo entienden `report-uri`.
 </Callout>
 
 ### Opción 1: Registrar los informes con Nginx
@@ -1545,7 +1543,7 @@ Cada línea lleva entonces el informe JSON del navegador, que dice qué directiv
 
 <FileContent filename="Cabecera CSP con reporting">
 ```nginx
-# Modern Reporting API (Chrome 70+)
+# Modern Reporting API (Chrome 96+, Safari 16.4+, Firefox 149+)
 add_header Reporting-Endpoints 'csp-endpoint="/csp-report"' always;
 
 # CSP with both legacy and modern reporting

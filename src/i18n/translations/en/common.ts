@@ -613,6 +613,8 @@ export const common = {
       servicesKicker: "Public services",
       nodesUnit: "nodes",
       nodesLiveHint: "live load · injected at serve time",
+      nodesCpuNote:
+        "CPU is all the time the processor was not idle, including low-priority background work; the status does not count that work.",
       nodesAriaLabel: "Infrastructure node resource load",
       // An em-dash, not "no data". These are the initial values of the
       // client-side islands, so the static HTML a crawler receives contained
@@ -700,7 +702,7 @@ export const common = {
       loading: "Loading",
       totalSecurityBlocks: "total security blocks",
       blocks: "blocks",
-      nginxBans: "Nginx Bans",
+      nginxBans: "Refused by nginx",
       tarpitBlogAria: "Read blog post about implementing Nginx Tarpit",
       tarpitHits: "Tarpit Hits",
       tarpitHitsUnit: "tarpit hits",
@@ -810,6 +812,8 @@ export const common = {
       torBridgeLink: "View on Tor Metrics",
       torRelayLink: "View on Tor Metrics",
       torRelayEsLink: "View on Tor Metrics",
+      // Mirrored by TOR_WORDS in /etc/nginx/lua/homelab_ssr_metrics.lua, which
+      // injects them per node at serve time (HLM_TOR_*_STATUS).
       torRunning: "Running",
       torOffline: "Offline",
       torVersion: "Version",
@@ -823,7 +827,7 @@ export const common = {
       torClients24h: "Connections (24h)",
       torOrConnections: "OR Connections",
       torCircuits: "Open Circuits",
-      torConnections24h: "Peers (24h)",
+      torConnections24h: "Connections (24h)",
       torAdvertisedBandwidth: "Adv. Bandwidth",
       torLocation: "Location",
       torStatsError: "Unable to load Tor statistics.",
@@ -1088,6 +1092,11 @@ export const common = {
       overviewMoreLanguages: "{count} more languages",
       overviewMoreLanguagesOne: "{count} more language",
       overviewAwards: "Achievements and badges",
+      // Where the figures come from, stated beside them: the FAQ that says it
+      // in full sits past the first 100,000 characters of the page, which is
+      // as far as an agent's single fetch reads (GEO audit #15).
+      overviewSource:
+        'Figures from ghchronicle, my own GitHub collector, and from the GitLab API. Each row of code links to its pull or merge request, except those marked "Details withheld".',
       onThisPage: "On this page",
       tocAdvisories: "Advisories",
       tocHighlights: "Highlights",
@@ -1127,6 +1136,11 @@ export const common = {
       advisorySeverityHigh: "High",
       advisorySeverityMedium: "Medium",
       advisorySeverityLow: "Low",
+      // The same names after a count above 1: Spanish agrees in number.
+      advisorySeverityCriticalMany: "Critical",
+      advisorySeverityHighMany: "High",
+      advisorySeverityMediumMany: "Medium",
+      advisorySeverityLowMany: "Low",
       advisoryPublishedOn: "published {date}",
       advisoryCreditReporter: "credited as reporter",
       advisoryCreditFinder: "credited as finder",

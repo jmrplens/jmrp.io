@@ -404,7 +404,7 @@ Esa propina sí plantea una pregunta justa: si `"Tresor gelöscht"` nunca se alm
 flowchart LR
     O1["kOffsets[DE][OnbPinWarn]<br/>= 1062"]:::secondary
     O2["kOffsets[DE][PopVaultWiped]<br/>= 1072"]:::highlight
-    POOL["kPool: one NUL-terminated blob<br/>@1062: 'Verlust = Tresor gelöscht'"]
+    POOL["kPool: un único blob terminado en NUL<br/>@1062: 'Verlust = Tresor gelöscht'"]
     O1 -->|"kPool.data() + 1062"| POOL
     O2 -->|"kPool.data() + 1072 → 'Tresor gelöscht'"| POOL
 ```

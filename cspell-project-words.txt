@@ -42,7 +42,9 @@ credly
 csprng
 dangerfiles
 dcache
+ddeeff
 defguard
+dichromacy
 DRBG
 ecko
 edata
@@ -50,6 +52,7 @@ espefuse
 espsecure
 esptool
 Escola
+fernandes
 flasheable
 gemnasium
 gitaly
@@ -64,6 +67,7 @@ htmlbeautifier
 labkit
 littlefs
 LUKS
+machado
 magicstone
 makertube
 meshmonitor
@@ -71,8 +75,10 @@ metabolist
 mmap
 modelops
 ndownloads
+oliveira
 omitempty
 openwrt
+ORPORT
 otadata
 papercite
 peertube
@@ -160,6 +166,7 @@ astm
 atómicamente
 attackable
 attributify
+auditd
 autenticador
 autenticarlo
 autoalojada
@@ -362,6 +369,7 @@ credentialless
 críptico
 cripto
 crlnumber
+cronie
 crossref
 crowdsec
 crowdsecurity
@@ -669,6 +677,7 @@ impórtalo
 imprevisibilidad
 imprimible
 imudp
+includesubdomains
 independiente
 independientes
 indexnow
@@ -778,6 +787,7 @@ leyendo
 lhci
 libgen
 libimagequant
+libnginx
 libkql
 libvips
 libvpx

@@ -8,7 +8,7 @@
  * <RegexTester title="Regex Tester" />
  */
 import { defaultLocale, type Locale } from "@i18n/config";
-import { useTranslations } from "@i18n/utils";
+import { formatNumber, useTranslations } from "@i18n/utils";
 
 const locale = (Astro.currentLocale ?? defaultLocale) as Locale;
 const t = useTranslations(locale);
@@ -156,8 +156,14 @@ const quickRef = [
   },
 ];
 
+/** Matches listed at most; past it the count reads "1,000+" with a notice. */
+const maxMatches = 1000;
+const maxMatchesLabel = formatNumber(maxMatches, locale);
+
 /** Translations passed to the inline script via define:vars. */
 const i18n = {
+  matchLimitCount: `${maxMatchesLabel}+`,
+  matchLimit: t("tools.regexTester.matchLimit", { count: maxMatchesLabel }),
   noMatches: t("tools.regexTester.noMatches"),
   enterPrompt: t("tools.regexTester.enterPrompt"),
   invalidReplacement: t("tools.regexTester.invalidReplacement"),
@@ -358,6 +364,11 @@ const i18n = {
           id={`${uniqueId}-time`}
         ></div>
       </div>
+      <p
+        class="rgx-limit-note"
+        id={`${uniqueId}-limit`}
+        role="status"
+      ></p>
 
       {/* Highlighted matches */}
       <div
@@ -430,7 +441,7 @@ const i18n = {
 
 <script
   is:inline
-  define:vars={{ uniqueId, i18n }}
+  define:vars={{ uniqueId, i18n, maxMatches }}
 >
   (function () {
     var container = document.querySelector('[data-rgx-id="' + uniqueId + '"]');
@@ -443,6 +454,7 @@ const i18n = {
     var detailsArea = document.getElementById(uniqueId + "-details");
     var countEl = document.getElementById(uniqueId + "-count");
     var timeEl = document.getElementById(uniqueId + "-time");
+    var limitEl = document.getElementById(uniqueId + "-limit");
     var errorEl = document.getElementById(uniqueId + "-error");
     var errorText = document.getElementById(uniqueId + "-error-text");
     var replaceToggle = document.getElementById(uniqueId + "-replace-toggle");
@@ -483,6 +495,7 @@ const i18n = {
       var text = testInput.value;
 
       if (errorEl) errorEl.hidden = true;
+      if (limitEl) limitEl.textContent = "";
 
       if (!pattern || !text) {
         highlightArea.textContent = text || i18n.enterPrompt;
@@ -516,10 +529,16 @@ const i18n = {
       var matches = [];
       var match;
       var safetyCounter = 0;
+      var limitReached = false;
 
       if (flags.includes("g")) {
         regex.lastIndex = 0;
-        while ((match = regex.exec(text)) !== null && safetyCounter < 1000) {
+        while ((match = regex.exec(text)) !== null) {
+          // This match is one more than the list takes, so the count is partial
+          if (safetyCounter === maxMatches) {
+            limitReached = true;
+            break;
+          }
           matches.push({
             value: match[0],
             index: match.index,
@@ -544,7 +563,12 @@ const i18n = {
       var t1 = performance.now();
       var elapsed = t1 - t0;
 
-      if (countEl) countEl.textContent = String(matches.length);
+      if (countEl) {
+        countEl.textContent = limitReached
+          ? i18n.matchLimitCount
+          : String(matches.length);
+      }
+      if (limitEl && limitReached) limitEl.textContent = i18n.matchLimit;
       if (timeEl) {
         timeEl.textContent =
           elapsed < 1 ? "< 1 ms" : elapsed.toFixed(1) + " ms";
@@ -1071,6 +1095,16 @@ const i18n = {
     font-family: var(--font-mono);
     font-size: var(--text-micro);
     color: var(--color-text-muted);
+  }
+
+  .rgx-limit-note {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text);
+  }
+
+  .rgx-limit-note:empty {
+    display: none;
   }
 
   .rgx-highlight-area {

@@ -1077,6 +1077,19 @@ test.describe("Locale-scoped entity @ids", () => {
   });
 
   /**
+   * The addresses a Spanish page may name outside /es/. The site root is a
+   * legitimate breadcrumb ancestor. The others are deliberately
+   * locale-neutral identifiers, which both locales must mint alike or the
+   * work splits into two entities: /publications/ for the one paper with no
+   * DOI, and the card on the English page for a series of merge requests
+   * among the contribution highlights (GEO audit #15).
+   */
+  const isLocaleNeutral = ({ pathname, hash }: URL): boolean =>
+    pathname === "/" ||
+    pathname.startsWith("/publications/") ||
+    (pathname === "/projects/contributions/" && hash.startsWith("#hl-"));
+
+  /**
    * Same defect class, different node type.
    *
    * SiteNavigationElement once shipped Spanish labels on English URLs; that
@@ -1138,14 +1151,8 @@ test.describe("Locale-scoped entity @ids", () => {
             }
             if (parsed.hostname !== "jmrp.io") continue;
 
+            if (isLocaleNeutral(parsed)) continue;
             const { pathname } = parsed;
-            // The site root is a legitimate breadcrumb ancestor, and
-            // /publications/ is the deliberately locale-neutral identifier
-            // for the one paper with no DOI: both locales must mint the
-            // same id there or the work splits into two entities.
-            if (pathname === "/" || pathname.startsWith("/publications/")) {
-              continue;
-            }
             if (pathname.startsWith("/es/")) continue;
 
             offenders.push(
@@ -1498,13 +1505,28 @@ test.describe("Projects and contributions graphs", () => {
         );
       }
 
+      // The other lists name an upstream project by its `@id` when the list
+      // above holds the whole node, and restate it only when it does not.
+      const project = (value: unknown) => {
+        const ref = value as JsonLdSchema;
+        return upstream.find((item) => item["@id"] === ref["@id"]) ?? ref;
+      };
+
       // Highlights: one node per card, in order, with the card's headline
-      // and "why" as printed and the lead PR/MR among the card's links.
+      // and "why" as printed. A single change is its PR/MR, the one the card
+      // links. A series is its own node, with the same `@id` on both
+      // locales (the card on the English page), its count in the name and
+      // the changes the card links as its parts: it used to pass for its
+      // lead merge request (GEO audit #15).
       const highlights = listItems(listById(`${pageUrl}#highlights`));
       const visibleHighlights = await page
         .locator("ol.hl-list > li.hl-row")
         .evaluateAll((els) =>
           els.map((el) => ({
+            id: el.id,
+            count: (
+              el.querySelector(".hl-row__count")?.textContent ?? ""
+            ).replaceAll(/\D/g, ""),
             headline:
               el.querySelector(".hl-card__title")?.textContent?.trim() ?? "",
             why: el.querySelector(".hl-card__why")?.textContent?.trim() ?? "",
@@ -1524,9 +1546,26 @@ test.describe("Projects and contributions graphs", () => {
       ).toEqual(
         visibleHighlights.map(({ headline, why }) => ({ headline, why })),
       );
-      highlights.forEach((h, index) => {
-        expect(visibleHighlights[index]?.links).toContain(String(h.url));
-      });
+      const cardUrl = (id: string) =>
+        `https://jmrp.io/projects/contributions/#${id}`;
+      expect(
+        highlights.map((h) => ({
+          url: h["@id"],
+          sameUrl: h.url === h["@id"],
+          count: /: (\d+) (?:merge|pull) requests$/u.exec(String(h.name))?.[1],
+          parts: (h.hasPart as JsonLdSchema[] | undefined)?.map(
+            (part) => part["@id"],
+          ),
+        })),
+      ).toEqual(
+        visibleHighlights.map(({ id, count, links }) => ({
+          url: count ? cardUrl(id) : links[0],
+          sameUrl: true,
+          count: count || undefined,
+          parts: count ? links : undefined,
+        })),
+      );
+      expect(visibleHighlights.some(({ count }) => count !== "")).toBe(true);
       for (const h of highlights) {
         expect(h["@type"]).toBe("CreativeWork");
         expect(refId(h.author)).toBe(PERSON_ID);
@@ -1536,8 +1575,13 @@ test.describe("Projects and contributions graphs", () => {
           lang,
         );
         expect(h.datePublished).toBeUndefined();
-        const upstreamRepo = (h.isPartOf as JsonLdSchema).codeRepository;
-        expect(String(h.url).startsWith(`${String(upstreamRepo)}/`)).toBe(true);
+        const upstreamRepo = project(h.isPartOf).codeRepository;
+        const changes = [h.hasPart ?? h].flat() as JsonLdSchema[];
+        for (const change of changes) {
+          expect(
+            String(change["@id"]).startsWith(`${String(upstreamRepo)}/`),
+          ).toBe(true);
+        }
       }
 
       // The ledger's rows are not restated in the graph (GEO audit #13, M4:
@@ -1604,7 +1648,7 @@ test.describe("Projects and contributions graphs", () => {
           return {
             url: a.url,
             question: question.name,
-            project: (question.about as JsonLdSchema).name,
+            project: project(question.about).name,
           };
         }),
       ).toEqual(visibleAnswers);
@@ -1617,9 +1661,7 @@ test.describe("Projects and contributions graphs", () => {
         expect(question["@type"]).toBe("Question");
         // The answer is a comment of its discussion.
         expect(String(a.url).startsWith(`${String(question.url)}#`)).toBe(true);
-        expect((question.about as JsonLdSchema)["@type"]).toBe(
-          "SoftwareSourceCode",
-        );
+        expect(project(question.about)["@type"]).toBe("SoftwareSourceCode");
       }
 
       // Nothing hidden by `exclude` reaches the graph.

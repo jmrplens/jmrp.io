@@ -23,7 +23,7 @@ faq:
   - question: "¿Cómo activo QUIC/HTTP3 en la configuración generada?"
     answer: "Activa la opción QUIC/HTTP3 en la sección SSL/TLS. Ten en cuenta que tu compilación de Nginx debe incluir el módulo http_v3: compruébalo con \"nginx -V\" y busca --with-http_v3_module."
   - question: "¿Qué hace la funcionalidad tarpit?"
-    answer: "El tarpit envía deliberadamente respuestas lentas a atacantes y escáneres que acceden a rutas bloqueadas o de exploits (como wp-admin o phpMyAdmin), desperdiciando su tiempo y recursos en lugar de devolver un error rápido."
+    answer: "El tarpit responde a las rutas bloqueadas y de exploits (como /.env, /wp-admin o /phpmyadmin) con un cuerpo de 4 KB enviado a 10 bytes por segundo, así que un escáner que espere a recibirlo queda retenido más de 5 minutos en lugar de obtener un error rápido. Cada petición retenida ocupa también una de tus conexiones de Nginx, así que revisa worker_connections antes de activarlo en un servidor con mucho tráfico."
   - question: "¿Con qué preset debería empezar?"
     answer: "Elige el preset más cercano a tu caso de uso (Sitio estático, Proxy inverso, SPA / React, PHP-FPM, API Backend o Reforzado) y personaliza desde ahí el dominio, la ruta raíz y las rutas de los certificados SSL."
 ---
@@ -71,7 +71,7 @@ import {
   <li>
     <strong>Control de acceso</strong>: rate limiting con burst, bloqueo de
     archivos ocultos, bloqueo de rutas de exploits (wp-admin, phpMyAdmin),
-    respuestas tarpit lentas
+    tarpit que responde a las rutas bloqueadas a 10 bytes por segundo
   </li>
   <li>
     <strong>Cabeceras de seguridad</strong>: X-Frame-Options, XCTO,

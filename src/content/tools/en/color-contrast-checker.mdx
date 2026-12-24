@@ -67,7 +67,9 @@ import {
   </li>
   <li>
     <strong>Auto-fix suggestions</strong>: when contrast fails, click a
-    suggestion to apply the closest passing color
+    suggestion to apply the closest passing color. Each one moves the lightness
+    of a single color away from the other, and is left out when that cannot
+    reach 4.5:1
   </li>
   <li>
     <strong>Non-text contrast</strong>: WCAG 2.2 SC 1.4.11 check for UI
@@ -164,8 +166,11 @@ import {
 <h3>Color Vision Deficiency</h3>
 <p>
   Approximately 8% of males and 0.5% of females have some form of color vision
-  deficiency. The simulation uses Brettel/Viénot transformation matrices to show
-  how your color pair appears to people with:
+  deficiency. The simulation converts each color to linear RGB, then applies the
+  matrices of
+  [Machado, Oliveira and Fernandes (2009)](https://doi.org/10.1109/TVCG.2009.113)
+  for the first three types below and the WCAG relative luminance for
+  achromatopsia, to show how your color pair appears to people with:
 </p>
 <ul>
   <li>

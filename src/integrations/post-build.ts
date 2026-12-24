@@ -197,7 +197,7 @@ export default function postBuildIntegration(): AstroIntegration {
             generateDocsRedirects(stagedIn, stamp, logger),
           );
           await timed("generateTagRedirects", logger, () =>
-            generateTagRedirects(stagedIn, stamp, logger),
+            generateTagRedirects(distDir, stagedIn, stamp, logger),
           );
           // Case variants of the files under /pdf/ (papers, CV) to their real
           // names. Derived from the built tree, like the blog map, so a new or

@@ -13,11 +13,11 @@
  * Two consequences, both load-bearing:
  *
  *  · The document is NOT cacheable. Its nginx location must send `no-store`
- *    and must disable `gzip_static`/`brotli_static` — a precompressed copy on
+ *    and must disable `gzip_static`/`brotli_static`: a precompressed copy on
  *    disk still holds the raw tokens and is served without ever reaching the
  *    body filter, which would publish `HLM_ONLINE` verbatim.
  *  · There is no `Generated:` line. A build date on a body refreshed every
- *    minute would be the most misleading thing in the file — so the document
+ *    minute would be the most misleading thing in the file, so the document
  *    carries `HLM_AS_OF` instead, the same live capture token the page's
  *    "injected at serve time" chip shows. It states how old the figures are,
  *    which is the question a build date would have answered wrongly.
@@ -25,7 +25,7 @@
  * ── Why it is worth having ──────────────────────────────────────────────────
  *
  * Measured against the live response, /homelab/ is the densest page on the
- * site: 11.6 figures per 100 words, against 2.1–4.1 for the best posts. It was
+ * site: 11.6 figures per 100 words, against 2.1 to 4.1 for the best posts. It was
  * the one page an answer engine could not read as markdown.
  *
  * @module
@@ -69,8 +69,8 @@ type Translate = ReturnType<typeof useTranslations>;
 /**
  * One service card as markdown lines.
  *
- * Split out of `homelabMarkdown` because every optional part of a card — the
- * handle, the status pill, the stat pair, the MCP fleet table — is a branch,
+ * Split out of `homelabMarkdown` because every optional part of a card (the
+ * handle, the status pill, the stat pair, the MCP fleet table) is a branch,
  * and four of them inside the document builder pushed its cognitive
  * complexity past what the gate allows. The branching belongs with the thing
  * that is actually optional.
@@ -102,7 +102,7 @@ function serviceBlock(
   if (stats && service.statsType) {
     // The pair `ServiceStats` renders: a headline figure and the software
     // version, the latter labelled with the product name and not the word
-    // "version" — matching the component rather than inventing a label.
+    // "version", matching the component rather than inventing a label.
     out.push(
       `- ${label(t(SERVICE_PRIMARY_LABEL[service.statsType]))}: ${stats.primary}`,
       `- ${SERVICE_SOFTWARE[service.statsType]}: ${stats.secondary}`,
@@ -139,8 +139,8 @@ function torBlock(
     "",
     t(node.descriptionKey),
     "",
-    // Clients for a bridge, connections for a relay — never the same word
-    // for both. See `torHeadlineKey`.
+    // The card's pill: it explains a dash in the headline below.
+    `- ${label(t("pages.homelab.twinStatus"))}: ${ssr.status}`,
     `- ${label(t(torHeadlineKey(node.torType)))}: ${ssr.headline}`,
     `- ${label(t("pages.homelab.torLocation"))}: ${ssr.location}`,
     // The card's own label: the per-node figure is the ADVERTISED bandwidth
@@ -190,7 +190,7 @@ export async function homelabMarkdown(
   const torServices = homelabTorServices(t);
   const nodes = homelabNodes(t);
 
-  /** "Attack regions (MikroTik): US 775, BG 183" — or nothing when all empty. */
+  /** "Attack regions (MikroTik): US 775, BG 183", or nothing when all empty. */
   const originLine = (
     layer: string,
     origins: readonly { code: string; count: string }[],
@@ -223,7 +223,7 @@ export async function homelabMarkdown(
     // a request rather than by a timer, and it is stale-while-revalidate:
     // the request that finds the capture expired is served the OLD one while
     // the new one is fetched. So "at most 60 s old" would be false on a quiet
-    // page — nothing fires the refresh — while "at most once a minute" is an
+    // page (nothing fires the refresh), while "at most once a minute" is an
     // upper bound on the rate and cannot be falsified. The exact age is right
     // there in the capture time anyway; this only says how often it can move.
     `${t("pages.homelab.twinCapturedAt")}: ${HLM.asOf} (${t("pages.homelab.twinRefresh")})`,
@@ -254,6 +254,10 @@ export async function homelabMarkdown(
     `## ${t("pages.homelab.kicker")}`,
     "",
     ...nodes.flatMap((node) => nodeLine(node, t)),
+    "",
+    // What the CPU figure counts, as under the page's grid: without it a busy
+    // node marked "Optimal" reads as a contradiction.
+    t("pages.homelab.nodesCpuNote"),
 
     "",
     `## ${t("pages.homelab.edgeDefense")}`,
@@ -273,7 +277,7 @@ export async function homelabMarkdown(
     `- ${label(t("pages.homelab.routerBlocklist"))}: ${HLM.edge.crowdsec}`,
     // Country codes with their counts, per layer. A slot the server has no
     // country for arrives as an em dash and is dropped, so a quiet day simply
-    // yields a shorter line — the same rule the page's badges follow.
+    // yields a shorter line, the same rule the page's badges follow.
     ...originLine(t("pages.homelab.mikrotikTitle"), HLM.origins.router),
     ...originLine(t("pages.homelab.crowdsecTitle"), HLM.origins.nginx),
     ...pageFaqLines(await getPageFaq("/homelab/", locale), locale),

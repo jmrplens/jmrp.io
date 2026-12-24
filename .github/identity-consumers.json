@@ -17,7 +17,11 @@
     "it as `not published` and moves on, so the entry is already there on the day",
     "it appears.",
     "",
-    "Adding a consumer is adding an entry here."
+    "Adding a consumer is adding an entry here.",
+    "",
+    "`rebuildByHand` lists the sites that splice the same node but are built and",
+    "published by hand, so nothing here can dispatch them. The script only prints",
+    "them, as a reminder; it never fails because of them."
   ],
   "owner": "jmrplens",
   "consumers": [
@@ -52,6 +56,16 @@
     {
       "repo": "jmrplens.github.io",
       "dispatchWorkflow": "pages.yml"
+    }
+  ],
+  "rebuildByHand": [
+    {
+      "site": "kleidos.dev",
+      "how": "build and publish the site from the Kleidos repository"
+    },
+    {
+      "site": "mcp.jmrp.io",
+      "how": "run `pnpm build` in its checkout on the server"
     }
   ]
 }

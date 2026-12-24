@@ -101,6 +101,7 @@ import {
   isNonLiveState,
   recordBuiltDataset,
 } from "./ghc/rebuild-state.mjs";
+import { llmsTextEntries } from "./llms-text-entries.mjs";
 import {
   findStalePreloads,
   formatPreloadNotice,
@@ -1727,7 +1728,39 @@ async function timed(label, fn) {
 }
 
 /**
- * Reads the built sitemaps (plus the CV PDFs) and works out which URLs still need announcing.
+ * Adds to the sitemap's pages the files the sitemaps do not list, each keyed
+ * by a hash of its text, so it is announced when what it says changes: the
+ * CV PDFs (cv-pdf-entries.mjs) and the two llms files
+ * (llms-text-entries.mjs). A source that cannot be read costs only its own
+ * entries, never the pages nor the other source.
+ *
+ * @param {Map<string, string>} entries - loc → lastmod, extended in place.
+ * @returns {Promise<void>}
+ */
+async function addTextKeyedEntries(entries) {
+  const siteUrl = (process.env.PUBLIC_SITE_URL || "https://jmrp.io").replace(
+    /\/$/,
+    "",
+  );
+  for (const [label, read] of [
+    ["the CV PDFs", cvPdfEntries],
+    ["llms.txt and llms-full.txt", llmsTextEntries],
+  ]) {
+    try {
+      for (const [loc, key] of await read(DIST_DIR, siteUrl)) {
+        entries.set(loc, key);
+      }
+    } catch (error) {
+      console.warn(
+        `deploy-live: could not read ${label}; announcing the rest without them.`,
+      );
+      console.warn(error instanceof Error ? error.message : String(error));
+    }
+  }
+}
+
+/**
+ * Reads the built sitemaps (plus the CV PDFs and the llms files) and works out which URLs still need announcing.
  *
  * Extracted from `runPublishNotifications` so that function stays under the
  * cognitive-complexity budget: the branching here is all about *diagnosing*
@@ -1742,24 +1775,7 @@ async function resolveUrlsToAnnounce() {
   const startedAt = performance.now();
   try {
     const { entries, complete } = collectSitemapEntries(DIST_DIR);
-    // The sitemaps list pages only; the CV PDFs join the ledger keyed by a
-    // hash of their text (cv-pdf-entries.mjs), so a PDF is announced when
-    // what it says changes. A PDF that cannot be read costs only the PDFs.
-    if (complete) {
-      try {
-        const siteUrl = (
-          process.env.PUBLIC_SITE_URL || "https://jmrp.io"
-        ).replace(/\/$/, "");
-        for (const [loc, lastmod] of await cvPdfEntries(DIST_DIR, siteUrl)) {
-          entries.set(loc, lastmod);
-        }
-      } catch (error) {
-        console.warn(
-          "deploy-live: could not read the CV PDFs; announcing the pages only.",
-        );
-        console.warn(error instanceof Error ? error.message : String(error));
-      }
-    }
+    if (complete) await addTextKeyedEntries(entries);
     const { changed, total, isBootstrap } = selectChangedUrls(entries);
 
     if (!complete) {

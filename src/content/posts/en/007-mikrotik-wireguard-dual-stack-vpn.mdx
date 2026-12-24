@@ -201,7 +201,7 @@ WireGuard excels on mobile devices. When you switch from Wi-Fi to cellular or ch
 
 ## How do the IPv4 and IPv6 halves fit together?
 
-Our configuration creates a dual-stack VPN where connected clients receive both IPv4 and IPv6 addresses. Traffic from clients is NAT'd (masqueraded) to access the internet through your home connection. For detailed [MikroTik WireGuard documentation](https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard), refer to the official wiki.
+Our configuration creates a dual-stack VPN where connected clients receive both IPv4 and IPv6 addresses. Traffic from clients is NAT'd (masqueraded) to access the internet through your home connection. For detailed [MikroTik WireGuard documentation](https://manual.mikrotik.com/docs/virtual-private-networks/wireguard/), refer to the official manual.
 
 <Mermaid caption="WireGuard Dual-Stack Architecture" ariaLabel="Diagram showing WireGuard VPN topology with IPv4 and IPv6 networks flowing through MikroTik router to the internet" maxWidth="600px">
 ```mermaid-render
@@ -1033,7 +1033,7 @@ wg genpsk
 <Callout type="warning" title="Persistent Keepalive">
 The keepalive belongs on the side that sits behind NAT, which is the client: `PersistentKeepalive = 25` in its `.conf`, or `client-keepalive=25` on the router's peer so the QR code carries it. Every 25 seconds the client refreshes its NAT mapping, which is what lets the router reach it between the client's own packets.
 
-On the router, leave `persistent-keepalive` off for those peers. With it the router sends on its own, so once a phone or laptop moves or is switched off, it keeps retrying handshakes against the last endpoint it knew. RouterOS also has [`responder=yes`](https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard), which stops the router initiating handshakes at all (from 7.17), but on my iPhone it made the tunnel drop with every small change of network, so this guide does not use it ([How I run this](#how-i-run-this-on-my-own-infrastructure) has the story).
+On the router, leave `persistent-keepalive` off for those peers. With it the router sends on its own, so once a phone or laptop moves or is switched off, it keeps retrying handshakes against the last endpoint it knew. RouterOS also has [`responder=yes`](https://manual.mikrotik.com/docs/virtual-private-networks/wireguard/), which stops the router initiating handshakes at all (from 7.17), but on my iPhone it made the tunnel drop with every small change of network, so this guide does not use it ([How I run this](#how-i-run-this-on-my-own-infrastructure) has the story).
 
 If **this** router has to call the other end (a site-to-site link where it initiates, with `endpoint-address` set on the peer), set `persistent-keepalive` on whichever side is behind NAT.
 </Callout>
@@ -1300,7 +1300,7 @@ Leave `MTU =` out and each official app picks its own value, and none of them kn
     <tr>
       <td>RouterOS (as a client)</td>
       <td>The interface default, **1420**</td>
-      <td>[MikroTik WireGuard documentation](https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard)</td>
+      <td>[MikroTik WireGuard documentation](https://manual.mikrotik.com/docs/virtual-private-networks/wireguard/)</td>
     </tr>
   </tbody>
 </Table>
@@ -1792,7 +1792,8 @@ IPv4 works through the tunnel but IPv6 traffic doesn't flow.
 
 <Code lang="routeros" title="Verify IPv6 Forward Rules">
 ```routeros
-/ipv6 firewall filter print where chain=forward and interface~"wg_devices"
+/ipv6 firewall filter print where chain=forward and in-interface=wg_devices
+/ipv6 firewall filter print where chain=forward and out-interface=wg_devices
 # Need at minimum:
 #   accept in-interface=wg_devices (outbound)
 #   accept connection-state=established,related out-interface=wg_devices (return)
@@ -1914,8 +1915,8 @@ A quick-reference for common RouterOS diagnostic commands related to WireGuard:
 # View firewall rule hit counters (useful to find rules that never match)
 /ip firewall filter print stats where comment~"WireGuard"
 
-# Check if the port is listening
-/tool netwatch print where host=127.0.0.1 and port=53537
+# Check that the interface is running (R flag) and its listen-port
+/interface wireguard print where name=wg_devices
 ```
 </Code>
 

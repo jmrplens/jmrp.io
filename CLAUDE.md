@@ -62,7 +62,7 @@
 │   ├── types.ts                # Global TypeScript types
 │   ├── components/
 │   │   ├── apps/               # Interactive tools (vanilla JS, no Preact)
-│   │   ├── ui/                 # 53 reusable UI components
+│   │   ├── ui/                 # 70+ reusable UI components
 │   │   ├── layout/             # BaseHead, Header, Footer, ToC
 │   │   ├── homelab/            # Preact components, SSR-only (metrics injected by nginx, see ssr-tokens.ts)
 │   │   ├── blog/               # PostCard, PostGrid, TagCloud
@@ -80,7 +80,7 @@
 │   ├── ci/                     # ~13 CI automation scripts
 │   └── *.mjs                   # Development + deploy tools (deploy-swap, deploy-live, etc.)
 ├── workers/                    # The zone's 3 Cloudflare Workers + edge tools (see workers/README.md)
-├── tests/                      # 17 Playwright test suites + utils
+├── tests/                      # 33 Playwright spec files + utils
 ├── docs/                       # Extended documentation
 ├── public/                     # Static assets (favicons, llms.txt, PDFs)
 └── dist/                       # Build output (atomic swap deployment)
@@ -348,7 +348,7 @@ The CV PDFs share this palette: `scripts/cv/design-template.mjs` and
 
 ---
 
-## UI Components (53 total)
+## UI Components (70+)
 
 ### Content & Summary
 
@@ -568,7 +568,7 @@ Runs **inside** the build, before the swap: it transforms the not-yet-live `buil
 3. `processHtmlFiles()`: SRI integrity hashes, nonce attributes, inline style → class, data URI extraction, HTML minification. It also publishes the Cloudflare beacon under a content-addressed path, `/scripts/cf-beacon.<first 12 hex of its SHA-512>.js` (`beacon-version.ts`), which pages load with the usual SRI and nonce, and keeps `/scripts/cf-beacon.js` in the build for old cached HTML: the edge Worker strips the query string from its cache key, so the earlier `?v=` never versioned the edge copy (GEO audit #11). And it removes the `<style>` Mermaid puts in each diagram (`svg-styles.ts`): empty, its CSS in a `set:html` attribute, until `@astrojs/markdown-remark` 7.3.8, and since then Mermaid's light-theme CSS, which would override the site's diagram colors
 4. `patchRssEnclosureLengths()` (`rss-enclosures.ts`): sets every RSS `<enclosure length>` to the built file's size and fails the build if a referenced cover is missing. `src/utils/rss.ts` emits `length="0"` as a placeholder because the covers are written after the feed renders, and `scripts/ci/validate-rss.mjs` rejects any 0 that reaches `dist`. Runs before `compressAssets` (which snapshots `rss.xml`); enclosures are JPEG, so the PNG-only `optimizeImages` cannot change a length
 5. `finalizeCspConfig()`: generates `security_headers.conf` + `security_headers_assets.conf` into the staging dir (never into the build output)
-6. `generateBlogRedirects()`, `generateDocsRedirects()`, `generateTagRedirects()`, `generatePdfCaseRedirects()`: the http-level `map` blocks for retired blog URLs, `/docs/<repo>`, retired tags and case variants of the files under `/pdf/`, written to `<staging>/maps/`. The PDF map uses a case-sensitive regex to exempt each real name and a case-insensitive one to redirect every other spelling: a plain string key in an Nginx `map` is compared case-insensitively, so an exact-name exemption would swallow every variant
+6. `generateBlogRedirects()`, `generateDocsRedirects()`, `generateTagRedirects()`, `generatePdfCaseRedirects()`: the http-level `map` blocks for retired blog URLs, `/docs/<repo>`, retired tags and case variants of the files under `/pdf/`, written to `<staging>/maps/`. The PDF map uses a case-sensitive regex to exempt each real name and a case-insensitive one to redirect every other spelling: a plain string key in an Nginx `map` is compared case-insensitively, so an exact-name exemption would swallow every variant. `generateTagRedirects()` fails the build when a retired tag is also a page of the build (`shadowed-pages.ts`): Nginx redirects before it looks at files, so a tag used again stayed unreachable (`/blog/tags/performance/`, GEO audit #15). Remove its entry from `src/data/tag-redirects.json`
 7. `verifyMarkdownTwins()`: one of the two steps that VERIFY instead of transforming. Runs `scripts/ci/check-markdown-twins.mjs`, which fails the build when a page, its markdown twin, the `<link rel="alternate" type="text/markdown">` / JSON-LD `encoding` announcement, `llms.txt`, `llms-full.txt` and the sitemap disagree. Every built page must match exactly one entry of `PAGE_CLASSES`, so a new page type cannot silently skip twins (GEO audit #6, A2/M5/M8/A3).<br>**Adding a page**: twins are hand-written routes: a prose page needs `src/pages/<page>/index.md.ts` AND `src/pages/es/<page>/index.md.ts`, then its path added to the `singleton` entry of `PAGE_CLASSES`; a new route *shape* needs a new class entry with a `pattern` and a written `reason`. The failure message prints this remedy.
 8. `verifyDlPairing()`: the second verifying step. Runs `scripts/ci/check-dl-pairing.mjs`, which fails the build when any `<dl>` group on a built page is not `<dt>` then `<dd>`: a group starting with `<dd>`, a `<dt>` with no `<dd>` after it, a `<div>` group missing either or holding two groups, or a stray element. Value-first tiles made answer engines pair each label with the next tile's figure (GEO audit #11, C2), and neither html-validate nor axe reports the order. To draw a value above its label, keep `<dt>` then `<dd>` in the DOM and reorder with CSS (`display: flex; flex-direction: column` on the group, `order: -1` on the `dd`). The three verifying steps share one `runBuildGuard()` helper: exit 1 is a finding; any other status means the guard could not run.
 9. `verifyJsonLdSize()`: the third verifying step. Runs `scripts/ci/check-jsonld-size.mjs`, which fails the build when any JSON-LD block of a built page is over 80 KB: the Schema Markup Validator returns 200 with 0 objects for a block that size (the 268 KB block of `/projects/contributions/`, GEO audit #13, M4), while every range check still passes. It runs inside the build because only the live contributions data, which CI never builds from, makes that block grow, and the scheduled rebuild runs no other check. On success it prints the largest block and its margin under the cap.
@@ -745,7 +745,7 @@ Blog posts and tools content **are fully translated**. `src/content/posts/{en,es
 
 ## Testing
 
-### Test Suites (17 files)
+### Test Suites (33 spec files)
 
 | Suite                            | Purpose                                                    |
 | -------------------------------- | ---------------------------------------------------------- |
@@ -765,6 +765,8 @@ Blog posts and tools content **are fully translated**. `src/content/posts/{en,es
 | `i18n.spec.ts`                   | EN/ES routing, translated strings, locale switching        |
 | `schema-validation.spec.ts`      | JSON-LD schema correctness per page type                   |
 | `tools.functional.spec.ts`       | Interactive tool input/output behavior                     |
+| `tools.vectors.<tool>.spec.ts`   | Known-answer vectors, one file per tool (15): expected values come from outside the tool (RFCs, specifications, OpenSSL, Python), never from its own output |
+| `contributions.functional.spec.ts` | `/projects/contributions/` summary, ledger and shelf      |
 | `ui-components.spec.ts`          | UI component rendering and prop validation                 |
 | `global-setup.ts`                | Pre-generates page cache from sitemap for parallel tests   |
 | `global-teardown.ts`             | Cleanup after test runs                                    |
@@ -922,7 +924,7 @@ Steps (`pnpm build` = `scripts/deploy-swap.mjs prepare` → `astro build --outDi
 4. `deploy-live.mjs` runs **after** the swap and performs the publish side effects:
    - MOVES the eight staged snippets from the staging directory into `POSTBUILD_NGINX_SNIPPETS_DIR` (`/etc/nginx/snippets/jmrp/`, the six maps into its `maps/` subdirectory), driven by the build's `manifest.json` rather than a glob, pruning any `maps/*.conf` the manifest does not list; then verifies config (`nginx -t`), reloads Nginx and clears the site's Nginx cache, restoring all eight destinations and parking the rejected content outside staging if anything fails. Any failure here (no manifest, a failed move, a failed `nginx -t`, or a reload whose rollback also fails) is **fatal**: the delivery is undone and `deploy-live.mjs` exits 1, failing `pnpm build`. It can no longer report success having delivered nothing; the only case that prints "skipping" is an unset gating variable. The swap has already happened by then, so the new site stays live with the previous Nginx config. A failed Cloudflare purge also fails `pnpm build` (exit 1), but only after every other publish action has run; `pnpm verify` stops at phase 2 on it, as on any build failure. A move, not a copy: nothing generated survives in staging or in `dist/`
    - Purges the Cloudflare cache via API. A failed purge is fatal but deferred: IndexNow/Bing, the contributions state record and the end-of-deploy notices still run, then `deploy-live.mjs` exits 1 and names the failure. Until the edge TTL runs out, the edge can keep serving the previous HTML, and the previous copy of any other changed file at an unversioned URL; purge by hand from the Cloudflare dashboard (Caching > Configuration > Purge Everything). The beacon's SRI does not depend on the purge, because it is published under a content-addressed path. A purge skipped because `PRIVATE_CF_ZONE_ID`/`PRIVATE_CF_API_TOKEN` are unset is not a failure
-   - Submits sitemap URLs to IndexNow and the Bing Webmaster API, only those whose `lastmod` moved since the last announcement (`.cache/url-submission-ledger.json`), plus the six CV PDFs whenever their text changes (`scripts/cv-pdf-entries.mjs` keys each by a hash of its text, since every `build:cv` compile changes the bytes)
+   - Submits sitemap URLs to IndexNow and the Bing Webmaster API, only those whose `lastmod` moved since the last announcement (`.cache/url-submission-ledger.json`), plus the six CV PDFs whenever their text changes (`scripts/cv-pdf-entries.mjs` keys each by a hash of its text, since every `build:cv` compile changes the bytes) and `llms.txt` and `llms-full.txt` whenever theirs does (`scripts/llms-text-entries.mjs` hashes the text without the build date, dates written out in words, and download and star counts, which move with no edit). A source that cannot be read costs only its own entries
    - Records the display projection hash of `src/data/ghc/projects-contributions.json` (the dataset this build rendered) in `/var/lib/jmrp.io/ghc/rebuild-state.json`, for the scheduled rebuild below, only when the dataset's `source` is `live`. A dataset built from the committed fixture (`source: "fixture"`, `"gitlab-fixture"` when only the GitLab.com part fell back, or no stamp at all) records `{ source, builtAt, asOf }` with no projection, and the deploy ends with a `NOT LIVE DATA` warning. Non-fatal
    - Ends with a non-fatal notice when `build:cv` left `public/pdf/CV_*.pdf` modified or untracked (and, in the same notice, an uncommitted achievement badge or Credly snapshot: `src/data/credly-badges.json` plus the regenerated `public/identity/person.jsonld`, for which it suggests a `content` commit instead of `chore`) (`git status --porcelain`, only inside a git work tree), with the exact `git add`/`git commit` commands (a `chore` commit, which moves no page date) that bring git in line with production. The PDFs stay in git by author decision (2026-09-30), because CI never compiles LaTeX: commit them after each deploy that prints the notice. The helper is `scripts/cv-pdf-notice.mjs`, deliberately outside `scripts/cv/`, whose `.mjs` files `build-cvs.mjs` hashes as PDF inputs
    - Ends with a non-fatal notice for every `rel=preload` link in this site's Nginx config (`sudo nginx -T`, sections of the vhost that declares `server_name jmrp.io` and of the snippets directory, plus any absolute `https://jmrp.io/` URL) whose file is not in `dist/`, naming the file to edit. It runs only after a successful Nginx delivery. It exists because the hand-written `/homelab/` font preloads 404ed for two weeks unnoticed (GEO audit #13, B5); the helper is `scripts/nginx-preload-guard.mjs`, unit-tested by its `.test.mjs`
@@ -1058,7 +1060,11 @@ The three Cloudflare Workers of the zone live in `workers/`: `edge-nonce` (jmrp.
 > that no page component of those four consumes (post components, tools, UI
 > widgets) must carry `Content-Bump: skip` in the squash box, or use a
 > `docs`/`chore`-typed subject. Per-namespace dating was weighed and left out:
-> it needs a per-page namespace list that would itself drift.
+> it needs a per-page namespace list that would itself drift. On a pull
+> request, the CI job "Page Date Reminder"
+> (`scripts/ci/warn-content-bump.mjs`) prints a warning, never a failure,
+> when every string changed in `common.ts` belongs to the projects pages
+> and no marker is present; it does not see any other namespace.
 >
 > **The rule is site-wide, not just for posts.** Tool, category, home and
 > static pages are dated by `lastCommitDate` in `src/utils/content-date.ts`,

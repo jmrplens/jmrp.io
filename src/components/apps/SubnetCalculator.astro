@@ -951,22 +951,26 @@ const i18n = {
       return g;
     }
 
+    /* 64:ff9b::/96, the NAT64 well-known prefix (RFC 6052) */
+    function isNat64(n) {
+      return n >> 32n === 0x64ff9b0000000000000000n;
+    }
+
+    /* A prefix /p matches when n >> (128 - p) equals its top p bits, so each
+       constant below carries exactly p bits, trailing zeros included. */
     function ipv6Type(n) {
       if (n === 0n) return i18n.typeUnspecified;
       if (n === 1n) return i18n.typeLoopbackV6;
       /* ::ffff:0:0/96 */
       if (n >> 32n === 0xffffn) return i18n.typeIpv4Mapped;
       /* 64:ff9b::/96 */
-      if (n >> 32n === 0x64ff9bn) return i18n.typeNat64;
+      if (isNat64(n)) return i18n.typeNat64;
       /* 100::/64 */
-      if (n >> 64n === 0x100n) return i18n.typeDiscard;
+      if (n >> 64n === 0x100000000000000n) return i18n.typeDiscard;
       /* 2001::/32 Teredo */
       if (n >> 96n === 0x20010000n) return i18n.typeTeredo;
       /* 2001:2::/48 Benchmarking */
-      if (n >> 80n === 0x200100020000n >> 0n) {
-        var top48 = n >> 80n;
-        if (top48 === 0x20010002n) return i18n.typeBenchmarkingV6;
-      }
+      if (n >> 80n === 0x200100020000n) return i18n.typeBenchmarkingV6;
       /* 2001:db8::/32 Documentation */
       if (n >> 96n === 0x20010db8n) return i18n.typeDocumentationV6;
       /* 2002::/16 6to4 */
@@ -977,10 +981,7 @@ const i18n = {
         if (top7 === 126) return i18n.typeUla;
       }
       /* fe80::/10 Link-local */
-      if (n >> 118n === 0xfe8n >> 0n) {
-        var top10 = Number(n >> 118n);
-        if (top10 === 0x3fa) return i18n.typeLinkLocalV6;
-      }
+      if (n >> 118n === 0x3fan) return i18n.typeLinkLocalV6;
       /* ff00::/8 Multicast */
       if (n >> 120n === 0xffn) return i18n.typeMulticastV6;
       /* 2000::/3 Global Unicast */
@@ -1482,13 +1483,16 @@ const i18n = {
       grid.appendChild(
         makeItem(
           i18n.ipv4CompatibleDeprecated,
-          "::" +
-            octets
-              .map(function (o) {
-                return o.toString(16).padStart(2, "0");
-              })
-              .join("")
-              .replace(/^0+/, "") || "0",
+          ipv6Compress([
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            (octets[0] << 8) | octets[1],
+            (octets[2] << 8) | octets[3],
+          ]),
           true,
         ),
       );
@@ -1568,10 +1572,11 @@ const i18n = {
     }
 
     function ipv6Scope(g) {
-      if (g[0] === 0xfe80) return i18n.scopeLinkLocal;
+      if ((g[0] & 0xffc0) === 0xfe80) return i18n.scopeLinkLocal;
       if (g[0] >= 0xfc00 && g[0] <= 0xfdff) return i18n.scopeSiteLocalUla;
       if (g[0] >= 0xff00 && g[0] <= 0xffff) {
-        var scope = (g[0] >> 4) & 0xf;
+        /* ff, then 4 flag bits, then 4 scope bits (RFC 4291, section 2.7) */
+        var scope = g[0] & 0xf;
         var scopes = {
           1: i18n.scopeInterfaceLocal,
           2: i18n.scopeLinkLocal,
@@ -1587,6 +1592,7 @@ const i18n = {
         );
       }
       if (g[0] >= 0x2000 && g[0] <= 0x3fff) return i18n.scopeGlobal;
+      if (isNat64(ipv6ToBigInt(g))) return i18n.scopeGlobal;
       if (
         g.every(function (v) {
           return v === 0;
