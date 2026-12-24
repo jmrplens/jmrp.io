@@ -185,7 +185,9 @@ function clearTitles(svg) {
       const added = first - x;
       const strip = { ...frame, x: frame.x - added, width: added };
       const others = [
-        ...rects.filter((other) => other !== rect).map((other) => boxOf(other)),
+        ...rects
+          .filter((other) => !other.isSameNode(rect))
+          .map((other) => boxOf(other)),
         ...obstacles.map((obstacle) => obstacle.box),
       ];
       if (!canWiden(strip, points, others)) break;
