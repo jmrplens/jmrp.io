@@ -121,11 +121,12 @@ overrides:
   # fixed only in the new majors, which every consumer here predates: cheerio
   # 1.2.0 and cheerio-select 2.1.0, css-select 5 (node-html-parser 6, inside
   # @preact/preset-vite) and css-select 6 (svgo 4.1.0, inside astro), all
-  # current in their chains on 2026-12-24. The one breaking change both
-  # majors declare is being ESM-only (domutils also drops deprecated
-  # functions, none of them called here), and require() loads ES modules on
-  # every Node this project supports (24 and later). Drop each once those
-  # packages ask for domutils ^4.1 and css-what ^8.1. Added 2026-12-24.
+  # current in their chains on 2026-12-24. Both majors are ESM-only, which
+  # require() loads on every Node this project supports (24 and later).
+  # domutils 4 also stopped re-exporting isTag and five more functions of
+  # domhandler; cheerio-select and css-select still call DomUtils.isTag, so
+  # the patch in patchedDependencies below puts the six back. Drop all of it
+  # once those packages ask for domutils ^4.1 and css-what ^8.1.
   "domutils@<4.1.0": "^4.1.2"
   "css-what@<8.1.0": "^8.1.0"
   # Axios allowAbsoluteUrls bypass (moderate), fixed in 1.22.0; @sonar/scan
@@ -142,6 +143,12 @@ overrides:
   "patch-package>yaml": "^2.8.3"
   "tinyglobby>picomatch": "^4.0.4"
   "yaml-language-server>yaml": "^2.8.3"
+
+# Read with the domutils entry in overrides. The version is exact on purpose:
+# another domutils leaves the patch unused, and pnpm fails the install
+# instead of shipping a cheerio whose selectors throw.
+patchedDependencies:
+  "domutils@4.1.2": patches/domutils@4.1.2.patch
 
 audit:
   ignore:

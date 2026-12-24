@@ -239,6 +239,9 @@ overrides:
   tinyglobby>picomatch: ^4.0.4
   yaml-language-server>yaml: ^2.8.3
 
+patchedDependencies:
+  domutils@4.1.2: f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288
+
 importers:
 
   .:
@@ -11541,14 +11544,14 @@ snapshots:
       css-what: 8.1.0
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 4.1.2
+      domutils: 4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288)
 
   cheerio@1.2.0:
     dependencies:
       cheerio-select: 2.1.0
       dom-serializer: 2.0.0
       domhandler: 5.0.3
-      domutils: 4.1.2
+      domutils: 4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288)
       encoding-sniffer: 1.0.2
       htmlparser2: 10.1.0
       parse5: 8.1.1
@@ -11853,7 +11856,7 @@ snapshots:
       boolbase: 1.0.0
       css-what: 8.1.0
       domhandler: 5.0.3
-      domutils: 4.1.2
+      domutils: 4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288)
       nth-check: 2.1.1
 
   css-select@6.0.0:
@@ -11861,7 +11864,7 @@ snapshots:
       boolbase: 1.0.0
       css-what: 8.1.0
       domhandler: 5.0.3
-      domutils: 4.1.2
+      domutils: 4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288)
       nth-check: 2.1.1
 
   css-to-react-native@3.2.0:
@@ -12033,7 +12036,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
-  domutils@4.1.2:
+  domutils@4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288):
     dependencies:
       dom-serializer: 3.2.0
       domelementtype: 3.0.0
@@ -13153,21 +13156,21 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 4.1.2
+      domutils: 4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288)
       entities: 7.0.1
 
   htmlparser2@12.0.0:
     dependencies:
       domelementtype: 3.0.0
       domhandler: 6.0.1
-      domutils: 4.1.2
+      domutils: 4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288)
       entities: 8.1.0
 
   htmlparser2@9.1.0:
     dependencies:
       domelementtype: 2.3.0
       domhandler: 5.0.3
-      domutils: 4.1.2
+      domutils: 4.1.2(patch_hash=f7bae4f050b582478845d7a4579ba7a0b440e039fa34ccb9a949bb1dd5131288)
       entities: 4.5.0
 
   http-cache-semantics@4.3.0: {}
