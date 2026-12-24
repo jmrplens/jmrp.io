@@ -1011,7 +1011,6 @@ export const common = {
         tileCodeMerged: "PR y MR de código y docs fusionadas",
         tileCodeUpstreams: "proyectos con código o docs fusionados",
         tilePrOpen: "PR y MR de código en revisión",
-        tileAnswers: "respuestas aceptadas en GitHub Discussions",
         contributedToTitle: "He contribuido a",
         contributedToRule:
           "Proyectos con alguna fusión en los últimos 12 meses, primero los de más cambios fusionados, dos por propietario como máximo.",
@@ -1041,14 +1040,36 @@ export const common = {
     projectsContributions: {
       title: "Aportaciones open source",
       description:
-        "Código y documentación de José Manuel Requena Plens fusionados en proyectos de GitHub y GitLab que no mantiene, con respuestas aceptadas y logros.",
+        "Código y documentación de José Manuel Requena Plens fusionados en proyectos de GitHub y GitLab que no mantiene, con avisos de seguridad y logros.",
       schemaDescription:
-        "Foto de código y documentación aportados a proyectos open source de terceros en GitHub y GitLab, más respuestas aceptadas en GitHub Discussions, generada en build desde ghchronicle y la API de GitLab.",
+        "Foto de código y documentación aportados a proyectos open source de terceros en GitHub y GitLab, con los avisos de seguridad y las issues que ha reportado en ellos y las respuestas aceptadas en GitHub Discussions, generada en build desde ghchronicle y la API de GitLab.",
       kicker: "// PROYECTOS",
       backToProjects: "← Proyectos",
       heading: "Aportaciones open source",
       snapshotIntro:
         "Foto a fecha de {date} · {prs} pull requests y merge requests y {issues} issues en {repos} repositorios que no son míos, en GitHub y GitLab.",
+      overviewHeading: "Resumen",
+      overviewOnGitlab: "{count} en GitLab",
+      overviewOnGithub: "{count} en GitHub",
+      overviewInProjects: "en {count} proyectos",
+      overviewInProjectsOne: "en {count} proyecto",
+      overviewAdvisories: "avisos de seguridad publicados",
+      overviewAdvisoriesOne: "aviso de seguridad publicado",
+      overviewInTriage: "{count} más en triaje",
+      overviewIssues: "issues reportadas",
+      overviewIssuesState: "{open} abiertas, {closed} cerradas",
+      overviewProjects: "{count} proyectos",
+      overviewProjectsOne: "{count} proyecto",
+      overviewMoreLanguages: "{count} lenguajes más",
+      overviewMoreLanguagesOne: "{count} lenguaje más",
+      overviewAwards: "Logros e insignias",
+      onThisPage: "En esta página",
+      tocAdvisories: "Avisos",
+      tocHighlights: "Destacadas",
+      tocLedger: "Código",
+      tocIssues: "Issues",
+      tocAchievements: "Logros",
+      tocFaq: "Preguntas",
       highlightsHeading: "Destacadas",
       highlightsAside:
         "{count} elegidas de {total} cambios fusionados, primero los proyectos más grandes y los arreglos más profundos.",
@@ -1134,9 +1155,13 @@ export const common = {
       ledgerIntro:
         "Una entrada por proyecto, primero las que tienen más cambios fusionados. Cada una lista todos sus cambios: primero los fusionados y luego los abiertos, de más reciente a más antiguo en cada grupo.",
       ledgerMore: "Ver los otros {count}",
-      notMergedHeading: "No fusionadas ({count}), solo se cuentan",
+      ledgerTotals:
+        "{total} pull requests y merge requests: {merged} fusionadas, {open} en revisión y {notMerged} no fusionadas, que solo se cuentan.",
+      ledgerSource: "¿De dónde salen estas cifras?",
+      ledgerMoreProjects: "Ver los otros {count} proyectos",
       answersHeading: "Respuestas aceptadas en GitHub Discussions ({count})",
-      answersMore: "Ver las otras {count}",
+      answersAll: "Ver las {count} respuestas",
+      answersScope: "de {discussions} discusiones, en {repos} repositorios",
       answersFooter:
         "{accepted} aceptadas de {discussions} discusiones en las que participé, en {repos} repositorios. Cada una enlaza a la respuesta aceptada; no se publica quién la aceptó.",
       issuesHeading:

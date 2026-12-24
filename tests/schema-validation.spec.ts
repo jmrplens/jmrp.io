@@ -1502,7 +1502,7 @@ test.describe("Projects and contributions graphs", () => {
       // and "why" as printed and the lead PR/MR among the card's links.
       const highlights = listItems(listById(`${pageUrl}#highlights`));
       const visibleHighlights = await page
-        .locator("ol.hl-grid > li.hl-card")
+        .locator("ol.hl-list > li.hl-row")
         .evaluateAll((els) =>
           els.map((el) => ({
             headline:
@@ -1565,9 +1565,9 @@ test.describe("Projects and contributions graphs", () => {
       ).text();
       for (const url of rowUrls) expect(twin, url).toContain(`](${url})`);
 
-      // Accepted answers: the ones in view (the lead), in the page's order,
+      // Accepted answers: the lead, in the page's order,
       // each an Answer by the person to the discussion's Question, about the
-      // project the page names. The rest, behind "Show the other N", are not
+      // project the page names. The answers listed after them are not
       // restated in the graph (GEO audit #13, M4: they were the part of the
       // block that grew with the data); the markdown twin lists every one.
       const answersNode = listById(`${pageUrl}#answers`);
