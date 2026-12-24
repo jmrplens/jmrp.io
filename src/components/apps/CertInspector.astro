@@ -33,6 +33,7 @@ const i18n = {
   // Pill meta
   dRemaining: t("tools.certInspector.dRemaining"),
   expired: t("tools.certInspector.expired"),
+  notYetValid: t("tools.certInspector.notYetValid"),
   // Parse errors
   invalidPem: t("tools.certInspector.invalidPem"),
   invalidStructure: t("tools.certInspector.invalidStructure"),
@@ -57,6 +58,8 @@ const i18n = {
   caCertificate: t("tools.certInspector.caCertificate"),
   endEntityCertificate: t("tools.certInspector.endEntityCertificate"),
   validDaysRemaining: t("tools.certInspector.validDaysRemaining"),
+  otherCertificates: t("tools.certInspector.otherCertificates"),
+  otherCertificatesIgnored: t("tools.certInspector.otherCertificatesIgnored"),
   // Subject/Issuer
   commonName: t("tools.certInspector.commonName"),
   organization: t("tools.certInspector.organization"),
@@ -97,6 +100,7 @@ const i18n = {
   // Security findings
   unknown: t("tools.certInspector.unknown"),
   certExpired: t("tools.certInspector.certExpired"),
+  certNotYetValid: t("tools.certInspector.certNotYetValid"),
   certExpiresIn: t("tools.certInspector.certExpiresIn"),
   certValid: t("tools.certInspector.certValid"),
   rsaKeyTooSmall: t("tools.certInspector.rsaKeyTooSmall"),
@@ -365,7 +369,9 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
             : " cert-pill-expired");
         pillMeta.textContent = isValid
           ? i18n.dRemaining.replace("{days}", daysLeft)
-          : i18n.expired;
+          : now < c.notBefore
+            ? i18n.notYetValid
+            : i18n.expired;
 
         pill.appendChild(pillLabel);
         pill.appendChild(pillMeta);
@@ -728,8 +734,15 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       return new Date(str);
     }
 
+    // Only the first certificate: a fullchain.pem holds several, and
+    // "openssl x509 -text" prints a dump before the block.
     function parsePEM(pem) {
-      var b64 = pem.replace(/-----[A-Z\s]+-----/g, "").replace(/\s+/g, "");
+      var block = pem.match(
+        /-----BEGIN CERTIFICATE-----([\s\S]*?)(?:-----END CERTIFICATE-----|$)/,
+      );
+      var b64 = (
+        block ? block[1] : pem.replace(/-----[A-Z\s]+-----/g, "")
+      ).replace(/\s+/g, "");
       while (b64.length % 4 !== 0) b64 += "=";
       var bin = atob(b64);
       var bytes = new Uint8Array(bin.length);
@@ -900,12 +913,48 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
       return bytesToHex(items[0].value, ":");
     }
 
+    // Longest validity, in days, that a public CA may give an end-entity TLS
+    // certificate, by issue date: CA/Browser Forum Baseline Requirements
+    // 6.3.2, as amended by ballot SC-081v3. Certificates issued before
+    // 2020-09-01 had other limits (825 days at the end) and are not judged.
+    var MAX_VALIDITY = [
+      { from: Date.UTC(2029, 2, 15), days: 47 },
+      { from: Date.UTC(2027, 2, 15), days: 100 },
+      { from: Date.UTC(2026, 2, 15), days: 200 },
+      { from: Date.UTC(2020, 8, 1), days: 398 },
+    ];
+
+    function maxValidityDays(notBefore) {
+      var rule = MAX_VALIDITY.find(function (r) {
+        return notBefore.getTime() >= r.from;
+      });
+      return rule ? rule.days : null;
+    }
+
+    // Both ends count (RFC 5280, 4.1.2.5), hence the extra second, and a
+    // started day is a day (Baseline Requirements 6.3.2).
+    function validityDays(notBefore, notAfter) {
+      return Math.ceil((notAfter - notBefore + 1000) / (1000 * 60 * 60 * 24));
+    }
+
+    function isoDate(date) {
+      return date.toISOString().slice(0, 10);
+    }
+
     // Security assessment
     function assessSecurity(certInfo) {
       var findings = [];
 
       // Validity checks
-      if (!certInfo.isValid) {
+      if (certInfo.isNotYetValid) {
+        findings.push({
+          severity: "critical",
+          text: i18n.certNotYetValid.replace(
+            "{date}",
+            isoDate(certInfo.notBefore),
+          ),
+        });
+      } else if (!certInfo.isValid) {
         findings.push({
           severity: "critical",
           text: i18n.certExpired,
@@ -1029,19 +1078,17 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
         });
       }
 
-      // Validity duration
-      var totalDays = Math.ceil(
-        (certInfo.notAfter - certInfo.notBefore) / (1000 * 60 * 60 * 24),
-      );
-      if (totalDays > 398) {
+      // Validity duration. The limits bind end-entity certificates only.
+      var maxDays = maxValidityDays(certInfo.notBefore);
+      if (!certInfo.isCA && maxDays) {
+        var totalDays = validityDays(certInfo.notBefore, certInfo.notAfter);
+        var tooLong = totalDays > maxDays;
         findings.push({
-          severity: "warning",
-          text: i18n.validityExceeds.replace("{days}", totalDays),
-        });
-      } else if (!certInfo.isCA) {
-        findings.push({
-          severity: "pass",
-          text: i18n.validityPeriodOk.replace("{days}", totalDays),
+          severity: tooLong ? "warning" : "pass",
+          text: (tooLong ? i18n.validityExceeds : i18n.validityPeriodOk)
+            .replace("{days}", totalDays)
+            .replace("{max}", maxDays)
+            .replace("{date}", isoDate(certInfo.notBefore)),
         });
       }
 
@@ -1175,6 +1222,8 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
         // Check validity
         var now = new Date();
         var isValid = now >= notBefore && now <= notAfter;
+        var isNotYetValid = now < notBefore;
+        var invalidText = isNotYetValid ? i18n.notYetValid : i18n.expired;
         var daysLeft = Math.ceil((notAfter - now) / (1000 * 60 * 60 * 24));
         var isExpiring = isValid && daysLeft <= 30;
         var isSelfSigned = subject === issuer;
@@ -1182,6 +1231,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
         // Security assessment
         var certInfo = {
           isValid: isValid,
+          isNotYetValid: isNotYetValid,
           daysLeft: daysLeft,
           keyAlgName: keyAlgName,
           keyBits: keyBits,
@@ -1206,19 +1256,27 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
           : "cert-status-expired";
         var statusText = isValid
           ? i18n.validDaysRemaining.replace("{days}", daysLeft)
-          : i18n.expired;
-        sections.push({
-          title: i18n.sectionStatus,
-          items: [
-            { label: i18n.certificate, value: statusText, cls: statusClass },
-            {
-              label: i18n.type,
-              value: basicConstraints.isCA
-                ? i18n.caCertificate
-                : i18n.endEntityCertificate,
-            },
-          ],
-        });
+          : invalidText;
+        var statusItems = [
+          { label: i18n.certificate, value: statusText, cls: statusClass },
+          {
+            label: i18n.type,
+            value: basicConstraints.isCA
+              ? i18n.caCertificate
+              : i18n.endEntityCertificate,
+          },
+        ];
+        var ignoredCerts = pem.split("-----BEGIN CERTIFICATE-----").length - 2;
+        if (ignoredCerts > 0) {
+          statusItems.push({
+            label: i18n.otherCertificates,
+            value: i18n.otherCertificatesIgnored.replace(
+              "{count}",
+              ignoredCerts,
+            ),
+          });
+        }
+        sections.push({ title: i18n.sectionStatus, items: statusItems });
 
         // Subject
         var subjectItems = [];
@@ -1280,9 +1338,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
         sections.push({ title: i18n.sectionIssuer, items: issuerItems });
 
         // Validity
-        var totalDays = Math.ceil(
-          (notAfter - notBefore) / (1000 * 60 * 60 * 24),
-        );
+        var totalDays = validityDays(notBefore, notAfter);
         sections.push({
           title: i18n.sectionValidity,
           items: [
@@ -1294,7 +1350,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
             },
             {
               label: i18n.daysRemaining,
-              value: isValid ? String(daysLeft) : i18n.expired,
+              value: isValid ? String(daysLeft) : invalidText,
               cls: isValid
                 ? daysLeft <= 30
                   ? "cert-status-warning"
@@ -1455,7 +1511,7 @@ emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
 
     // Seed the demo certificate from a data attribute rather than shipping it
     // as the textarea's child text. As child text it was the first ~1,856
-    // characters of this page's extractable content — 14% of the total, and
+    // characters of this page's extractable content, 14% of the total, and
     // ahead of every word of prose, so a retrieval system chunking the page
     // led with a base64 blob. In an attribute it still renders identically
     // for the reader but no longer front-loads the text extraction.

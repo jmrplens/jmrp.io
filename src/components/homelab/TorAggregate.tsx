@@ -4,7 +4,7 @@ export interface TorAggregateTranslations {
   nodes: string;
   /** Label for the total inbound connections (24h); not unique clients. */
   clients: string;
-  /** Label for the live traffic rate (read + write, all nodes). */
+  /** Label for the live traffic rate (mean of read and write, all nodes). */
   bandwidth: string;
   /** Label for the total relayed traffic (24h). */
   traffic: string;
@@ -29,8 +29,8 @@ interface Props {
 }
 
 /**
- * Tor network aggregate band: monitored nodes, total clients helped, advertised
- * bandwidth and relayed traffic. Values arrive pre-formatted from nginx as
+ * Tor network aggregate band: monitored nodes, inbound connections, live
+ * traffic and relayed traffic. Values arrive pre-formatted from nginx as
  * `HLM_*` tokens; the component fetches nothing and never hydrates.
  *
  * @param props - Component properties including translations.

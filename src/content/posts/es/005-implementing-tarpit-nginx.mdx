@@ -27,7 +27,7 @@ faq:
   - question: "¿Cómo evito atraparme a mí mismo o a IPs de confianza?"
     answer: "Define un map de Nginx con IPs de confianza (localhost, tu VPN, tu IP estática) y establece su tarpit rate a 0. El snippet del tarpit devuelve un 403 estándar para las IPs de confianza y las excluye del log, de modo que el tráfico de administración nunca queda atrapado accidentalmente."
   - question: "¿Cómo puedo banear automáticamente las IPs atrapadas por el tarpit?"
-    answer: "Integra CrowdSec con un parser y un escenario de tipo leaky (por ejemplo, banear tras 3 impactos en el tarpit en 5 minutos) que lea el log del tarpit. Alternativas más sencillas incluyen Fail2Ban, y puedes reportar las IPs capturadas a AbuseIPDB para contribuir a la defensa colectiva."
+    answer: "Integra CrowdSec con un parser y un escenario de tipo leaky (por ejemplo, banear tras 3 impactos en el tarpit en 5 minutos) que lea el log del tarpit, e instala un componente de remediación, como el bouncer de firewall, para que los baneos se apliquen. Alternativas más sencillas incluyen Fail2Ban, y puedes reportar las IPs capturadas a AbuseIPDB para contribuir a la defensa colectiva."
 topics:
   - name: "Tarpit"
     wikidata: "Q1656447"
@@ -64,7 +64,7 @@ howto:
       text: "Ejecuta nginx -t y recarga Nginx, luego sondea una trampa con una request curl usando un timeout corto para confirmar que la conexión permanece abierta mientras los datos gotean lentamente."
       anchor: "paso-5-probar-la-configuración"
     - name: "Integrar CrowdSec para banear automáticamente"
-      text: "Añade un parser de CrowdSec y un escenario de tipo leaky que lean el log del tarpit para banear automáticamente las IPs que activan el tarpit de forma repetida."
+      text: "Añade un parser de CrowdSec y un escenario de tipo leaky que lean el log del tarpit para banear automáticamente las IPs que activan el tarpit de forma repetida, recarga CrowdSec e instala su bouncer de firewall para que los baneos se apliquen."
       anchor: "integración-con-crowdsec"
 ---
 
@@ -78,14 +78,14 @@ import Code from "@components/ui/Code.astro";
 import Collapsible from "@components/ui/Collapsible.astro";
 import TLDRSummary from "@components/ui/TLDRSummary.astro";
 
-Si alguna vez has revisado los logs de tu servidor, seguramente habrás visto innumerables intentos de acceso a archivos como `/.env`, `/wp-login.php`, `/.git/config` o `/admin`. Se trata de escáneres automatizados que sondean tu servidor en busca de vulnerabilidades. Aunque bloquearlos con una response 403 o 404 funciona, hay un enfoque mucho más *satisfactorio*: **atraparlos en un tarpit**.
+Si alguna vez has revisado los logs de tu servidor, seguramente habrás visto innumerables intentos de acceso a archivos como `/.env`, `/wp-login.php`, `/.git/config` o `/admin`. Se trata de escáneres automatizados que sondean tu servidor en busca de vulnerabilidades. Aunque bloquearlos con una respuesta 403 o 404 funciona, hay un enfoque mucho más *satisfactorio*: **atraparlos en un tarpit**.
 
 <TLDRSummary title="TL;DR: Atrapa escáneres en un tarpit lento de Nginx">
 - **Un tarpit gotea los datos lentamente** (unos 10 bytes/segundo) para que los escáneres maliciosos se queden atascados en lugar de reintentar al instante como hacen tras un 403/404.
 - **Tres piezas en Nginx**: una carga útil aleatoria grande con el módulo Perl, `limit_rate` para limitar la entrega y un `log_format` dedicado que fuerza el status **418** para un parseo limpio.
 - **Las rutas sensibles devuelven 418** (`/.env`, `/.git`, backups, exploits de CMS, dotfiles) y `error_page 418 = @tarpit` las redirige al snippet de respuesta lenta.
 - **Un map de IPs de confianza** fija la rate a 0 y devuelve un 403 normal, de modo que el tráfico de administración nunca queda atrapado accidentalmente.
-- **CrowdSec banea automáticamente** a los reincidentes mediante un parser y un escenario leaky (p. ej. 3 impactos en 5 minutos); Fail2Ban y el reporte a AbuseIPDB son alternativas.
+- **CrowdSec banea automáticamente** a los reincidentes mediante un parser y un escenario leaky (p. ej. 3 impactos en 5 minutos), y su bouncer de firewall aplica el baneo; Fail2Ban y el reporte a AbuseIPDB son alternativas.
 </TLDRSummary>
 
 ---
@@ -175,7 +175,7 @@ Hoy uso la opción 1 porque era lo que podía desplegar de inmediato tras encont
 
 Un **[tarpit](https://en.wikipedia.org/wiki/Tarpit_%28networking%29)** (también conocido como "tar pit" o "[sticky honeypot](/es/blog/006-implementing-mikrotik-honeypot/)") es un mecanismo de seguridad de red diseñado para **ralentizar a los atacantes** respondiendo deliberadamente a sus request a una velocidad extremadamente lenta. El nombre proviene del fenómeno natural de los pozos de alquitrán: formaciones geológicas donde los animales quedan atrapados en alquitrán viscoso y no pueden escapar.
 
-En ciberseguridad, un tarpit hace lo mismo digitalmente: acepta conexiones entrantes de actores maliciosos pero **gotea datos tan lentamente** que las herramientas del atacante se quedan atascadas, desperdiciando su tiempo y recursos mientras esperan una response que nunca llega a completarse. Para más contexto, consulta [la excelente visión general de Hedgehog Security](https://web.archive.org/web/20250811164646/https://www.hedgehogsecurity.co.uk/blog/what-are-tarpits) (copia archivada; la página original ya no existe).
+En ciberseguridad, un tarpit hace lo mismo digitalmente: acepta conexiones entrantes de actores maliciosos pero **gotea datos tan lentamente** que las herramientas del atacante se quedan atascadas, desperdiciando su tiempo y recursos mientras esperan una respuesta que nunca llega a completarse. Para más contexto, consulta [la excelente visión general de Hedgehog Security](https://web.archive.org/web/20250811164646/https://www.hedgehogsecurity.co.uk/blog/what-are-tarpits) (copia archivada; la página original ya no existe).
 
 <Callout type="info" title="La Filosofía">
 A diferencia del bloqueo tradicional (que rechaza las request inmediatamente), un tarpit *finge* cooperar. Esto desperdicia los recursos del atacante, le impide pasar rápidamente al siguiente objetivo e incluso puede provocar fallos en herramientas de escaneo mal programadas.
@@ -203,18 +203,18 @@ El concepto de tarpit ha evolucionado más allá de las implementaciones a nivel
 
 </Collapsible>
 
-<Mermaid caption="Servidor Normal vs Response del Tarpit" maxWidth="700px">
+<Mermaid caption="Servidor normal frente a respuesta del tarpit" maxWidth="700px">
 ```mermaid-render
 sequenceDiagram
     participant Atacante
     participant Tarpit
     participant Servidor Normal
 
-    Note over Atacante,Servidor Normal: Response del Servidor Normal
+    Note over Atacante,Servidor Normal: Respuesta del servidor normal
     Atacante->>Servidor Normal: GET /.env
     Servidor Normal->>Atacante: 404 Not Found (instantáneo)
     
-    Note over Atacante,Tarpit: Response del Tarpit
+    Note over Atacante,Tarpit: Respuesta del tarpit
     Atacante->>Tarpit: GET /.env
     Tarpit-->>Atacante: 200 OK (inicio)
     Note right of Tarpit: Enviando 10 bytes/segundo...
@@ -462,7 +462,7 @@ curl -v --max-time 5 'https://example.com/.env'
 ```
 </TerminalCommand>
 
-<TerminalOutput title="Response del tarpit (truncada)">
+<TerminalOutput title="Respuesta del tarpit (truncada)">
 ```text
 *   Trying [::1]:443...
 * Connected to example.com (::1) port 443
@@ -482,11 +482,19 @@ La conexión se estableció, se recibieron 50 bytes (5 segundos × 10 bytes/segu
 
 ## Integración con CrowdSec
 
-Mientras el tarpit malgasta el tiempo del atacante, podemos ir más allá **baneando automáticamente** a los reincidentes. [CrowdSec](https://www.crowdsec.net/) puede analizar el log del tarpit y crear reglas de firewall.
+Mientras el tarpit malgasta el tiempo del atacante, podemos ir más allá **baneando automáticamente** a los reincidentes. [CrowdSec](https://www.crowdsec.net/) puede analizar el log del tarpit y decidir qué IPs banear, y su bouncer de firewall las bloquea.
 
 ### Crear un parser de CrowdSec
 
-CrowdSec puede leer el archivo `/var/log/nginx/access.tarpit` para identificar IPs maliciosas:
+CrowdSec puede leer el archivo `/var/log/nginx/tarpit_access.log` para identificar IPs maliciosas. El parser de abajo trabaja en la etapa `s02-enrich`, así que las dos etapas anteriores tienen que aceptar antes cada línea. La colección oficial `linux` cubre `s00-raw`, y la colección `nginx` cubre `s01-parse` para cualquier log cuyo tipo empiece por `nginx`, así que asegúrate de tener instaladas las dos:
+
+<TerminalCommand>
+```bash
+sudo cscli collections install crowdsecurity/linux crowdsecurity/nginx
+```
+</TerminalCommand>
+
+Después, añade el parser del tarpit:
 
 <FileContent filename="/etc/crowdsec/parsers/s02-enrich/nginx_tarpit.yaml" ariaLabel="Parser de CrowdSec para logs del tarpit">
 ```yaml
@@ -511,13 +519,13 @@ nodes:
 </FileContent>
 
 <Callout type="tip" title="Configuración de Adquisición">
-Asegúrate de que la configuración de adquisición de CrowdSec (`/etc/crowdsec/acquis.yaml`) establezca la etiqueta del programa:
+Asegúrate de que la configuración de adquisición de CrowdSec (`/etc/crowdsec/acquis.yaml`) establezca la etiqueta `type`. Es obligatoria, y es el valor que el filtro del parser compara como `evt.Parsed.program`:
 
 ```yaml
 filenames:
-  - /var/log/nginx/access.tarpit
+  - /var/log/nginx/tarpit_access.log
 labels:
-  program: nginx-tarpit
+  type: nginx-tarpit
 ```
 </Callout>
 
@@ -532,7 +540,7 @@ name: crowdsec/nginx-tarpit-scan
 description: "Detect and ban IPs triggering the Nginx tarpit"
 filter: "evt.Meta.service == 'http' && evt.Meta.log_type == 'tarpit'"
 leakspeed: 5m
-capacity: 3
+capacity: 2 # the third hit overflows the bucket
 groupby: "evt.Meta.source_ip"
 blackhole: 1h
 labels:
@@ -542,8 +550,28 @@ labels:
 ```
 </FileContent>
 
+### Recargar CrowdSec y aplicar los baneos
+
+Recarga CrowdSec para que lea los nuevos archivos del parser, el escenario y la adquisición:
+
+<TerminalCommand>
+```bash
+sudo systemctl reload crowdsec
+```
+</TerminalCommand>
+
+El Security Engine de CrowdSec solo detecta y registra la decisión de banear; por sí mismo no bloquea nada. Para que el baneo se aplique necesitas además un [componente de remediación](https://docs.crowdsec.net/u/bouncers/intro/) (bouncer). El [bouncer de firewall](https://docs.crowdsec.net/u/bouncers/firewall/) descarta el tráfico de esas IPs con nftables o iptables. En Debian o Ubuntu con nftables:
+
+<TerminalCommand>
+```bash
+sudo apt install crowdsec-firewall-bouncer-nftables
+```
+</TerminalCommand>
+
+Tras el tercer impacto, `sudo cscli decisions list` muestra el baneo.
+
 <Callout type="tip" title="Alternativa más Sencilla">
-Si no quieres crear parsers personalizados, puedes usar [Fail2Ban](https://github.com/fail2ban/fail2ban) en su lugar. Crea un filtro que coincida con las líneas de `/var/log/nginx/access.tarpit` y configura un jail para banear tras N coincidencias.
+Si no quieres crear parsers personalizados, puedes usar [Fail2Ban](https://github.com/fail2ban/fail2ban) en su lugar. Crea un filtro que coincida con las líneas de `/var/log/nginx/tarpit_access.log` y configura un jail para banear tras N coincidencias.
 </Callout>
 
 ---
@@ -596,7 +624,7 @@ Crea un script para reportar automáticamente las capturas del tarpit:
 set -euo pipefail
 
 ABUSEIPDB_KEY="${ABUSEIPDB_KEY:-}"
-LOGFILE="/var/log/nginx/access.tarpit"
+LOGFILE="/var/log/nginx/tarpit_access.log"
 REPORTED="/var/log/nginx/reported_ips.txt"
 REPORT_LOG="/var/log/nginx/abuseipdb_reports.log"
 
@@ -667,7 +695,7 @@ A diferencia de AbuseIPDB (que es una consulta pasiva), [CrowdSec](https://www.c
     </tr>
     <tr>
       <td><strong>Premium</strong></td>
-      <td data-status="success">Ilimitado</td>
+      <td data-status="success">Hasta 60.000 IPs</td>
       <td>Suscripción de pago</td>
     </tr>
   </tbody>

@@ -20,7 +20,7 @@ faq:
   - question: "Can I inspect a private or internal certificate?"
     answer: "Yes. Paste the PEM-encoded data directly instead of looking the domain up. The lookup asks public Certificate Transparency log APIs (Cert Spotter, crt.sh), never the host itself, so it only finds publicly logged certificates."
   - question: "What does the security assessment check?"
-    answer: "The Certificate Inspector's security assessment evaluates key strength, the signature algorithm, the validity duration, and Certificate Transparency (SCT) compliance, flagging weak keys, deprecated algorithms, and overly long validity periods."
+    answer: "The Certificate Inspector's security assessment evaluates key strength, the signature algorithm, the validity duration, and Certificate Transparency (SCT) compliance, flagging weak keys, deprecated algorithms, and overly long validity periods. The validity limit is the CA/Browser Forum maximum in force on the certificate's start date: 398 days from 1 September 2020, 200 days from 15 March 2026, 100 days from 15 March 2027, and 47 days from 15 March 2029. It is not applied to CA certificates or to certificates issued before 1 September 2020."
   - question: "What is a Subject Alternative Name (SAN)?"
     answer: "A SAN lists every hostname, IP, email, or URI a certificate is valid for. Modern browsers ignore the Common Name and match the requested host against the SAN entries, so a missing SAN causes trust errors."
   - question: "How do I inspect a certificate without this tool?"
@@ -52,8 +52,8 @@ import {
 <h3>What information does it display?</h3>
 <ul>
   <li>
-    <strong>Validity status</strong>: valid, expiring soon, or expired with
-    days remaining
+    <strong>Validity status</strong>: valid, expiring soon, expired, or not
+    valid yet, with days remaining
   </li>
   <li>
     <strong>Subject &amp; Issuer</strong>: distinguished names with CN, O, C
@@ -90,6 +90,7 @@ import {
   <li>
     Enter a domain or URL and click <strong>Fetch</strong> to find its
     certificate in the Certificate Transparency logs, or paste PEM data directly
+    (from a full chain, only the first certificate is inspected)
   </li>
   <li>
     Click <strong>Inspect Certificate</strong> to decode and analyze

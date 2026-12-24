@@ -4,6 +4,7 @@ import { formatDate, formatNumber, useTranslations } from "@i18n/utils";
 import {
   advisoriesPendingText,
   advisoryCreditLabel,
+  advisorySeverityCountName,
   advisorySeverityLabel,
 } from "@utils/advisory-labels";
 import { listedContributionCounts } from "@utils/contribution-counts";
@@ -569,10 +570,15 @@ export async function contributionsPageMarkdown(
         published: advisories.length,
         pending: advisoriesPending,
         severities: (["critical", "high", "medium", "low"] as const)
-          .map((severity) => ({
-            name: advisorySeverityLabel(severity, null, t, locale),
-            count: advisories.filter((a) => a.severity === severity).length,
-          }))
+          .map((severity) => {
+            const count = advisories.filter(
+              (a) => a.severity === severity,
+            ).length;
+            return {
+              name: advisorySeverityCountName(severity, count, t),
+              count,
+            };
+          })
           .filter(({ count }) => count > 0),
       },
       languages: byLanguage,
@@ -709,6 +715,8 @@ export async function contributionsPageMarkdown(
     }),
     "",
     ...overviewLines,
+    "",
+    t("pages.projectsContributions.overviewSource"),
     "",
     ...(byLanguage.length > 0
       ? [

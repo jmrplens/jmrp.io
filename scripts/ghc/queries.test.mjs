@@ -4,10 +4,12 @@
  * the version tag must decide (production audit 2026-09-27, N2).
  */
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 
 import {
   compareVersionTags,
+  dedupedContributionsCte,
   influxTimeToIso,
   pickLatestReleases,
   shapeReportedAdvisories,
@@ -62,6 +64,60 @@ describe("pickLatestReleases", () => {
     assert.deepEqual(
       pickLatestReleases(rows).map((row) => row.repo),
       ["a", "b"],
+    );
+  });
+});
+
+describe("dedupedContributionsCte", () => {
+  /** Runs the CTE over `rows` in SQLite: number → the state it keeps. */
+  function keptStates(rows) {
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(
+        "CREATE TABLE gh_external_contribution (full_name, number, kind, state, time, user, private)",
+      );
+      const insert = db.prepare(
+        "INSERT INTO gh_external_contribution VALUES ('o/r', ?, 'pull_request', ?, ?, 'jmrplens', false)",
+      );
+      for (const row of rows) insert.run(...row);
+      const query = [
+        dedupedContributionsCte(),
+        "SELECT number, state FROM r ORDER BY number",
+      ].join(" ");
+      const kept = db.prepare(query).all();
+      return kept.map(({ number, state }) => [number, state]);
+    } finally {
+      db.close();
+    }
+  }
+
+  it("prefers the final state when two rows share the latest time", () => {
+    // getarcaneapp/arcane#5700: its last open row carries the merge time.
+    const at = "2026-12-21T21:11:02";
+    const rows = [
+      [1, "open", at],
+      [1, "merged", at],
+      [2, "open", at],
+      [2, "closed", at],
+      [3, "closed", at],
+      [3, "merged", at],
+    ];
+    for (const order of [rows, rows.toReversed()]) {
+      assert.deepEqual(keptStates(order), [
+        [1, "merged"],
+        [2, "closed"],
+        [3, "merged"],
+      ]);
+    }
+  });
+
+  it("still takes the latest row, whatever its state", () => {
+    assert.deepEqual(
+      keptStates([
+        [1, "closed", "2026-12-01T00:00:00"],
+        [1, "open", "2026-12-02T00:00:00"],
+      ]),
+      [[1, "open"]],
     );
   });
 });

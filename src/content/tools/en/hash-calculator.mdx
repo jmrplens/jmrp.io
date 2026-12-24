@@ -12,7 +12,7 @@ features:
   - "Real-time SHA-256 hashing as you type"
   - "Supports SHA-256, SHA-384 and SHA-512"
   - "Outputs ready-to-use CSP script-src directives"
-  - "Optional whitespace cleanup before hashing"
+  - "Hashes the content exactly as pasted, spaces and newlines included"
   - "Web Crypto API, content never sent to a server"
 faq:
   - question: "When should I use a CSP hash instead of a nonce?"
@@ -66,8 +66,8 @@ import {
     line
   </li>
   <li>
-    <strong>Automatic cleanup</strong>: removes leading/trailing whitespace
-    automatically if selected
+    <strong>Exact content</strong>: spaces and newlines are hashed as pasted,
+    because the browser counts them too
   </li>
   <li>
     <strong>Client-side only</strong>: your sensitive scripts are never sent

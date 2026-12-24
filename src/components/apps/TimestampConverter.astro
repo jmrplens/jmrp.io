@@ -6,7 +6,7 @@
  * Features:
  * - Bidirectional sync (timestamp ↔ date picker)
  * - Auto-detect seconds vs milliseconds
- * - Timezone comparison table (11 zones, local highlighted)
+ * - Timezone comparison table (local zone highlighted, UTC and 9 cities)
  * - Multiple output formats (Local, UTC, RFC 2822, short date, week, day-of-year)
  * - URL parameter sharing (?ts=...&unit=auto|s|ms)
  * - Copy buttons on all result values
@@ -443,7 +443,7 @@ const i18n = {
 
 <script
   is:inline
-  define:vars={{ uniqueId, i18n }}
+  define:vars={{ uniqueId, i18n, locale }}
 >
   (function () {
     var container = document.querySelector('[data-ts-id="' + uniqueId + '"]');
@@ -492,15 +492,7 @@ const i18n = {
     var unit = "auto";
     var syncing = false;
     var currentDate = null;
-    var dayNames = [
-      "Sunday",
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-    ];
+    var weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: "long" });
     var dayAbbr = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     var monthAbbr = [
       "Jan",
@@ -580,6 +572,26 @@ const i18n = {
       return autoDetect(val);
     }
 
+    /* The timestamp of a date as the current unit must spell it to be read
+       back as the same instant: past 10 digits, "auto" takes milliseconds. */
+    function toInputValue(date) {
+      var ms = date.getTime();
+      var s = Math.floor(ms / 1000);
+      return getEffectiveUnit(String(s)) === "ms" ? ms : s;
+    }
+
+    /* Calendar date in the browser's zone, as <input type="date"> takes it.
+       toISOString() would give the UTC date, a day off near local midnight. */
+    function toLocalDateValue(date) {
+      return (
+        String(date.getFullYear()).padStart(4, "0") +
+        "-" +
+        pad2(date.getMonth() + 1) +
+        "-" +
+        pad2(date.getDate())
+      );
+    }
+
     function isLeapYear(year) {
       return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
     }
@@ -627,8 +639,14 @@ const i18n = {
     }
 
     function getDayOfYear(date) {
-      var start = new Date(date.getFullYear(), 0, 0);
-      return Math.floor((date - start) / 86400000);
+      /* Local calendar parts counted in UTC, where every day has 24 hours:
+         a local difference loses or gains an hour across a DST change. */
+      var year = date.getFullYear();
+      return (
+        (Date.UTC(year, date.getMonth(), date.getDate()) -
+          Date.UTC(year, 0, 0)) /
+        86400000
+      );
     }
 
     function formatRelative(date) {
@@ -739,7 +757,7 @@ const i18n = {
       currentDate = null;
     }
 
-    function updateOutputs(date) {
+    function updateOutputs(date, inputValue) {
       if (!date || isNaN(date.getTime())) {
         clearAll();
         return;
@@ -752,7 +770,7 @@ const i18n = {
       if (rfcEl) rfcEl.textContent = toRFC2822(date);
       if (shortEl) shortEl.textContent = date.toISOString().slice(0, 10);
       if (relativeEl) relativeEl.textContent = formatRelative(date);
-      if (dowEl) dowEl.textContent = dayNames[date.getDay()];
+      if (dowEl) dowEl.textContent = weekdayFormat.format(date);
       if (weekEl) weekEl.textContent = "W" + pad2(getWeekNumber(date));
       if (doyEl)
         doyEl.textContent =
@@ -775,7 +793,7 @@ const i18n = {
       });
 
       /* URL update */
-      updateUrl(s);
+      updateUrl(inputValue);
     }
 
     function updateUrl(ts) {
@@ -825,7 +843,7 @@ const i18n = {
       }
 
       /* Sync date picker */
-      if (dateInput) dateInput.value = date.toISOString().slice(0, 10);
+      if (dateInput) dateInput.value = toLocalDateValue(date);
       if (timeInput)
         timeInput.value =
           pad2(date.getHours()) +
@@ -834,7 +852,7 @@ const i18n = {
           ":" +
           pad2(date.getSeconds());
 
-      updateOutputs(date);
+      updateOutputs(date, num);
       syncing = false;
     }
 
@@ -858,11 +876,11 @@ const i18n = {
       }
 
       /* Sync timestamp input */
-      var s = Math.floor(date.getTime() / 1000);
-      if (tsInput) tsInput.value = String(s);
+      var inputValue = toInputValue(date);
+      if (tsInput) tsInput.value = String(inputValue);
       if (detectHint) detectHint.textContent = "";
 
-      updateOutputs(date);
+      updateOutputs(date, inputValue);
       syncing = false;
     }
 
@@ -884,8 +902,7 @@ const i18n = {
     /* ── Now button ── */
     if (nowBtn) {
       nowBtn.addEventListener("click", function () {
-        var now = Math.floor(Date.now() / 1000);
-        if (tsInput) tsInput.value = String(now);
+        if (tsInput) tsInput.value = String(toInputValue(new Date()));
         syncFromTimestamp();
       });
     }

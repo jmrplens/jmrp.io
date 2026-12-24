@@ -37,8 +37,18 @@
 
 /** One Tor node's injected figures. */
 export interface TorNodeSsr {
-  /** Headline count: clients (bridges) or connections (relays), 24 h. */
+  /** Headline count: inbound connections, 24 h. */
   readonly headline: string;
+  /**
+   * Localized pill word ("Running"/"Offline"). Prometheus decides it, and "down"
+   * also needs the Tor network's own status to agree; a dash when unknown.
+   */
+  readonly status: string;
+  /**
+   * Pill state class: "is-online", "is-offline" or, when the state is unknown,
+   * "is-unknown" (styled in ServiceCard).
+   */
+  readonly statusClass: string;
   /** Human-readable node location (comes from the Tor API). */
   readonly location: string;
   /** Advertised bandwidth, formatted (e.g. "17.6 MB/s"). */
@@ -47,19 +57,24 @@ export interface TorNodeSsr {
 
 /** One infrastructure node's injected figures. */
 export interface NodeSsr {
-  /** CPU usage, formatted percentage (e.g. "6.4%"). */
+  /** CPU usage: all the time not idle, formatted percentage (e.g. "6.4%"). */
   readonly cpu: string;
   /** RAM usage, formatted percentage. */
   readonly mem: string;
   /** CPU temperature, formatted (e.g. "44°C"). */
   readonly temp: string;
-  /** Localized status-pill text ("Optimal" / "High load"), threshold-aware. */
+  /**
+   * Localized status-pill text ("Optimal" / "High load"), threshold-aware. It
+   * judges the RAM and the CPU without low-priority (nice) work, so it can read
+   * "Optimal" beside a high `cpu`; the page says so under the grid.
+   */
   readonly status: string;
   /** Localized temperature label, threshold-aware. */
   readonly tempLabel: string;
   /**
    * CSS class(es) driving the CPU meter fill width, e.g. "hlm-w35", stepped
-   * to 5% and suffixed with the warn modifier past the high-load threshold.
+   * to 5% and suffixed with the warn modifier when the CPU load the status
+   * pill judges is past the high-load threshold.
    * A class is used because the page CSP blocks inline `style` attributes;
    * the `.hlm-w*` rules live in homelab-components.css.
    */
@@ -225,11 +240,15 @@ export const HLM = {
 
   /** Tor aggregate band (TorAggregate). */
   torAggregate: {
-    /** Clients helped across all nodes, 24 h. */
+    /** Inbound connections across all nodes, 24 h. */
     clients: "HLM_TOR_CLIENTS_24H",
-    /** Total advertised bandwidth (already includes "/s"). */
+    /** Traffic relayed right now by all nodes (already includes "/s"). */
     bandwidth: "HLM_TOR_BANDWIDTH",
-    /** Total relayed traffic, 24 h. */
+    /**
+     * Total relayed traffic, 24 h. Like the live rate, the mean of what was
+     * read and written: a relay sends on what it receives, so adding the two
+     * would count every byte twice.
+     */
     traffic: "HLM_TOR_TRAFFIC_24H",
   },
 
@@ -237,16 +256,22 @@ export const HLM = {
   torNodes: {
     bridge: {
       headline: "HLM_TOR_BRIDGE_HEAD",
+      status: "HLM_TOR_BRIDGE_STATUS",
+      statusClass: "HLM_TOR_BRIDGE_STATUS_CLASS",
       location: "HLM_TOR_BRIDGE_LOC",
       bandwidth: "HLM_TOR_BRIDGE_BW",
     },
     relay: {
       headline: "HLM_TOR_RELAY_HEAD",
+      status: "HLM_TOR_RELAY_STATUS",
+      statusClass: "HLM_TOR_RELAY_STATUS_CLASS",
       location: "HLM_TOR_RELAY_LOC",
       bandwidth: "HLM_TOR_RELAY_BW",
     },
     "relay-es": {
       headline: "HLM_TOR_RELAY_ES_HEAD",
+      status: "HLM_TOR_RELAY_ES_STATUS",
+      statusClass: "HLM_TOR_RELAY_ES_STATUS_CLASS",
       location: "HLM_TOR_RELAY_ES_LOC",
       bandwidth: "HLM_TOR_RELAY_ES_BW",
     },

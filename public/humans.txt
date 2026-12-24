@@ -8,7 +8,6 @@
 
 /* SITE */
 
-    Last update: 2026-08-21
     Language: English / Español
     Standards: HTML5, CSS3, WCAG 2.2 AA
     Components: Astro, MDX, UnoCSS, Preact, Shiki
@@ -25,5 +24,5 @@
     Two of those policies are written down and machine-readable:
     /.well-known/gpc.json declares that the Global Privacy Control signal
     is honoured, and robots.txt declares what crawlers and AI systems may
-    do with this content. Neither covers cookies or analytics — that
+    do with this content. Neither covers cookies or analytics: that
     claim stands on how the site is built, not on those files.

@@ -26,7 +26,7 @@ faq:
   - question: "How do I avoid tarpitting myself or trusted IPs?"
     answer: "Define an Nginx map of trusted IPs (localhost, your VPN, your static IP) and set their tarpit rate to 0. The tarpit snippet returns a standard 403 for trusted IPs and excludes them from the log, so admin traffic is never accidentally trapped."
   - question: "How can I automatically ban IPs caught by the tarpit?"
-    answer: "Integrate CrowdSec with a parser and a leaky-bucket scenario (for example, ban after 3 tarpit hits in 5 minutes) reading the tarpit log. Simpler alternatives include Fail2Ban, and you can report captured IPs to AbuseIPDB to contribute to collective defense."
+    answer: "Integrate CrowdSec with a parser and a leaky-bucket scenario (for example, ban after 3 tarpit hits in 5 minutes) reading the tarpit log, and install a remediation component such as the firewall bouncer to enforce the bans. Simpler alternatives include Fail2Ban, and you can report captured IPs to AbuseIPDB to contribute to collective defense."
 topics:
   - name: "Tarpit"
     wikidata: "Q1656447"
@@ -63,7 +63,7 @@ howto:
       text: "Run nginx -t and reload Nginx, then probe a trap with a curl request using a short timeout to confirm the connection stays open while data drips in slowly."
       anchor: "step-5-test-the-configuration"
     - name: "Integrate CrowdSec to auto-ban"
-      text: "Add a CrowdSec parser and a leaky-bucket scenario that read the tarpit log to automatically ban IPs that trigger the tarpit repeatedly."
+      text: "Add a CrowdSec parser and a leaky-bucket scenario that read the tarpit log to automatically ban IPs that trigger the tarpit repeatedly, reload CrowdSec, and install its firewall bouncer to enforce the bans."
       anchor: "integration-with-crowdsec"
 ---
 
@@ -84,7 +84,7 @@ If you've ever looked at your server logs, you've likely seen countless attempts
 - **Three Nginx pieces**: a large random payload via the Perl module, `limit_rate` to throttle delivery, and a dedicated `log_format` that forces status **418** for clean parsing.
 - **Sensitive paths return 418** (`/.env`, `/.git`, backups, CMS exploits, dotfiles) and `error_page 418 = @tarpit` routes them into the slow-response snippet.
 - **A trusted-IP map** sets the rate to 0 and returns a normal 403, so admin traffic is never accidentally trapped.
-- **CrowdSec auto-bans** repeat offenders via a parser plus a leaky-bucket scenario (e.g. 3 hits in 5 minutes); Fail2Ban and AbuseIPDB reporting are alternatives.
+- **CrowdSec auto-bans** repeat offenders via a parser plus a leaky-bucket scenario (e.g. 3 hits in 5 minutes), and its firewall bouncer enforces the ban; Fail2Ban and AbuseIPDB reporting are alternatives.
 </TLDRSummary>
 
 ---
@@ -480,11 +480,19 @@ The connection was established, received 50 bytes (5 seconds × 10 bytes/second)
 
 ## Integration with CrowdSec
 
-While the tarpit wastes attacker time, we can go further by **automatically banning** repeat offenders. [CrowdSec](https://www.crowdsec.net/) can parse the tarpit log and create firewall rules.
+While the tarpit wastes attacker time, we can go further by **automatically banning** repeat offenders. [CrowdSec](https://www.crowdsec.net/) can parse the tarpit log and decide which IPs to ban, and its firewall bouncer blocks them.
 
 ### Create a CrowdSec parser
 
-CrowdSec can read the `/var/log/nginx/access.tarpit` file to identify malicious IPs:
+CrowdSec can read the `/var/log/nginx/tarpit_access.log` file to identify malicious IPs. The parser below works in the `s02-enrich` stage, so the two earlier stages have to accept each line first. The official `linux` collection covers `s00-raw`, and the `nginx` one covers `s01-parse` for any log whose type starts with `nginx`, so make sure both are installed:
+
+<TerminalCommand>
+```bash
+sudo cscli collections install crowdsecurity/linux crowdsecurity/nginx
+```
+</TerminalCommand>
+
+Then add the tarpit parser:
 
 <FileContent filename="/etc/crowdsec/parsers/s02-enrich/nginx_tarpit.yaml" ariaLabel="CrowdSec parser for tarpit logs">
 ```yaml
@@ -509,13 +517,13 @@ nodes:
 </FileContent>
 
 <Callout type="tip" title="Acquisition Configuration">
-Ensure your CrowdSec acquisition config (`/etc/crowdsec/acquis.yaml`) sets the program label:
+Ensure your CrowdSec acquisition config (`/etc/crowdsec/acquis.yaml`) sets the `type` label. It is mandatory, and it is the value the parser filter compares as `evt.Parsed.program`:
 
 ```yaml
 filenames:
-  - /var/log/nginx/access.tarpit
+  - /var/log/nginx/tarpit_access.log
 labels:
-  program: nginx-tarpit
+  type: nginx-tarpit
 ```
 </Callout>
 
@@ -530,7 +538,7 @@ name: crowdsec/nginx-tarpit-scan
 description: "Detect and ban IPs triggering the Nginx tarpit"
 filter: "evt.Meta.service == 'http' && evt.Meta.log_type == 'tarpit'"
 leakspeed: 5m
-capacity: 3
+capacity: 2 # the third hit overflows the bucket
 groupby: "evt.Meta.source_ip"
 blackhole: 1h
 labels:
@@ -540,8 +548,28 @@ labels:
 ```
 </FileContent>
 
+### Reload CrowdSec and enforce the bans
+
+Reload CrowdSec so that it reads the new parser, scenario, and acquisition files:
+
+<TerminalCommand>
+```bash
+sudo systemctl reload crowdsec
+```
+</TerminalCommand>
+
+The CrowdSec Security Engine only detects and records the ban decision; it blocks nothing by itself. To enforce the ban you also need a [remediation component](https://docs.crowdsec.net/u/bouncers/intro/) (bouncer). The [firewall bouncer](https://docs.crowdsec.net/u/bouncers/firewall/) drops traffic from those IPs with nftables or iptables. On Debian or Ubuntu with nftables:
+
+<TerminalCommand>
+```bash
+sudo apt install crowdsec-firewall-bouncer-nftables
+```
+</TerminalCommand>
+
+After the third hit, `sudo cscli decisions list` shows the ban.
+
 <Callout type="tip" title="Simpler Alternative">
-If you don't want to create custom parsers, you can use [Fail2Ban](https://github.com/fail2ban/fail2ban) instead. Create a filter that matches lines in `/var/log/nginx/access.tarpit` and configure a jail to ban after N matches.
+If you don't want to create custom parsers, you can use [Fail2Ban](https://github.com/fail2ban/fail2ban) instead. Create a filter that matches lines in `/var/log/nginx/tarpit_access.log` and configure a jail to ban after N matches.
 </Callout>
 
 ---
@@ -594,7 +622,7 @@ Create a script to automatically report tarpit captures:
 set -euo pipefail
 
 ABUSEIPDB_KEY="${ABUSEIPDB_KEY:-}"
-LOGFILE="/var/log/nginx/access.tarpit"
+LOGFILE="/var/log/nginx/tarpit_access.log"
 REPORTED="/var/log/nginx/reported_ips.txt"
 REPORT_LOG="/var/log/nginx/abuseipdb_reports.log"
 
@@ -665,7 +693,7 @@ Unlike AbuseIPDB (which is passive lookup), [CrowdSec](https://www.crowdsec.net/
     </tr>
     <tr>
       <td><strong>Premium</strong></td>
-      <td data-status="success">Unlimited</td>
+      <td data-status="success">Up to 60,000 IPs</td>
       <td>Paid subscription</td>
     </tr>
   </tbody>

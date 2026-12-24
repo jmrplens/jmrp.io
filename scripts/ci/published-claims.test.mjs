@@ -25,6 +25,20 @@
  *   the one-year rule when that database keeps ninety days. The header
  *   analyzer put the inspected URL in a query string, which Cloudflare's
  *   zone log keeps beside the address for 31 days.
+ *
+ * And for GEO audit #15:
+ *
+ * - The FAQ of /blog/series/ said the Kleidos series had six articles after
+ *   the seventh had joined it. Its counts are compared with `SERIES`, and so
+ *   is a count inside a series title, which the FAQ quotes.
+ * - llms.txt told agents to send mcp.jmrp.io/gitlab a header it answers with
+ *   401. That endpoint reads `Authorization: Bearer`.
+ * - The FAQ of /feeds/ said nothing was tracked, while /privacy/ says every
+ *   request is logged with its address.
+ * - llms-full.txt said each item of the contributions page links to its
+ *   source, and the home twin left the security advisories out of it.
+ * - The README counted 14 tools and described MathJax and client-side
+ *   islands, none of them true any more.
  */
 // Half of the expected strings are Spanish, by design.
 // cspell:locale es,en
@@ -35,12 +49,15 @@ import { describe, it } from "node:test";
 import { load as loadYaml } from "js-yaml";
 
 import { common as en } from "../../src/i18n/translations/en/common.ts";
+import { series as enSeries } from "../../src/i18n/translations/en/series.ts";
 import { common as es } from "../../src/i18n/translations/es/common.ts";
+import { series as esSeries } from "../../src/i18n/translations/es/series.ts";
 import {
   HOME_SECTIONS,
   PROFILE_SECTIONS,
   SITE_SECTIONS,
 } from "../../src/utils/llms/sections.ts";
+import { SERIES } from "../../src/utils/series.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 
@@ -350,5 +367,122 @@ describe("privacy disclosures (GEO audit #13, M3, B15)", () => {
     const source = read("src/components/apps/HTTPHeadersAnalyzer.astro");
     assert.doesNotMatch(source, /headers-proxy\?url=/u);
     assert.match(source, /method: "POST"/u);
+  });
+});
+
+/** Number words the series FAQ writes its counts with, one to ten. */
+const NUMBER_WORDS = {
+  en: "one two three four five six seven eight nine ten".split(" "),
+  es: "uno dos tres cuatro cinco seis siete ocho nueve diez".split(" "),
+};
+
+/** The copy of the series hubs, by locale. */
+const SERIES_COPY = { en: enSeries, es: esSeries };
+
+describe("series counts (GEO audit #15)", () => {
+  for (const locale of /** @type {const} */ (["en", "es"])) {
+    const [{ answer }] = pageFaq(locale).get("/blog/series/");
+    const counts = [
+      ...answer.matchAll(
+        new RegExp(
+          String.raw`: (\p{L}+) (?:[\p{L}-]+ )?(?:guides|deep dives|guías|análisis)(?!\p{L})`,
+          "gu",
+        ),
+      ),
+    ].map(([, word]) => NUMBER_WORDS[locale].indexOf(word) + 1);
+
+    it(`${locale}: the FAQ counts the posts of each series in series.ts`, () => {
+      assert.deepEqual(
+        counts,
+        SERIES.map((series) => series.posts.length),
+        answer,
+      );
+    });
+
+    for (const { slug, posts } of SERIES) {
+      const { title } = SERIES_COPY[locale][slug];
+
+      it(`${locale}: the FAQ quotes the title of ${slug}`, () => {
+        assert.ok(answer.includes(`${title}: `), `"${title}" in: ${answer}`);
+      });
+
+      it(`${locale}: a count in the title of ${slug} is its post count`, () => {
+        const stated = (title.toLowerCase().match(/\p{L}+/gu) ?? [])
+          .map((word) => NUMBER_WORDS[locale].indexOf(word) + 1)
+          .filter((count) => count > 0);
+        assert.deepEqual(
+          stated,
+          stated.map(() => posts.length),
+          title,
+        );
+      });
+    }
+
+    it(`${locale}: the FAQ counts the series`, () => {
+      const first = answer.split(" ", 1)[0].toLowerCase();
+      assert.equal(NUMBER_WORDS[locale].indexOf(first) + 1, SERIES.length);
+    });
+  }
+});
+
+describe("hosted GitLab MCP endpoint (GEO audit #15)", () => {
+  it("llms.txt names the header the endpoint reads, in both languages", () => {
+    // Only the block about the endpoint: `PRIVATE-TOKEN` is right for GitLab's
+    // own API, which is what the posts and the UI README use it for.
+    const [, block] =
+      /const MCP_PROSE[^=]*= \{([\s\S]*?)\n\};/u.exec(
+        read("src/utils/llms.ts"),
+      ) ?? [];
+    assert.ok(block, "MCP_PROSE moved; find it again");
+    assert.doesNotMatch(block, /PRIVATE-TOKEN/iu);
+    assert.equal(block.match(/`Authorization: Bearer`/gu)?.length, 2);
+  });
+});
+
+describe("feeds privacy claim (GEO audit #15)", () => {
+  for (const locale of /** @type {const} */ (["en", "es"])) {
+    it(`${locale}: the FAQ does not say that nothing is tracked`, () => {
+      const answers = pageFaq(locale)
+        .get("/feeds/")
+        .map((item) => item.answer)
+        .join(" ");
+      assert.doesNotMatch(answers, /nothing is tracked|no se rastrea nada/iu);
+      assert.match(answers, /\/privacy\//u);
+    });
+  }
+});
+
+describe("contributions summaries (GEO audit #15)", () => {
+  for (const locale of /** @type {const} */ (["en", "es"])) {
+    const path = "/projects/contributions/";
+    const full = PROFILE_SECTIONS.find((s) => s.url === path)[
+      locale
+    ].lines.join(" ");
+    const twin = HOME_SECTIONS.find((s) => s.path === path).note[locale];
+
+    it(`${locale}: llms-full.txt excepts the rows and issues without a link`, () => {
+      const { itemRedacted } = (locale === "en" ? en : es).pages
+        .projectsContributions;
+      assert.doesNotMatch(full, /each item links|cada elemento enlaza/iu);
+      assert.ok(full.includes(itemRedacted), full);
+      assert.match(full, /counts per project|recuentos por proyecto/iu);
+    });
+
+    it(`${locale}: the home twin names the security advisories`, () => {
+      assert.match(twin, /security advisories|avisos de seguridad/iu);
+    });
+  }
+});
+
+describe("README claims (GEO audit #15)", () => {
+  const readme = read("README.md");
+
+  it("states no number of tools", () => {
+    assert.doesNotMatch(readme, /\b\d+ (?:[\w-]+ ){0,3}tools\b/iu);
+  });
+
+  it("names no MathJax and no client-side islands", () => {
+    assert.doesNotMatch(readme, /mathjax/iu);
+    assert.doesNotMatch(readme, /\bislands?\b/iu);
   });
 });

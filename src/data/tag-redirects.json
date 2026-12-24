@@ -26,7 +26,6 @@
     "i18n": "tag:embedded",
     "kubernetes": "tag:devops",
     "mtls": "tag:security",
-    "performance": "tag:nginx",
     "pppoe": "tag:ipv6",
     "tarpit": "tag:security",
     "tor": "tag:privacy",

@@ -233,7 +233,7 @@ flowchart TD
 We perform **detection** in the **Filter table** (Input chain), but we enforce **blocking** in the **Raw table** (Prerouting chain).
 
 <Callout type="tip" title="Performance Advantage">
-The **[Raw table](https://help.mikrotik.com/docs/spaces/ROS/pages/250708066/Firewall)** processes packets *before* [Connection Tracking](https://help.mikrotik.com/docs/spaces/ROS/pages/130220087/Connection+tracking). By blocking attackers here, the router doesn't allocate memory or CPU cycles to track their connections. On routers handling thousands of attacks daily, this can significantly reduce resource usage.
+The **[Raw table](https://manual.mikrotik.com/docs/firewall-and-quality-of-service/firewall/raw/)** processes packets *before* [Connection Tracking](https://manual.mikrotik.com/docs/firewall-and-quality-of-service/connection-tracking/). By blocking attackers here, the router doesn't allocate memory or CPU cycles to track their connections. On routers handling thousands of attacks daily, this can significantly reduce resource usage.
 </Callout>
 
 ---

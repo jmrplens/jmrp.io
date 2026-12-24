@@ -21,11 +21,11 @@ faq:
   - question: "¿Se envía mi configuración CSP a algún servidor?"
     answer: "No. Toda la construcción y formateo de políticas ocurre completamente en tu navegador. Ningún dominio, URL ni configuración de política sale de tu dispositivo."
   - question: "¿A qué formatos de servidor puedo exportar?"
-    answer: "El constructor genera configuración lista para usar en 7 formatos, incluyendo Nginx, Apache, Cloudflare y Vercel. Selecciona tu servidor y copia el resultado directamente en tu configuración."
+    answer: "El constructor genera la configuración en 7 formatos: Nginx, Apache, cabecera HTTP sin más, Cloudflare, Netlify, Vercel y etiqueta meta. Selecciona tu servidor, copia el resultado y sustituye el marcador {RANDOM}: tu servidor debe escribir un nonce aleatorio nuevo en cada respuesta. Un alojamiento estático sirve un archivo fijo y no puede hacerlo, así que pon ahí el hash de cada script inline en lugar del nonce."
   - question: "¿Qué hace el modo Report-Only?"
     answer: "El modo Report-Only te permite probar una política sin bloquear ningún recurso. El navegador informa de las violaciones que habría bloqueado, para que puedas afinar tu CSP de forma segura antes de aplicarla."
   - question: "¿Por qué la herramienta advierte sobre 'unsafe-inline'?"
-    answer: "La evaluación de seguridad señala configuraciones inseguras como 'unsafe-inline' porque debilitan tu política al permitir scripts o estilos inline, anulando gran parte de la protección de CSP frente al XSS. Es preferible usar nonces o hashes."
+    answer: "Porque permite cualquier código inline, salvo que haya también un nonce o un hash. El constructor propone un nonce para style-src, donde su política por defecto lleva 'unsafe-inline'. En script-src solo deja una nota, porque ahí la política ya tiene un nonce y entonces los navegadores ignoran 'unsafe-inline'. Lo que sí baja la nota en script-src es *, 'unsafe-eval' o un CDN público entero."
 ---
 
 import CSPBuilder from "@components/apps/CSPBuilder.astro";
@@ -67,16 +67,17 @@ import {
     confianza a cualquier directiva
   </li>
   <li>
-    <strong>7 formatos de exportación</strong>: configuración lista para usar
-    en Nginx, Apache, Cloudflare, Vercel y más
+    <strong>7 formatos de exportación</strong>: configuración para Nginx,
+    Apache, Cloudflare, Vercel y más
   </li>
   <li>
     <strong>Modo Report-Only</strong>: prueba tu política sin bloquear
     recursos
   </li>
   <li>
-    <strong>Evaluación de seguridad</strong>: advertencias en tiempo real para
-    configuraciones inseguras como <code>'unsafe-inline'</code>
+    <strong>Evaluación de seguridad</strong>: la nota y las advertencias salen
+    de la política final, así que <code>*</code>, <code>'unsafe-eval'</code> o
+    un CDN público entero en <code>script-src</code> bajan la calificación
   </li>
 </ul>
 
@@ -93,6 +94,12 @@ import {
     Activa el <strong>Modo solo informe</strong> para probar antes de aplicar
   </li>
   <li>Copia y añade la configuración a tu servidor</li>
+  <li>
+    Sustituye <code>&#123;RANDOM&#125;</code> por un valor aleatorio nuevo en
+    cada respuesta y pon ese mismo valor en el atributo <code>nonce</code> de
+    cada etiqueta script. Si tu sitio es estático, usa en su lugar el{" "}
+    <a href="/es/tools/hash-calculator/">hash de cada script inline</a>
+  </li>
 </ol>
 
 <h3>Privacidad</h3>

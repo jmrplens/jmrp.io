@@ -3,6 +3,7 @@ import path from "node:path";
 
 import type { AstroIntegrationLogger } from "astro";
 
+import { findShadowedPages } from "./shadowed-pages.js";
 import { assertNginxSafe, buildStampLine, writeNginxSnippet } from "./utils.js";
 
 /**
@@ -54,8 +55,11 @@ function destination(value: string, locale: string): string {
 }
 
 /**
- * Writes the retired-tag redirect map.
+ * Writes the retired-tag redirect map. Throws, failing the build, when a
+ * redirected path is also a page or a card image of the build: Nginx would
+ * hide it behind the 301.
  *
+ * @param distDir - Build output directory, read to find such a path.
  * @param stagingDir - Staging root for the generated Nginx snippets; the
  *   maps go in its `maps/` subdirectory, from where `deploy-live.mjs`
  *   moves them after the swap.
@@ -66,6 +70,7 @@ function destination(value: string, locale: string): string {
  * @returns Resolves once the snippet has been written.
  */
 export async function generateTagRedirects(
+  distDir: string,
   stagingDir: string,
   stamp: string,
   logger: AstroIntegrationLogger,
@@ -125,6 +130,17 @@ export async function generateTagRedirects(
     }),
   );
   pairs.push(...ogPairs);
+
+  const shadowed = findShadowedPages(
+    distDir,
+    pairs.map(([from]) => from),
+  );
+  if (shadowed.length > 0) {
+    throw new Error(
+      `src/data/tag-redirects.json redirects paths this build publishes: ${shadowed.join(", ")}. ` +
+        "A post uses a tag listed there as retired: remove the entry, or drop the tag from the post.",
+    );
+  }
 
   // Interpolated into quoted map entries below, and this file never passes
   // through the Zod content schema: see assertNginxSafe.

@@ -359,6 +359,14 @@ const i18n = {
     "tools.cspBuilder.warnBlockMixedContentDeprecated",
   ),
   warnNoDefaultSrc: t("tools.cspBuilder.warnNoDefaultSrc"),
+  warnNoncePlaceholder: t("tools.cspBuilder.warnNoncePlaceholder"),
+  warnNoScriptRestriction: t("tools.cspBuilder.warnNoScriptRestriction"),
+  warnScriptAnyOrigin: t("tools.cspBuilder.warnScriptAnyOrigin"),
+  warnScriptData: t("tools.cspBuilder.warnScriptData"),
+  warnScriptCdnBypass: t("tools.cspBuilder.warnScriptCdnBypass"),
+  warnScriptUnsafeEval: t("tools.cspBuilder.warnScriptUnsafeEval"),
+  warnScriptInlineIgnored: t("tools.cspBuilder.warnScriptInlineIgnored"),
+  warnScriptHostsIgnored: t("tools.cspBuilder.warnScriptHostsIgnored"),
 };
 ---
 
@@ -711,6 +719,12 @@ const i18n = {
       </div>
 
       <div class="csp-output-wrapper">
+        <p
+          class="csp-output-file"
+          hidden
+        >
+          {t("tools.cspBuilder.fileLabel")} <code></code>
+        </p>
         <pre class="csp-output"><code id={`${uniqueId}-output`}>Content-Security-Policy: ...</code></pre>
         <button
           class="csp-copy-btn"
@@ -791,6 +805,7 @@ const i18n = {
 
     const checkboxes = container.querySelectorAll(".csp-checkbox");
     const output = document.getElementById(`${uniqueId}-output`);
+    const outputFile = container.querySelector(".csp-output-file");
     const rating = document.getElementById(`${uniqueId}-rating`);
     const warnings = document.getElementById(`${uniqueId}-warnings`);
     const warningsList = warnings?.querySelector(".csp-warnings-list");
@@ -825,6 +840,23 @@ const i18n = {
     // Current export format (default: nginx)
     let currentFormat = "nginx";
     let isReportOnly = false;
+
+    // Formats that are a whole file, whose name goes in the caption. JSON has
+    // no comments, so inside the output it would break the file.
+    const OUTPUT_FILES = {
+      cloudflare: "_headers",
+      netlify: "netlify.toml",
+      vercel: "vercel.json",
+    };
+
+    // Origins that serve known allowlist bypasses or, like unpkg, any package
+    // that anyone publishes: allowing them allows an attacker's script.
+    const BYPASSABLE_HOSTS = [
+      "cdn.jsdelivr.net",
+      "unpkg.com",
+      "cdnjs.cloudflare.com",
+      "googleapis.com",
+    ];
 
     // Track active presets for toggling
     const activePresets = new Set();
@@ -880,21 +912,129 @@ const i18n = {
       return parts.join("; ");
     }
 
-    // Get warnings based on current config
-    function getWarnings() {
-      const warns = [];
-      const checkedDirectives = {};
-
-      checkboxes.forEach((cb) => {
-        if (cb.checked) {
-          checkedDirectives[cb.dataset.directive] = cb.dataset.value;
-        }
+    // Read a policy as a browser does: directive name -> list of values. Names
+    // are case-insensitive and only the first of two equal ones counts.
+    function parsePolicy(policy) {
+      const directives = {};
+      policy.split(";").forEach((part) => {
+        const [name, ...values] = part.trim().split(/\s+/);
+        const key = name.toLowerCase();
+        if (key && !directives[key]) directives[key] = values;
       });
+      return directives;
+    }
+
+    // `*`, with any scheme and port, and the bare schemes that load code
+    function isAnyOrigin(source) {
+      return (
+        /^(?:https?|data):$/i.test(source) ||
+        /^(?:https?:\/\/)?\*(?::(?:\d+|\*))?\/?$/i.test(source)
+      );
+    }
+
+    // A host source that covers one of BYPASSABLE_HOSTS. A path that does not
+    // end in "/" allows that one URL (CSP Level 3, "path-part matching"), so a
+    // script file named there is safe unless it is AngularJS, a bypass by
+    // itself. Other exact URLs still count on Google's hosts: JSONP endpoints.
+    function isBypassable(source) {
+      const url = source
+        .toLowerCase()
+        .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
+        .replace(/[?#].*$/, "");
+      const host = url.split(/[/:]/)[0];
+      const isOneUrl = url.includes("/") && !url.endsWith("/");
+      const isJsonp = /googleapis\.com$/.test(host) && !/\.m?js$/.test(url);
+      const isAngularJs = /\/angular[^/]*\.js$/.test(url);
+      if (isOneUrl && !isJsonp && !isAngularJs) return false;
+      return BYPASSABLE_HOSTS.some(
+        (known) =>
+          `.${host}`.endsWith(`.${known}`) ||
+          (host.startsWith("*.") && `.${known}`.endsWith(host.slice(1))),
+      );
+    }
+
+    // What the policy means for scripts once browsers apply their own rules
+    // (CSP Level 3): a nonce or a hash cancels 'unsafe-inline', and
+    // 'strict-dynamic' also cancels host and scheme sources. Nothing cancels
+    // 'unsafe-eval'.
+    function assessScripts(directives) {
+      const sources = directives["script-src"] ?? directives["default-src"];
+      const list = sources ?? [];
+      const has = (keyword) => list.some((s) => s.toLowerCase() === keyword);
+      const anyOrigin = list.filter(isAnyOrigin);
+      const bypassable = list.filter((s) => !isAnyOrigin(s) && isBypassable(s));
+      const strictDynamic = has("'strict-dynamic'");
+
+      return {
+        unrestricted: !sources,
+        strictDynamic,
+        unsafeEval: has("'unsafe-eval'"),
+        // script-src always carries the nonce here, so it is always ignored
+        inlineIgnored: has("'unsafe-inline'"),
+        hostsIgnored: strictDynamic ? [...anyOrigin, ...bypassable] : [],
+        anyOrigin: strictDynamic ? [] : anyOrigin,
+        bypassable: strictDynamic ? [] : bypassable,
+      };
+    }
+
+    // Get warnings based on the final policy
+    function getWarnings(policy) {
+      const warns = [];
+      const checkedDirectives = parsePolicy(policy);
+      const scripts = assessScripts(checkedDirectives);
+
+      // Warnings: sources that defeat the policy
+      if (scripts.unrestricted) {
+        warns.push({ type: "warning", text: i18n.warnNoScriptRestriction });
+      }
+      const isData = (source) => source.toLowerCase() === "data:";
+      const remoteOrigins = scripts.anyOrigin.filter((s) => !isData(s));
+      if (remoteOrigins.length > 0) {
+        warns.push({
+          type: "warning",
+          text: i18n.warnScriptAnyOrigin.replace("{sources}", () =>
+            remoteOrigins.join(", "),
+          ),
+        });
+      }
+      if (scripts.anyOrigin.some(isData)) {
+        warns.push({ type: "warning", text: i18n.warnScriptData });
+      }
+      if (scripts.bypassable.length > 0) {
+        warns.push({
+          type: "warning",
+          text: i18n.warnScriptCdnBypass.replace("{sources}", () =>
+            scripts.bypassable.join(", "),
+          ),
+        });
+      }
+      if (scripts.unsafeEval) {
+        warns.push({ type: "warning", text: i18n.warnScriptUnsafeEval });
+      }
+
+      // Notes: sources that browsers ignore
+      if (scripts.inlineIgnored) {
+        warns.push({ type: "info", text: i18n.warnScriptInlineIgnored });
+      }
+      if (scripts.hostsIgnored.length > 0) {
+        warns.push({
+          type: "info",
+          text: i18n.warnScriptHostsIgnored.replace("{sources}", () =>
+            scripts.hostsIgnored.join(", "),
+          ),
+        });
+      }
+
+      // Note: the output is a template until the nonce is generated
+      if (policy.includes("{RANDOM}")) {
+        warns.push({ type: "info", text: i18n.warnNoncePlaceholder });
+      }
 
       // Warning: unsafe-inline with nonce
       if (
         checkedDirectives["style-src"]?.includes("'unsafe-inline'") &&
-        checkedDirectives["script-src"]?.includes("nonce")
+        !checkedDirectives["style-src"].some((s) => /^'nonce-/i.test(s)) &&
+        checkedDirectives["script-src"]?.some((s) => /^'nonce-/i.test(s))
       ) {
         warns.push({
           type: "info",
@@ -953,10 +1093,10 @@ const i18n = {
     }
 
     // Update warnings display
-    function updateWarnings() {
+    function updateWarnings(policy) {
       if (!warnings || !warningsList) return;
 
-      const warns = getWarnings();
+      const warns = getWarnings(policy);
 
       if (warns.length === 0) {
         warnings.hidden = true;
@@ -976,32 +1116,38 @@ const i18n = {
       });
     }
 
-    // Calculate security score
-    function calculateScore() {
+    // Calculate security score from the final policy
+    function calculateScore(policy) {
+      const directives = parsePolicy(policy);
+      const scripts = assessScripts(directives);
       let score = 0;
 
-      checkboxes.forEach((cb) => {
-        if (cb.checked) {
-          const name = cb.dataset.directive;
-          const value = cb.dataset.value;
+      Object.entries(directives).forEach(([name, values]) => {
+        const value = values.join(" ");
 
-          if (name === "default-src" && value === "'none'") score += 15;
-          if (name === "script-src" && value?.includes("nonce")) score += 20;
-          if (name === "object-src" && value === "'none'") score += 15;
-          if (name === "base-uri" && value === "'none'") score += 10;
-          if (name === "frame-ancestors") score += 10;
-          if (name === "form-action") score += 5;
-          if (name === "upgrade-insecure-requests") score += 5;
-          if (name === "connect-src") score += 5;
-          if (name === "img-src") score += 3;
-          if (name === "font-src") score += 3;
-          if (name === "style-src") score += 3;
-          if (name === "strict-dynamic") score += 15;
-          if (name === "frame-src") score += 3;
-          if (name === "require-trusted-types-for") score += 10;
-        }
+        if (name === "default-src" && value === "'none'") score += 15;
+        if (name === "script-src" && value.includes("nonce")) score += 20;
+        if (name === "object-src" && value === "'none'") score += 15;
+        if (name === "base-uri" && value === "'none'") score += 10;
+        if (name === "frame-ancestors") score += 10;
+        if (name === "form-action") score += 5;
+        if (name === "upgrade-insecure-requests") score += 5;
+        if (name === "connect-src") score += 5;
+        if (name === "img-src") score += 3;
+        if (name === "font-src") score += 3;
+        if (name === "style-src") score += 3;
+        if (name === "frame-src") score += 3;
+        if (name === "require-trusted-types-for") score += 10;
       });
+      if (scripts.strictDynamic) score += 15;
 
+      // The other directives cannot make up for a hole in the script rules, so
+      // these cap the grade: any origin is D, a bypassable CDN C, eval B.
+      if (scripts.unrestricted || scripts.anyOrigin.length > 0) {
+        return Math.min(score, 29);
+      }
+      if (scripts.bypassable.length > 0) return Math.min(score, 49);
+      if (scripts.unsafeEval) return Math.min(score, 69);
       return score;
     }
 
@@ -1064,18 +1210,15 @@ const i18n = {
         case "apache":
           return `Header always set ${headerName} "${escapedPolicy}"`;
         case "cloudflare":
-          return `# _headers file
-/*
+          return `/*
   ${headerName}: ${escapedPolicy}`;
         case "netlify":
-          return `# netlify.toml
-[[headers]]
+          return `[[headers]]
   for = "/*"
   [headers.values]
     ${headerName} = "${escapedPolicy}"`;
         case "vercel":
-          return `// vercel.json
-{
+          return `{
   "headers": [
     {
       "source": "/(.*)",
@@ -1097,10 +1240,15 @@ const i18n = {
 
     function updatePolicy() {
       const policy = buildPolicy();
-      const score = calculateScore();
+      const score = calculateScore(policy);
 
       // Update output
       output.textContent = formatOutput(policy);
+      if (outputFile) {
+        const file = policy ? OUTPUT_FILES[currentFormat] : undefined;
+        outputFile.hidden = !file;
+        outputFile.querySelector("code").textContent = file ?? "";
+      }
 
       // Determine rating
       let ratingText, ratingClass;
@@ -1125,7 +1273,7 @@ const i18n = {
       rating.className = `csp-rating-badge ${ratingClass}`;
 
       // Update warnings
-      updateWarnings();
+      updateWarnings(policy);
     }
 
     // Add custom value to a directive
@@ -1953,12 +2101,15 @@ const i18n = {
   }
 
   .csp-custom-tag code {
+    min-width: 0;
     font-size: var(--text-sm);
     color: #fff;
+    overflow-wrap: anywhere;
   }
 
   .csp-remove-tag {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
     width: 16px;
@@ -2052,6 +2203,12 @@ const i18n = {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+
+  .csp-output-file {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
   }
 
   .csp-output {
@@ -2221,6 +2378,7 @@ const i18n = {
     font-size: var(--text-xs);
     line-height: 1.4;
     color: var(--color-text);
+    overflow-wrap: anywhere;
   }
 
   .csp-warning-item span[class^="i-"] {

@@ -101,7 +101,12 @@ function medianOf(values) {
  * shared by every query below that needs the full ledger. Open items are
  * re-stamped daily, and a state change (open → merged/closed) creates a new
  * series under the same `(full_name, number, kind)`: always take the latest
- * row (`datos.md`, idea 0's "Advertencias"). Rows whose repository is
+ * row (`datos.md`, idea 0's "Advertencias"). Two rows can share that latest
+ * time: ghchronicle stamped getarcaneapp/arcane#5700's last open row with the
+ * very second it was merged. `state` is a tag, so both rows stay, and with
+ * nothing to break the tie each query picked its own winner: /projects/ said
+ * 586 merged while the ledger listed 587 (GEO audit #15). The final state
+ * wins, merged before closed before open. Rows whose repository is
  * private are dropped after that pick: the collector runs its searches with
  * the account's token, so an organization's private repository can come back
  * beside the public ones, and since ghchronicle 2.6.0 each row says so in
@@ -110,15 +115,16 @@ function medianOf(values) {
  * the table also holds the discussions the account opened elsewhere
  * (`kind = 'discussion'`); every reader below counts pull requests and
  * issues, and the ledger maps any kind that is not `issue` to a pull
- * request, so the CTE keeps those two kinds only.
+ * request, so the CTE keeps those two kinds only. Exported for its test.
  *
  * @returns {string} A `WITH ... r AS (...)` CTE prefix; `r` holds only
  *   `rn = 1` rows, and callers keep their `WHERE rn = 1` as a no-op guard.
  */
-function dedupedContributionsCte() {
+export function dedupedContributionsCte() {
   return `WITH r_all AS (
     SELECT *, ROW_NUMBER() OVER (
-      PARTITION BY full_name, number, kind ORDER BY time DESC
+      PARTITION BY full_name, number, kind ORDER BY time DESC,
+        CASE state WHEN 'merged' THEN 0 WHEN 'closed' THEN 1 ELSE 2 END
     ) AS rn
     FROM gh_external_contribution
     WHERE time >= '2018-01-01' AND user = 'jmrplens'

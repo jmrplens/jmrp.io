@@ -71,7 +71,9 @@ import {
   </li>
   <li>
     <strong>Sugerencias automáticas</strong>: cuando el contraste falla, haz
-    clic en una sugerencia para aplicar el color más cercano que aprueba
+    clic en una sugerencia para aplicar el color más cercano que aprueba. Cada
+    una aleja la luminosidad de un solo color de la del otro, y no aparece
+    cuando así no se puede llegar a 4.5:1
   </li>
   <li>
     <strong>Contraste no-texto</strong>: verificación WCAG 2.2 SC 1.4.11 para
@@ -170,9 +172,12 @@ import {
 <h3>Deficiencia en la visión del color</h3>
 <p>
   Aproximadamente el 8% de los hombres y el 0,5% de las mujeres tienen alguna
-  forma de deficiencia en la visión del color. La simulación utiliza matrices de
-  transformación Brettel/Viénot para mostrar cómo se percibe tu par de colores
-  por personas con:
+  forma de deficiencia en la visión del color. La simulación convierte cada
+  color a RGB lineal y aplica las matrices de
+  [Machado, Oliveira y Fernandes (2009)](https://www.inf.ufrgs.br/~oliveira/pubs_files/CVD_Simulation/CVD_Simulation.html)
+  para los tres primeros tipos de la lista y la luminancia relativa de WCAG para
+  la acromatopsia, y así muestra cómo perciben tu par de colores las personas
+  con:
 </p>
 <ul>
   <li>

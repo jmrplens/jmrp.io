@@ -31,7 +31,7 @@ const LABEL = {
     alphabets:
       "Secret alphabets: digits (PIN) 10, lowercase + digits 36, letters + digits 62, all printable ASCII 95. Secret length: 3 to 20.",
     iterations:
-      "PBKDF2 iteration presets: 35000 (device production), 600000 (OWASP 2025), 1000 (hashcat benchmark).",
+      "PBKDF2 iteration presets: 175000 (ESP32-S3 production), 40000 (classic ESP32 production), 600000 (OWASP 2025), 1000 (hashcat benchmark).",
     cpu16: "Modern 16-core CPU",
     rig8: "8x RTX 5090 rig",
     cluster: "100x RTX 5090 cluster",
@@ -45,7 +45,7 @@ const LABEL = {
     alphabets:
       "Alfabetos del secreto: dígitos (PIN) 10, minúsculas + dígitos 36, letras + dígitos 62, todo ASCII imprimible 95. Longitud del secreto: de 3 a 20.",
     iterations:
-      "Iteraciones PBKDF2 predefinidas: 35000 (producción del dispositivo), 600000 (OWASP 2025), 1000 (benchmark de hashcat).",
+      "Iteraciones PBKDF2 predefinidas: 175000 (producción en ESP32-S3), 40000 (producción en ESP32 clásico), 600000 (OWASP 2025), 1000 (benchmark de hashcat).",
     cpu16: "CPU moderna de 16 núcleos",
     rig8: "Equipo de 8x RTX 5090",
     cluster: "Clúster de 100x RTX 5090",

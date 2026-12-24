@@ -21,6 +21,12 @@
  * than quietly publishing a stale identity. There is no longer a silent
  * degradation to protect against, so there is nothing to keep in sync.
  *
+ * Two sites splice the same node and cannot be dispatched, because the author
+ * builds and publishes them by hand. They are listed under `rebuildByHand` in
+ * `.github/identity-consumers.json`, and every run names them before anything
+ * that can stop it: kleidos.dev served an outdated node for ten days because
+ * nothing did (GEO audit #15).
+ *
  * How many consumers there are is `.github/identity-consumers.json`, not a
  * number written here: one of them is listed before its repository is public.
  *
@@ -54,6 +60,26 @@ const CONSUMERS = path.join(ROOT, ".github/identity-consumers.json");
 
 const dryRun = process.argv.includes("--dry-run");
 const token = process.env.IDENTITY_SYNC_TOKEN || process.env.GITHUB_TOKEN;
+
+const { owner, consumers, rebuildByHand } = JSON.parse(
+  fs.readFileSync(CONSUMERS, "utf8"),
+);
+
+// First, so a run that stops at the token or at the raw cache names them too.
+console.log("Rebuild by hand, no workflow here can do it:\n");
+for (const { site, how } of rebuildByHand) {
+  console.log(`  ! ${site.padEnd(24)} ${how}`);
+}
+console.log("");
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const byHand = rebuildByHand
+    .map(({ site, how }) => `- ${site}: ${how}`)
+    .join("\n");
+  fs.appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `### Identity: rebuild by hand\n\n${byHand}\n\n`,
+  );
+}
 
 if (!token) {
   console.error(
@@ -127,8 +153,6 @@ async function dispatchConsumer(consumer, owner) {
     detail: `dispatch of ${dispatchWorkflow} returned ${dispatch.status}`,
   };
 }
-
-const { owner, consumers } = JSON.parse(fs.readFileSync(CONSUMERS, "utf8"));
 
 // The files the consumers download from raw, and the repository serving them.
 const IDENTITY_FILES = [

@@ -12,7 +12,7 @@ features:
   - "Cálculo SHA-256 en tiempo real mientras escribes"
   - "Admite SHA-256, SHA-384 y SHA-512"
   - "Genera directivas script-src CSP listas para usar"
-  - "Limpieza opcional de espacios antes del hash"
+  - "Calcula el hash del contenido tal como lo pegas, con espacios y saltos de línea"
   - "Web Crypto API, el contenido nunca se envía a un servidor"
 lang: "es"
 faq:
@@ -66,8 +66,8 @@ import {
     entera
   </li>
   <li>
-    <strong>Limpieza automática</strong>: elimina los espacios y saltos de
-    línea sobrantes al principio y al final, si lo activas
+    <strong>Contenido exacto</strong>: los espacios y saltos de línea entran
+    en el hash tal como los pegas, porque el navegador también los cuenta
   </li>
   <li>
     <strong>Solo en el cliente</strong>: tus scripts sensibles nunca se envían

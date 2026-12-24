@@ -183,7 +183,7 @@ location = /api/assets {
 }
 ```
 
-¿Por qué? Con `on` a nivel de servidor, cualquier cliente sin certificado recibe un error TLS críptico antes de llegar siquiera a Nginx: imposible de depurar para un usuario no técnico y sin posibilidad de degradar a otra capa de autenticación. Con `optional` + `map`, el handshake siempre se completa y soy yo quien decide, ruta a ruta, qué exige certificado (las APIs de escritura devuelven un 403 explícito) y qué puede caer a una segunda capa. Esa segunda capa existe: las peticiones desde mi LAN pasan por un allowlist de red independiente, de modo que el certificado nunca es el único control: defensa en profundidad, no una llave maestra única.
+¿Por qué? Con `on` a nivel de servidor, un cliente sin certificado completa el handshake, pero, por defecto, Nginx responde a todas sus peticiones con una escueta página `400 No required SSL certificate was sent` antes de que actúe ningún `location`: un usuario no técnico no puede interpretarla y ninguna ruta puede optar por recurrir a otra capa de autenticación. Con `optional` + `map`, una petición sin certificado llega a su `location` y soy yo quien decide, ruta a ruta, qué exige certificado (las APIs de escritura devuelven un 403 explícito) y qué puede caer a una segunda capa. Esa segunda capa existe: las peticiones desde mi LAN pasan por un allowlist de red independiente, de modo que el certificado nunca es el único control: defensa en profundidad, no una llave maestra única.
 
 En cuanto a la emisión: mantengo un flujo con OpenSSL por dispositivo (un CSR, una config y una ficha de metadatos por cliente), con `ssl_verify_depth 2` en el servidor. Hoy hay tres certificados activos, cada uno ligado a un dispositivo y una persona concretos; cuando un dispositivo se retira, su certificado se retira con él.
 
@@ -1020,7 +1020,7 @@ Una configuración TLS adecuada es fundamental para la seguridad.
 
 ### Selección de versión de protocolo
 
-En una configuración moderna solo caben TLS 1.2 y TLS 1.3. [TLS 1.3](https://datatracker.ietf.org/doc/html/rfc8446) (RFC 8446) es el estándar actual, con un handshake más rápido y conjuntos de cifrado exclusivamente AEAD:
+En una configuración moderna solo caben TLS 1.2 y TLS 1.3. [TLS 1.3](https://datatracker.ietf.org/doc/html/rfc9846) (RFC 9846, que sustituyó a la RFC 8446 en julio de 2026) es el estándar actual, con un handshake más rápido y conjuntos de cifrado exclusivamente AEAD:
 
 <Table title="Versiones del Protocolo TLS">
   <thead>
@@ -1210,7 +1210,7 @@ http {
     server {
         # IMPORTANT: To allow unauthenticated clients to reach this logic,
         # you must set 'ssl_verify_client optional' instead of 'on'.
-        # If set to 'on', Nginx rejects the handshake before the rate limiter runs.
+        # If set to 'on', Nginx answers them with a 400 before the rate limiter runs.
         ssl_verify_client optional;
 
         # 3. Apply the limit

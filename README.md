@@ -37,23 +37,21 @@ This is the source code for my personal website, **[jmrp.io](https://jmrp.io)**,
 ## 🚀 Features
 
 - **Performance**:
-  - **Lighthouse Performance**: 100 on desktop; 92-99 on mobile.
-  - **Core Web Vitals**: LCP < 0.8s, CLS < 0.031, FCP < 0.3s.
   - **SSG (Static Site Generation)**: All pages pre-rendered at build time.
-  - **Islands Architecture**: Minimal JavaScript with Preact islands.
+  - **Minimal JavaScript**: Preact components render at build time and ship no JavaScript; scripts are kept for the interactive tools and small enhancements such as the theme toggle.
   - **Image Optimization**: WebP/AVIF format with responsive sizing.
   - **UnoCSS**: Atomic CSS engine with `presetWind4` for minimal and ultra-fast styles.
   - **Icon Consistency**: Custom verification engine ensuring 1:1 mapping between icons and CSS rules.
-  - **CSS Inlining**: Critical CSS inlined for sub-second FCP.
+  - **CSS Inlining**: Each page carries its own CSS, so no stylesheet request blocks rendering.
 - **Accessibility**:
   - **WCAG 2.2 AA Compliance**: Automated testing via Playwright + Axe-core.
   - **HTML5 Compliance**: Strict HTML validation (`html-validate`).
   - **Motion Sensitivity**: Respects `prefers-reduced-motion` settings.
 - **Content**:
   - **Content Layer API**: Advanced content management (Content Layer API).
-  - **Technical Blog**: Support for MDX, LaTeX (MathJax), and Mermaid diagrams (SSR rendered).
+  - **Technical Blog**: Support for MDX and Mermaid diagrams (drawn as SVG at build time).
   - **Bilingual (EN/ES)**: Full i18n with Astro's built-in routing, `hreflang` alternates, and a language switcher with automatic browser language detection.
-  - **Interactive Tools**: 14 privacy-first browser tools (security, network, developer utilities).
+  - **Interactive Tools**: Privacy-first tools for security, networking, embedded, MikroTik and developer work. They run in the browser; the certificate inspector also looks the domain up in public Certificate Transparency logs, and the HTTP header analyzer fetches the URL through a proxy on the site.
   - **Unified CV**: Dynamic CV generation with automated LaTeX-to-PDF compilation.
 - **Security**:
   - **CSP (Content Security Policy)**: Nonce-only strategy with strict-dynamic.
@@ -67,10 +65,10 @@ This is the source code for my personal website, **[jmrp.io](https://jmrp.io)**,
 ## 🛠️ Tech Stack
 
 - **Framework**: [Astro v7](https://astro.build/) (Vite 8 / Rolldown)
-- **UI Components**: [Preact](https://preactjs.com/) (islands only)
+- **UI Components**: Astro and [Preact](https://preactjs.com/) (rendered at build time)
 - **Styling**: [UnoCSS](https://unocss.dev/) (`presetWind4`) & CSS Custom Properties
-- **Content**: [MDX](https://mdxjs.com/), [Mermaid](https://mermaid.js.org/) (SSR), [MathJax](https://www.mathjax.org/) (SSR)
-- **Icons**: [Iconify](https://icon-sets.iconify.design/) (12 collections)
+- **Content**: [MDX](https://mdxjs.com/), [Mermaid](https://mermaid.js.org/) (drawn at build time)
+- **Icons**: [Iconify](https://icon-sets.iconify.design/)
 - **Syntax Highlighting**: [Shiki](https://shiki.style/) (with custom RouterOS grammar)
 - **Testing**: [Playwright](https://playwright.dev/), [Axe-core](https://www.deque.com/axe/), [Lighthouse](https://developers.google.com/web/tools/lighthouse)
 - **Linting**: [ESLint](https://eslint.org/), [Stylelint](https://stylelint.io/), [Prettier](https://prettier.io/), [CSpell](https://cspell.org/)
@@ -87,9 +85,9 @@ This is the source code for my personal website, **[jmrp.io](https://jmrp.io)**,
 ├── src/
 │   ├── components/       # Reusable Astro & Preact components
 │   │   ├── apps/         # Interactive tool components (vanilla JS)
-│   │   ├── ui/           # 36 reusable UI components
+│   │   ├── ui/           # Reusable UI components
 │   │   ├── layout/       # BaseHead, Header, Footer, LanguageDetector
-│   │   ├── homelab/      # Preact islands (real-time data)
+│   │   ├── homelab/      # Preact components, rendered at build time
 │   │   ├── blog/         # PostCard, PostGrid, TagCloud
 │   │   ├── cv/           # CV-specific components
 │   │   └── pages/        # Full page components
@@ -103,8 +101,8 @@ This is the source code for my personal website, **[jmrp.io](https://jmrp.io)**,
 │   └── utils/            # Helper functions
 ├── public/               # Static assets (favicons, PDFs, llms.txt)
 ├── scripts/              # Build, QA & maintenance scripts
-│   └── ci/               # 19 CI automation scripts
-├── tests/                # 12 Playwright E2E & Accessibility test suites
+│   └── ci/               # CI automation scripts
+├── tests/                # Playwright E2E & accessibility test suites
 ├── docs/                 # Extended documentation
 ├── cv_latex/             # LaTeX source files for CV
 ├── astro.config.mjs      # Astro configuration
@@ -119,7 +117,7 @@ This is the source code for my personal website, **[jmrp.io](https://jmrp.io)**,
 ### Prerequisites
 
 - **Node.js (v24.0.0+)**: Required for advanced build and CI features.
-- **pnpm (v11.0.0+)**: Required package manager.
+- **pnpm (v12.0.0+)**: Required package manager.
 
 ### Installation
 
@@ -137,17 +135,25 @@ pnpm run dev
 
 ### Build & Verify
 
-The project uses a unified verification suite (`pnpm verify`) with 14 sequential steps: typecheck, ESLint, Prettier, Stylelint, build, HTML validation, RSS validation, Schema.org validation, CSpell, broken links, JSDoc coverage, SonarCloud, and Playwright E2E.
+The project uses a unified verification suite (`pnpm verify`) with five phases:
+
+1. **Static**: typecheck, ESLint, Prettier, Stylelint, unit tests, CSpell and JSDoc coverage, among others. They run in parallel, and any failure stops the run before the build.
+2. **Build**: the production build.
+3. **Built output**: HTML, RSS and Schema.org validation, broken links and internal anchors, among others, in parallel.
+4. **SonarCloud**: only when a token is configured.
+5. **Playwright E2E**.
+
+The final report lists every failed step, not only the first one.
 
 ```bash
-# Full Quality Suite (14 steps, fail-fast)
+# Full quality suite
 pnpm verify
 
 # Production Build only
 pnpm run build
 ```
 
-> ⚠️ **Stop `astro dev` before running `pnpm verify`** — the dev server lacks nonces/SRI, causing security tests to fail.
+> ⚠️ **Stop `astro dev` before running `pnpm verify`**: the dev server lacks nonces/SRI, causing security tests to fail.
 
 ## 🧪 Quality Assurance
 
@@ -167,7 +173,7 @@ graph TD
 ```
 
 - **Executive Summary**: High-level overview of project health and critical highlights.
-- **Bundle Analysis**: Tracks JS/CSS size with a generous **8MB threshold** for heavy technical content.
+- **Bundle Analysis**: Tracks JS/CSS size and warns when it grows past a threshold.
 - **Accessibility Matrix**: Parallel tests for Light/Dark themes and Mobile/Desktop form factors.
 - **Static Analysis**: Real-time feedback from ESLint, Stylelint, Prettier, CSpell, and JSDoc.
 - **Security Audit**: Integrated SonarCloud and `pnpm audit` monitoring.
@@ -190,14 +196,14 @@ Automated LaTeX compilation for professional PDF resumes. See [CV LaTeX Document
 
 Two licenses, because this repository holds two different kinds of work.
 
-| What                                                            | License                                                   |
-| --------------------------------------------------------------- | --------------------------------------------------------- |
-| Code — components, integrations, build pipeline, scripts, tools | [MIT](LICENSE)                                            |
-| Articles, page copy, tool documentation                         | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Blog cover images                                               | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| The portrait (`avatar.png`, `me_round.png`)                     | All rights reserved                                       |
+| What                                                           | License                                                   |
+| -------------------------------------------------------------- | --------------------------------------------------------- |
+| Code: components, integrations, build pipeline, scripts, tools | [MIT](LICENSE)                                            |
+| Articles, page copy, tool documentation                        | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Blog cover images                                              | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| The portrait (`avatar.png`, `me_round.png`)                    | All rights reserved                                       |
 
 The MIT file alone would read as covering the whole tree, including the
-articles and the portrait — and being the more permissive of the two, it would
+articles and the portrait, and being the more permissive of the two, it would
 override the terms published on the site. [LICENSE-CONTENT.md](LICENSE-CONTENT.md)
 draws the line; <https://jmrp.io/license/> is the authoritative statement.

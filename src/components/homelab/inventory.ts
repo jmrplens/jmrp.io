@@ -96,7 +96,7 @@ export interface HomelabTorService {
   linkText: string;
   /**
    * Which node this is. Selects the `HLM_*` token group AND, via
-   * `torHeadlineKey`, whether the headline counts clients or connections.
+   * `torHeadlineKey`, the label of the headline count.
    */
   torType: TorType;
 }
@@ -268,12 +268,12 @@ export function homelabNodes(t: Translate): NodeConfig[] {
 }
 
 /**
- * Whether a Tor node's headline figure counts clients or connections.
+ * Which label a Tor node's headline figure takes.
  *
- * Bridges report the clients that connected through them; relays report peer
- * connections. `TorStats` already renders them under different labels, and
- * this is the shared statement of that rule so a second reader cannot get it
- * wrong.
+ * Both count inbound connections over 24 h, nearly all from clients on a
+ * bridge and from other nodes on a relay, and both labels say "Connections".
+ * `TorStats` keeps one key per kind, and this is the shared statement of that
+ * rule so a second reader cannot get it wrong.
  *
  * @param torType - The node's type.
  * @returns The translation key for its headline label.

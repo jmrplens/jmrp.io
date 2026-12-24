@@ -24,12 +24,14 @@ type: projects
 #   reinforcing it. Re-verified against the live @id nodes on 2026-09-03 for
 #   all five projects that have a docs site. Matching: phonometry,
 #   cs-routeros-bouncer, Cloudflare-DNS-Updater. Two still read differently,
-#   for different reasons. gitlab-mcp-server (here "more than 850 operations
-#   on Free or self-managed, over 1,000 on Ultimate"; its docs say "868 on
-#   Free/CE, up to 1094 on GitLab.com Ultimate") is NOT drift: the counts
-#   measure different GitLab tiers and each carries its edition, so both are
-#   true and this entry is a deliberate, accepted exception to the verbatim
-#   rule. libgen-mcp said "search and
+#   for different reasons. gitlab-mcp-server (here "more than 1,100
+#   operations on GitLab Free, and over 1,600 on Ultimate"; its docs, at
+#   3.10.1, say "1152 on Free/CE, up to 1647 on GitLab.com Ultimate") is NOT
+#   drift: this copy states lower bounds and the docs the exact counts of the
+#   current release, so both are true and this entry is a deliberate, accepted
+#   exception to the verbatim rule. Raise the bounds when the docs leave them
+#   far behind (last raised 2026-12-24, from 850 and 1,000).
+#   libgen-mcp said "search and
 #   download ... from Library Genesis" here while its docs site, README, npm
 #   and GitHub description all said "federated search, citation and reading
 #   ... across the Library Genesis catalog and open-access sources"; this copy
@@ -189,8 +191,8 @@ projects:
       - { name: Go, wikidata: Q37227 }
       - { name: DevOps, wikidata: Q3025536 }
     summary:
-      en: Model Context Protocol server that exposes more than 850 GitLab operations as AI-accessible tools on a Free or self-managed instance, and over 1,000 on Ultimate.
-      es: Servidor Model Context Protocol que expone más de 850 operaciones de GitLab como herramientas accesibles para asistentes de IA en una instancia Free o autoalojada, y más de 1.000 en Ultimate.
+      en: Model Context Protocol server that exposes more than 1,100 GitLab operations as AI-accessible tools on GitLab Free, and over 1,600 on Ultimate.
+      es: Servidor Model Context Protocol que expone más de 1.100 operaciones de GitLab como herramientas accesibles para asistentes de IA en GitLab Free, y más de 1.600 en Ultimate.
 
   - id: phonometry
     name: phonometry

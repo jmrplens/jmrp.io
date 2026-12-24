@@ -25,6 +25,10 @@ const i18n = {
   hour: t("tools.bruteForceCost.unitHour"),
   day: t("tools.bruteForceCost.unitDay"),
   year: t("tools.bruteForceCost.unitYear"),
+  billionYears: t("tools.bruteForceCost.unitBillionYears"),
+  // How many of that unit make 1e9 years: the Spanish unit is a million years,
+  // because 1e9 reads there as "1000 million", never as "1 thousand million".
+  perBillionYears: locale === "es" ? 1000 : 1,
   universe: t("tools.bruteForceCost.unitUniverse"),
   subMs: t("tools.bruteForceCost.subMs"),
   infeasibleTitle: t("tools.bruteForceCost.infeasibleTitle"),
@@ -103,7 +107,10 @@ const charsets = [
         class="bfc-select"
         data-bfc-iters
       >
-        <option value="35000">{t("tools.bruteForceCost.presetProd")}</option>
+        <option value="175000">{t("tools.bruteForceCost.presetProd")}</option>
+        <option value="40000">
+          {t("tools.bruteForceCost.presetProdClassic")}
+        </option>
         <option value="600000">{t("tools.bruteForceCost.presetOwasp")}</option>
         <option value="1000">{t("tools.bruteForceCost.presetBench")}</option>
         <option value="custom">{t("tools.bruteForceCost.custom")}</option>
@@ -319,6 +326,11 @@ const charsets = [
         return { v: nf.format(Math.round(sec / 86400)), u: i18n.day };
       const years = sec / YEAR;
       if (years < 1e9) return { v: fmtBig(years), u: i18n.year };
+      if (years < UNIVERSE)
+        return {
+          v: nf.format((Math.round(years / 1e8) * i18n.perBillionYears) / 10),
+          u: i18n.billionYears,
+        };
       return { v: fmtBig(years / UNIVERSE), u: i18n.universe };
     }
 

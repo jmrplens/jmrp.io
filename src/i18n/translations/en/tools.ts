@@ -386,6 +386,7 @@ export const tools = {
     lookaround: "Lookaround",
     enterPrompt: "(Enter a pattern and test string)",
     invalidReplacement: "(invalid replacement)",
+    matchLimit: "Only the first {count} matches are shown; the text has more.",
   },
   regexFlavorTable: {
     feature: "Feature",
@@ -573,7 +574,9 @@ export const tools = {
     fieldOutOfRange: "{field} value out of range",
     // JS description templates
     enterExpression: "Enter a cron expression",
-    noExecutions: "No executions found in the next year",
+    noExecutions: "This schedule never runs: no calendar date matches it",
+    allRunsSkipped:
+      "No runs to show: in your time zone, a clock change skips this time on every matching date",
     descriptionAt: "At",
     descriptionEvery: "every",
     descriptionOn: "on",
@@ -660,6 +663,7 @@ export const tools = {
     // Pill meta
     dRemaining: "{days}d remaining",
     expired: "Expired",
+    notYetValid: "Not valid yet",
     // Parse errors
     invalidPem: "Please paste a PEM-encoded certificate (BEGIN CERTIFICATE)",
     invalidStructure: "Invalid certificate structure",
@@ -684,6 +688,9 @@ export const tools = {
     caCertificate: "CA Certificate",
     endEntityCertificate: "End-Entity Certificate",
     validDaysRemaining: "Valid ({days} days remaining)",
+    otherCertificates: "Other certificates",
+    otherCertificatesIgnored:
+      "{count} more in the pasted text, ignored: only the first one is inspected",
     // Subject/Issuer labels
     commonName: "Common Name (CN)",
     organization: "Organization (O)",
@@ -724,6 +731,7 @@ export const tools = {
     // Security findings
     unknown: "Unknown",
     certExpired: "Certificate has expired",
+    certNotYetValid: "Certificate is not valid yet: it starts on {date}",
     certExpiresIn: "Certificate expires in {days} days",
     certValid: "Certificate is valid",
     rsaKeyTooSmall: "RSA key too small ({bits} bits): minimum 2048 required",
@@ -741,8 +749,9 @@ export const tools = {
     ctSctsPresent: "Certificate Transparency SCTs present \u{2713}",
     noCtScts: "No CT SCTs found: may not be trusted by Chrome",
     validityExceeds:
-      "Certificate validity {days} days: exceeds 398-day maximum (CA/B Forum)",
-    validityPeriodOk: "Validity period {days} days \u{2713}",
+      "Certificate validity {days} days: exceeds the {max}-day maximum for a public TLS certificate issued on {date} (CA/B Forum)",
+    validityPeriodOk:
+      "Validity period {days} days, within the {max}-day maximum for its issue date \u{2713}",
   },
   httpHeadersAnalyzer: {
     // UI labels
@@ -1015,8 +1024,6 @@ export const tools = {
     modiconAddress: "Modicon {raw} \u{2192} address {addr} (0x{hex})",
     hexAddr: "Hex: 0x{hex}",
     // JS: dynamic labels
-    labelValue: "Value",
-    labelQuantity: "Quantity",
     coilValue: "Coil Value (FF 00=ON, 00 00=OFF)",
     registerValue: "Register Value (hex bytes)",
     diagnosticsData: "Diagnostics Data (hex bytes)",
@@ -1028,6 +1035,12 @@ export const tools = {
     tcpFrameTooShort: "TCP frame too short (min 8 bytes)",
     asciiFrameTooShort: "ASCII frame too short",
     enterHexFrame: "Enter a hex frame and click Decode",
+    enterWriteData: "Enter the data to write, in hex, to build the frame",
+    writeDataLength:
+      "Data bytes this request needs: {expected}. Bytes entered: {actual}",
+    invalidHex:
+      "Not valid hex: write each byte as two hex digits, for example 00 0A",
+    invalidDecimal: "At least one value is not a number that fits {format}",
     // JS: data interpretation
     byteCount: "Byte count: {n}",
     rawData: "Raw: {data}",
@@ -1124,7 +1137,7 @@ export const tools = {
     toggleTarpit: "Tarpit blocked requests",
     toggleBodyLimit: "Body size limit (16M)",
     hintTarpit:
-      "Tarpitting returns slow responses to waste attacker resources. See",
+      "Blocked requests get a 4 KB answer at 10 bytes per second instead of an error, and each one holds a connection for over 5 minutes. See",
     hintTarpitLink: "Implementing a Tarpit in Nginx",
     // Performance & Caching
     sectionPerformance: "Performance & Caching",
@@ -1157,11 +1170,19 @@ export const tools = {
     // Network Settings
     sectionNetwork: "Network",
     labelVpnIpv4Subnet: "VPN IPv4 Subnet",
-    hintGatewayV4: "Gateway will be .1",
+    hintGatewayV4: "The gateway is the first address of the subnet",
     labelHomeLanSubnet: "Home LAN Subnet",
     toggleEnableIpv6: "Enable IPv6 (Dual-Stack)",
     labelVpnIpv6Prefix: "VPN IPv6 ULA Prefix",
-    hintGatewayV6: "Gateway will be ::1",
+    hintGatewayV6: "The gateway is the prefix address plus 1",
+    errIpv4Subnet:
+      "This is not a valid IPv4 subnet. Write an address and a prefix length, like 10.8.0.0/24.",
+    errIpv6Prefix:
+      "This is not a valid IPv6 prefix. Write an address and a prefix length, like fd00:1111:2222:100::/64.",
+    errNoFreeAddress:
+      "{subnet} does not have enough addresses for every peer. Use a larger subnet, or type the missing address in its peer.",
+    errOutput:
+      "Correct the marked network fields and the configuration appears here.",
     toggleAdditionalLans: "Additional LAN Subnets",
     labelSubnets: "Subnets",
     placeholderExtraLans: "192.168.99.0/24, 10.0.0.0/16 (comma-separated)",
@@ -1354,6 +1375,7 @@ export const tools = {
     // Preview section
     generatedPolicy: "Generated Policy",
     formatLabel: "Format:",
+    fileLabel: "File:",
     copyAriaLabel: "Copy CSP policy",
     securityLevel: "Security Level:",
     // Warnings
@@ -1387,6 +1409,22 @@ export const tools = {
       "block-all-mixed-content is deprecated. Modern browsers block mixed content by default.",
     warnNoDefaultSrc:
       "Missing default-src. Without it, some directives may not have a fallback.",
+    warnNoncePlaceholder:
+      "Replace {RANDOM} with a new random value in every response, and put the same value in the nonce attribute of each script tag. A fixed file (static hosting, or a meta tag in static HTML) cannot do that: use the hash of each inline script instead.",
+    warnNoScriptRestriction:
+      "Neither script-src nor default-src is set, so this policy does not restrict scripts at all.",
+    warnScriptAnyOrigin:
+      "script-src allows {sources}, so an injected script tag can load code from any origin, and the nonce does not prevent it. List the exact origins or add 'strict-dynamic'.",
+    warnScriptData:
+      "script-src allows data: URLs, so an injected script tag can carry its own code in its address, and the nonce does not prevent it. Remove data: or add 'strict-dynamic'.",
+    warnScriptCdnBypass:
+      "script-src allows {sources}: these hosts serve code that an attacker can use to bypass the policy. Host the files yourself or add 'strict-dynamic' and load them with the nonce.",
+    warnScriptUnsafeEval:
+      "'unsafe-eval' lets eval() and similar functions run text as code. Neither a nonce nor 'strict-dynamic' cancels it.",
+    warnScriptInlineIgnored:
+      "Browsers ignore 'unsafe-inline' in script-src because there is a nonce. It only helps old browsers that do not support nonces.",
+    warnScriptHostsIgnored:
+      "With 'strict-dynamic', browsers ignore {sources} in script-src: script tags need the nonce, whatever their origin.",
   },
   etmEnvelope: {
     secretLabel: "Secret to store",
@@ -1520,7 +1558,8 @@ export const tools = {
     charsetFull: "All printable ASCII: 95",
     lengthLabel: "Length",
     iterationsLabel: "PBKDF2 iterations",
-    presetProd: "35,000 (device production)",
+    presetProd: "175,000 (ESP32-S3 production)",
+    presetProdClassic: "40,000 (classic ESP32 production)",
     presetOwasp: "600,000 (OWASP 2025)",
     presetBench: "1,000 (hashcat benchmark)",
     hardwareLabel: "Attacker hardware",
@@ -1557,6 +1596,7 @@ export const tools = {
     unitHour: "hours",
     unitDay: "days",
     unitYear: "years",
+    unitBillionYears: "billion years",
     unitUniverse: "× the age of the universe",
     subMs: "< 1 ms",
   },

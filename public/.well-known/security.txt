@@ -12,10 +12,6 @@ Preferred-Languages: en, es
 Canonical: https://jmrp.io/.well-known/security.txt
 Policy: https://github.com/jmrplens/jmrp.io/security/policy
 
-# Hiring: security-adjacent work is part of what I do; the CV is the
-# canonical place where that is listed.
-Hiring: https://jmrp.io/cv/
-
 # Bug-Bounty is registered with IANA (CERT CVD 3.5.5) though it is not in
 # RFC 9116 itself. Declared False so a reporter knows up front that there
 # is no money behind this, rather than finding out after the work.
@@ -25,8 +21,8 @@ Bug-Bounty: False
 Expires: 2027-04-09T23:59:59.000Z
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQQKmTsmhlTbulK36NP89lM5HiyR/AUCapV2XQAKCRD89lM5HiyR
-/EWxAQC9rik8ZAM9LjxfS9tKjlrSc9GbcFNOHZSdKcygIjp7hgEAlCpI1GlycBOi
-oYkMyzoWrSFdvQfbwUS2lYhqaWaOkww=
-=Z0mE
+iHUEARYKAB0WIQQKmTsmhlTbulK36NP89lM5HiyR/AUCayz2pQAKCRD89lM5HiyR
+/Gx6AP4yr8bcrxWkQOJbcjBThuhNg4gAt6EW4eWIwDJ27R7O6wEAgGe330JmY4cY
+40bmVWepo3zZOvxCObUx8jNQ1E4wuwk=
+=ZujS
 -----END PGP SIGNATURE-----

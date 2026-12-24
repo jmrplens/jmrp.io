@@ -113,7 +113,8 @@ import {
   <li>Set the slave address, function code, start address, and quantity</li>
   <li>
     For write functions, enter write data in hex or use the data format helper
-    to enter decimal/float values
+    to enter decimal/float values. The frame appears once the data has the
+    number of bytes the request needs
   </li>
   <li>
     The frame is generated automatically with CRC-16 (RTU), MBAP header (TCP),
@@ -131,7 +132,8 @@ import {
     Choose the protocol or use <strong>Auto-detect</strong>
   </li>
   <li>
-    Paste a hex frame (e.g., <code>01 03 04 00 0A 00 64 B2 62</code>)
+    Paste a hex frame, with or without spaces (e.g.,{" "}
+    <code>01 03 04 00 0A 00 64 DB DA</code>)
   </li>
   <li>
     Click <strong>Decode</strong> or press Enter

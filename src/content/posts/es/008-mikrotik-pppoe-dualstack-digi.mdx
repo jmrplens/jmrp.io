@@ -157,7 +157,7 @@ La red de DIGI requiere una configuración específica: ONT en modo bridge → V
       <td>Asignada vía PPPoE</td>
     </tr>
     <tr>
-      <td>Prefix IPv6</td>
+      <td>Prefijo IPv6</td>
       <td>Dinámico /56</td>
       <td>Vía DHCPv6-PD, puede cambiar en reconexiones</td>
     </tr>
@@ -193,7 +193,7 @@ DIGI delega un prefijo /56, lo que te da 256 subredes /64 para trabajar. Esto es
 ## Requisitos previos
 
 <Prerequisite title="Antes de empezar">
-  - **Router MikroTik** con RouterOS 7.x o posterior
+  - **Router MikroTik** con RouterOS 7.21 o posterior (de la 7.17 a la 7.20 hace falta la alternativa del [paso 7](#paso-7-configurar-neighbor-discovery-slaac))
   - **Conexión de fibra DIGI** con ONT en modo bridge (o el equivalente de tu ISP)
   - **Credenciales PPPoE** de tu ISP (formato DIGI: `identificador@digi`)
   - **Cable ethernet físico** entre ONT y router
@@ -256,7 +256,7 @@ Si tu ISP no requiere VLAN tagging, sáltate este paso. En el Paso 3, configura 
 
 Configuraciones VLAN habituales en ISPs españoles:
 - **DIGI España**: VLAN 20
-- **Movistar España**: VLAN 6 (internet) + VLAN 2 (VoIP) + VLAN 3 (IPTV)
+- **Movistar España**: VLAN 6 (internet) + VLAN 3 (VoIP) + VLAN 2 (IPTV)
 - **Orange España**: VLAN 832
 - **Sin VLAN**: Muchos ISPs (especialmente operadores de cable/DOCSIS)
 
@@ -453,9 +453,12 @@ Para que los dispositivos LAN configuren automáticamente sus direcciones IPv6 m
     ra-preference=high \
     hop-limit=64 \
     mtu=1500 \
-    dns=fe80::1 \
+    advertise-dns=self \
     reachable-time=30s \
     retransmit-interval=1s
+
+# Let the router answer DNS queries from the LAN
+/ip dns set allow-remote-requests=yes
 ```
 </Code>
 
@@ -479,9 +482,9 @@ Para que los dispositivos LAN configuren automáticamente sus direcciones IPv6 m
       <td>TTL para paquetes salientes (valor estándar)</td>
     </tr>
     <tr>
-      <td>`dns`</td>
-      <td>fe80::1</td>
-      <td>Dirección link-local del router como DNS (RDNSS)</td>
+      <td>`advertise-dns`</td>
+      <td>self</td>
+      <td>Anuncia la dirección link-local del propio bridge como DNS (RDNSS)</td>
     </tr>
     <tr>
       <td>`other-configuration`</td>
@@ -490,6 +493,18 @@ Para que los dispositivos LAN configuren automáticamente sus direcciones IPv6 m
     </tr>
   </tbody>
 </Table>
+
+<Callout type="warning" title="El router debe responder al DNS, pero solo a la LAN">
+RouterOS solo responde a las consultas DNS de otros dispositivos con `allow-remote-requests=yes`, y entonces lo hace en todas sus direcciones. Mantén cerrado el puerto 53 desde la WAN, tanto por IPv4 como por IPv6, o tu router se convertirá en un resolver abierto. Las [reglas básicas de firewall](#reglas-básicas-de-firewall) de más abajo descartan ese tráfico.
+
+`advertise-dns=self` necesita RouterOS 7.21 o posterior. De la 7.17 a la 7.20, usa `dns=fe80::1` en su lugar y asigna esa dirección al bridge, con `advertise=no` para que el script del paso 5 no la elimine:
+
+```routeros
+/ipv6 address add address=fe80::1/64 interface=bridge advertise=no
+```
+
+Con una versión anterior a la 7.17 no basta: los mensajes Reconfigure de DHCPv6 (`allow-reconfigure` en el paso 5) y las direcciones link-local manuales [llegaron en la 7.17](https://mikrotik.com/download/changelogs).
+</Callout>
 
 ---
 
@@ -575,7 +590,7 @@ El comando `monitor` muestra los **valores negociados en tiempo real**: el MTU r
   <TerminalSessionCommand>
     /ipv6 pool print
   </TerminalSessionCommand>
-  <TerminalSessionOutput title="Prefix delegado">
+  <TerminalSessionOutput title="Prefijo delegado">
 
 ```
 Flags: D - dynamic
@@ -585,7 +600,7 @@ Flags: D - dynamic
   </TerminalSessionOutput>
 </TerminalSession>
 
-<Callout type="info" title="Prefix de ejemplo">
+<Callout type="info" title="Prefijo de ejemplo">
 El prefijo mostrado arriba (`2001:db8:...`) es un ejemplo de documentación. Tu ISP asignará un prefijo real de su asignación.
 DIGI España normalmente delega un prefijo `/56`, lo que te da 256 posibles subredes `/64`.
 </Callout>
@@ -636,7 +651,8 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
 # PHYSICAL INTERFACE
 # ───────────────────────────────────────────────────────────────────────────────
 
-/interface ethernet set [ find default-name=ether1 ] \          # ← CUSTOMIZE port
+# ← CUSTOMIZE default-name: the port connected to the ONT
+/interface ethernet set [ find default-name=ether1 ] \
     comment="DIGI ONT" \
     rx-flow-control=auto \
     tx-flow-control=auto
@@ -645,24 +661,28 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
 # VLAN CONFIGURATION (skip if your ISP doesn't use VLANs)
 # ───────────────────────────────────────────────────────────────────────────────
 
+# ← CUSTOMIZE vlan-id (VLAN ID) and interface (port)
 /interface vlan add \
     name=VLAN_DIGI \
-    vlan-id=20 \                                                   # ← CUSTOMIZE VLAN ID
-    interface=ether1 \                                              # ← CUSTOMIZE port
+    vlan-id=20 \
+    interface=ether1 \
     comment="VLAN for ISP connection"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # PPPoE CLIENT
 # ───────────────────────────────────────────────────────────────────────────────
 
+# ← CUSTOMIZE user and password (your ISP credentials)
+# ← CUSTOMIZE interface: use the ether port if there is no VLAN
+# max-mtu is only the upper limit; the server negotiates the actual MTU via LCP
 /interface pppoe-client add \
     name=PPPoE_DIGI \
-    interface=VLAN_DIGI \                                           # ← Use ether port if no VLAN
-    user="your_number@digi" \                                       # ← CUSTOMIZE credentials
-    password="your_password" \                                      # ← CUSTOMIZE credentials
+    interface=VLAN_DIGI \
+    user="your_number@digi" \
+    password="your_password" \
     add-default-route=yes \
     use-peer-dns=yes \
-    max-mtu=1500 \                                                  # Upper limit; server negotiates actual MTU via LCP
+    max-mtu=1500 \
     profile=default-encryption \
     disabled=no \
     comment="PPPoE client for ISP DIGI"
@@ -715,14 +735,21 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
     reachable-time=30s \
     retransmit-interval=1s
 
+# advertise-dns=self needs RouterOS 7.21 or later; an older version stops the import here.
+# On 7.17 to 7.20, use dns=fe80::1 instead and add this address to the bridge:
+#   /ipv6 address add address=fe80::1/64 interface=bridge advertise=no
 /ipv6 nd add \
     interface=bridge \
     ra-preference=high \
     hop-limit=64 \
     mtu=1500 \
-    dns=fe80::1 \
+    advertise-dns=self \
     reachable-time=30s \
     retransmit-interval=1s
+
+# Let the router answer DNS queries from the LAN.
+# Keep port 53 closed from the WAN in the input chain (IPv4 and IPv6)
+/ip dns set allow-remote-requests=yes
 
 # ───────────────────────────────────────────────────────────────────────────────
 # IPv4 NAT (MASQUERADE)
@@ -807,7 +834,7 @@ Sustituye `1111:2222:3333:4444` con la parte host estática de tu servidor (ver 
 <Mermaid caption="Construcción de la dirección IPv6" ariaLabel="Diagrama que muestra cómo se construye la dirección IPv6 completa combinando el prefijo delegado por el ISP con el sufijo host estático" maxWidth="650px">
 ```mermaid-render
 flowchart LR
-    subgraph Prefix["Prefix delegado por el ISP"]
+    subgraph Prefix["Prefijo delegado por el ISP"]
         P1["2001:db8:abcd:ef00"]:::info
     end
     

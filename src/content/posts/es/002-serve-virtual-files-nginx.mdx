@@ -416,6 +416,7 @@ location /protected-files/ {
 }
 
 # Option A: Public URL checked by secure_link, then an internal rewrite
+# Needs nginx 1.31.7+ or 1.30.6+ (CVE-2026-15176, see the warning below)
 # Request: /download?file=report.pdf&md5=<hash>&expires=<unix time>
 location = /download {
     # Secure link check
@@ -447,6 +448,7 @@ location /download-via-backend {
   **Advertencia de seguridad:** Construir una ruta de archivo a partir de `$arg_file` es vulnerable a ataques de path traversal si el valor no se valida. Un atacante podría solicitar `?file=../../../etc/passwd` para llegar a archivos fuera del directorio previsto.
   
   **Mitigaciones:**
+  - Usa nginx 1.31.7+ (mainline) o 1.30.6+ (estable) antes de recurrir a la Opción A: cambia la URI con `rewrite` y luego la traduce a un archivo con `alias`, la combinación que podía desbordar un búfer en un proceso worker en todas las versiones de la 0.1.29 a la 1.31.6 salvo las 1.30.x ya corregidas ([CVE-2026-15176](https://nginx.org/en/security_advisories.html))
   - Asegúrate de que `secure_link_md5` incluya `$arg_file` en el cálculo del hash, para que un enlace firmado no sirva para otro archivo
   - Valida el nombre de archivo antes de usarlo: la Opción A solo acepta letras, dígitos, `.`, `_` y `-`, nunca una barra ni un punto inicial, y responde 400 a cualquier otra cosa
   - Usa una aplicación backend para validar y generar headers `X-Accel-Redirect`
@@ -1176,10 +1178,10 @@ A veces necesitas más que simples cadenas estáticas. Así se comparan las prin
       <td><strong>Recomendado</strong> para la mayoría de usuarios. Integración nativa.</td>
     </tr>
     <tr>
-      <td><strong>Lua (OpenResty)</strong></td>
+      <td><strong>Lua (OpenResty o lua-nginx-module)</strong></td>
       <td>Muy alto (JIT)</td>
       <td>API gateways de alta carga, lógica de negocio compleja, caché.</td>
-      <td>Mejor para aplicaciones exigentes. Requiere build de OpenResty.</td>
+      <td>Mejor para aplicaciones exigentes. Necesita OpenResty o el módulo dinámico <code>lua-nginx-module</code>, que Debian empaqueta como <code>libnginx-mod-http-lua</code>.</td>
     </tr>
     <tr>
       <td><strong>Perl</strong></td>

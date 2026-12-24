@@ -207,6 +207,29 @@ jobs:
           path: unit-tests.log
           retention-days: 1
 
+  # A reminder, never a gate: the script always exits 0. It reads the pull
+  # request's text from the environment, so nothing in it is run by the shell.
+  # Two commits are enough: HEAD is the merge commit, HEAD^1 the base branch.
+  content-bump:
+    name: "Page Date Reminder"
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Look for a missing Content-Bump marker
+        continue-on-error: true
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/ci/warn-content-bump.mjs HEAD^1
+
   sa-audit:
     name: "SA: Security Audit"
     runs-on: ubuntu-latest

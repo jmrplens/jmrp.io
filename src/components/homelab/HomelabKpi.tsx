@@ -36,7 +36,7 @@ interface Props {
 }
 
 /**
- * Homelab KPI band — four headline figures above the edge-defense spotlight.
+ * Homelab KPI band: four headline figures above the edge-defense spotlight.
  * Only the services denominator is structural; the rest arrive pre-formatted
  * from nginx as `HLM_*` tokens. The component fetches nothing: it renders on
  * the server and never hydrates.

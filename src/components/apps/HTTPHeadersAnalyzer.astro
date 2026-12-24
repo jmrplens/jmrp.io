@@ -601,7 +601,9 @@ server: jmrp.io`;
             };
           var score = 8;
           var notes = [];
-          var maxAgeMatch = val.match(/max-age=(\d+)/);
+          // Directive names are case-insensitive (RFC 6797, section 6.1).
+          var directives = val.toLowerCase();
+          var maxAgeMatch = directives.match(/max-age=(\d+)/);
           if (maxAgeMatch) {
             var maxAge = parseInt(maxAgeMatch[1]);
             if (maxAge === 0) {
@@ -620,13 +622,13 @@ server: jmrp.io`;
               notes.push(i18n.hstsMaxAgeLow);
             }
           }
-          if (val.includes("includeSubDomains")) {
+          if (directives.includes("includesubdomains")) {
             score += 2;
             notes.push(i18n.hstsIncludeSubDomains);
           } else {
             notes.push(i18n.hstsMissingIncludeSubDomains);
           }
-          if (val.includes("preload")) {
+          if (directives.includes("preload")) {
             score += 2;
             notes.push(i18n.hstsPreload);
           } else {
@@ -647,7 +649,8 @@ server: jmrp.io`;
               score: 0,
               notes: [i18n.xctMissing],
             };
-          if (val.trim() === "nosniff")
+          // The Fetch standard matches the value without regard to case.
+          if (val.trim().toLowerCase() === "nosniff")
             return { score: 10, notes: [i18n.xctCorrect] };
           return { score: 2, notes: [i18n.xctWrong] };
         },

@@ -22,13 +22,13 @@ export interface TorStatsTranslations {
   download: string;
   /** Upload arrow label. */
   upload: string;
-  /** Label for client connections (bridge). */
+  /** Label for inbound connections, 24h (bridge). */
   clients24h: string;
   /** Label for OR connections (relay). */
   orConnections: string;
   /** Label for open circuits. */
   circuits: string;
-  /** Label for peer connections 24h (relay). */
+  /** Label for inbound connections, 24h (relay). */
   connections24h: string;
   /** Label for advertised bandwidth. */
   advertisedBandwidth: string;
@@ -59,9 +59,8 @@ interface Props {
 export type TorType = "bridge" | "relay" | "relay-es";
 
 /**
- * Live Tor node stats as a compact card. Bridges show inbound connections
- * (24h), which Tor counts per connection, not per client; relays show peers
- * (24h). Values arrive pre-formatted from nginx as
+ * Live Tor node stats as a compact card. The headline is inbound connections
+ * (24h), which Tor counts per connection, not per client or peer. Values arrive pre-formatted from nginx as
  * `HLM_*` tokens; the component fetches nothing and never hydrates.
  *
  * @param props - Component properties.

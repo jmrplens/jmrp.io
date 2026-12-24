@@ -10,7 +10,7 @@
 
 2. Edit the frontmatter with your post details. **Replace `013` with the next available number; the `slug` must start with that same `NNN-` prefix.**
 
-3. Follow the standard opening — cover → a short intro paragraph (the "entradilla") → a `<TLDRSummary>` (before the first `##`) — then write your content using Markdown/MDX.
+3. Follow the standard opening: cover → a short intro paragraph (the "entradilla") → a `<TLDRSummary>` (before the first `##`). Then write your content using Markdown/MDX.
 
 4. Add the **GEO / structured-data frontmatter** (see below): `articleType`, verified `topics` Q-ids, and a genuine `faq`.
 
@@ -24,7 +24,7 @@
 
 > The visible FAQ section, the JSON-LD (TechArticle/FAQPage/HowTo + about/mentions),
 > the author bio card, and the References list are rendered automatically from the
-> frontmatter by `BlogPost.astro` — you never hand-write `<FAQ>`, `<AuthorCard>`, or
+> frontmatter by `BlogPost.astro`: you never hand-write `<FAQ>`, `<AuthorCard>`, or
 > schema in the MDX body.
 
 ## Frontmatter Fields Reference
@@ -54,13 +54,13 @@
 These power the post's Schema.org graph and AI discoverability. Every post should set
 `articleType`, `topics`, and `faq`; `howto` is for step-by-step guides.
 
-| Field              | Type   | Description                                                                                             |
-| ------------------ | ------ | ------------------------------------------------------------------------------------------------------- |
-| `articleType`      | Enum   | `"TechArticle"` for engineering guides (the norm), `"BlogPosting"` (default) for narrative              |
-| `proficiencyLevel` | Enum   | `Beginner` / `Intermediate` / `Expert` (optional, emitted on TechArticle)                               |
-| `topics`           | Array  | `{ name, wikidata }` — **verified** Wikidata Q-ids → JSON-LD `about` (first) + `mentions` (rest), max 6 |
-| `faq`              | Array  | `{ question, answer }` — genuine Q&A → rendered FAQ section + `FAQPage` JSON-LD                         |
-| `howto`            | Object | `{ name, totalTime?, tools?[], supplies?[], steps[{ name, text, anchor? }] }` → `HowTo` JSON-LD         |
+| Field              | Type   | Description                                                                                            |
+| ------------------ | ------ | ------------------------------------------------------------------------------------------------------ |
+| `articleType`      | Enum   | `"TechArticle"` for engineering guides (the norm), `"BlogPosting"` (default) for narrative             |
+| `proficiencyLevel` | Enum   | `Beginner` / `Intermediate` / `Expert` (optional, emitted on TechArticle)                              |
+| `topics`           | Array  | `{ name, wikidata }`: **verified** Wikidata Q-ids → JSON-LD `about` (first) + `mentions` (rest), max 6 |
+| `faq`              | Array  | `{ question, answer }`: genuine Q&A, each answer 120 words at most → FAQ section + `FAQPage` JSON-LD   |
+| `howto`            | Object | `{ name, totalTime?, tools?[], supplies?[], steps[{ name, text, anchor? }] }` → `HowTo` JSON-LD        |
 
 ```yaml
 articleType: "TechArticle"
@@ -72,7 +72,7 @@ topics:
     wikidata: "Q371199"
 faq:
   - question: "Why must the MAC be verified before decrypting?"
-    answer: "To avoid a padding oracle — never act on bytes you have not authenticated."
+    answer: "To avoid a padding oracle: never act on bytes you have not authenticated."
 howto: # step-by-step guides only
   name: "Enable mutual TLS on Nginx"
   totalTime: "PT45M"
@@ -82,7 +82,7 @@ howto: # step-by-step guides only
       anchor: "creating-your-certificate-authority" # links to the in-page heading id
 ```
 
-**Verify every Q-id** before using it — query
+**Verify every Q-id** before using it: query
 `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=<term>&language=en&format=json&limit=5`
 and confirm the entity's description matches how you use the topic. A wrong Q-id is worse
 than none. The Spanish version of a post uses its own translated `faq` but the **same**
@@ -120,7 +120,7 @@ topics:
     wikidata: "Q206494"
 faq:
   - question: "Do clients need a certificate from a public CA?"
-    answer: "No — mTLS uses your own private CA; only your server trusts it."
+    answer: "No. mTLS uses your own private CA; only your server trusts it."
 references:
   - text: "Nginx SSL Module Documentation"
     url: "https://nginx.org/en/docs/http/ngx_http_ssl_module.html"
@@ -128,7 +128,7 @@ references:
 import TLDRSummary from "@components/ui/TLDRSummary.astro";
 
 <TLDRSummary>
-Mutual TLS makes Nginx require a client certificate signed by your private CA —
+Mutual TLS makes Nginx require a client certificate signed by your private CA:
 strong, password-less authentication for admin endpoints and APIs.
 </TLDRSummary>
 ```
@@ -284,7 +284,7 @@ Each post automatically generates (all from frontmatter, validated at build via 
 
 - `TechArticle` (or `BlogPosting`) with headline, dates, `wordCount`, `articleSection`,
   `proficiencyLevel`, `speakable`, and `author`/`publisher` referencing the site `#person`
-- `dateModified` — the `updatedDate` when revised, otherwise `publishedDate`
+- `dateModified`: the `updatedDate` when revised, otherwise `publishedDate`
 - `about` (primary topic) + `mentions` (rest), each linked to its Wikidata Q-id from `topics`
 - `FAQPage` from `faq`, and `HowTo` from `howto`
 - `BreadcrumbList` for navigation
@@ -295,10 +295,10 @@ Before publishing your post:
 
 - [ ] `slug` starts with the `NNN-` prefix and is unique
 - [ ] Description is under 155 characters
-- [ ] **`<TLDRSummary>` near the top** — after the intro paragraph, before the first `##` (the TL;DR answer-target)
+- [ ] **`<TLDRSummary>` near the top**: after the intro paragraph, before the first `##` (the TL;DR answer-target)
 - [ ] **`articleType`** set (`TechArticle` for guides)
 - [ ] **`topics`** present, each Q-id verified against Wikidata
-- [ ] **`faq`** has genuine questions with concise answers
+- [ ] **`faq`** has genuine questions with concise answers: 120 words at most each, the direct answer in the first sentence, the detail in the body (`scripts/ci/faq-length.test.mjs` fails past the limit)
 - [ ] `howto` added if the post is a step-by-step guide
 - [ ] No two headings share identical text (ambiguous ToC anchors)
 - [ ] Author and email are correct; published date is set; draft is `false`
@@ -330,7 +330,7 @@ The site is bilingual, but **blog post content is in English only**. The transla
 
 - Write your post content in English
 - Code snippets stay in English (universal convention)
-- Component props like `title` in `<Callout>` are part of your content — write them in English
+- Component props like `title` in `<Callout>` are part of your content: write them in English
 - SEO metadata (`title`, `description`) in frontmatter is in English
 - The UI around your post will automatically appear in the user's selected language
 

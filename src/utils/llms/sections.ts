@@ -125,13 +125,13 @@ export const PROFILE_SECTIONS: {
     en: {
       title: "Open-source contributions",
       lines: [
-        `A build-time snapshot (${CONTRIBUTIONS_DATE}) of the author's work on GitHub and GitLab projects he does not maintain: code and documentation pull and merge requests grouped by project, the security advisories and issues he reported, achievements on GitHub and GitLab, and accepted GitHub Discussions answers. The figures come from the author's own GitHub collector (ghchronicle) and the GitLab API, and each item links to its pull request, merge request, advisory or thread. Full page: ${CONTRIBUTIONS_URL}`,
+        `A build-time snapshot (${CONTRIBUTIONS_DATE}) of the author's work on GitHub and GitLab projects he does not maintain: code and documentation pull and merge requests grouped by project, the security advisories and issues he reported, achievements on GitHub and GitLab, and accepted GitHub Discussions answers. The figures come from the author's own GitHub collector (ghchronicle) and the GitLab API, and every pull request, merge request, published advisory and accepted answer listed links to its source, except the rows marked 'Details withheld'; the issues are given as counts per project. Full page: ${CONTRIBUTIONS_URL}`,
       ],
     },
     es: {
       title: "Aportaciones open source",
       lines: [
-        `Instantánea del build (${CONTRIBUTIONS_DATE}) del trabajo del autor en proyectos de GitHub y GitLab que no mantiene: pull requests y merge requests de código y documentación agrupadas por proyecto, los avisos de seguridad y las issues que ha reportado, logros en GitHub y GitLab y respuestas aceptadas en GitHub Discussions. Las cifras salen del recolector de GitHub del propio autor (ghchronicle) y de la API de GitLab, y cada elemento enlaza a su pull request, merge request, aviso o hilo. Página completa: ${CONTRIBUTIONS_URL}`,
+        `Instantánea del build (${CONTRIBUTIONS_DATE}) del trabajo del autor en proyectos de GitHub y GitLab que no mantiene: pull requests y merge requests de código y documentación agrupadas por proyecto, los avisos de seguridad y las issues que ha reportado, logros en GitHub y GitLab y respuestas aceptadas en GitHub Discussions. Las cifras salen del recolector de GitHub del propio autor (ghchronicle) y de la API de GitLab, y cada pull request, merge request, aviso publicado y respuesta aceptada de la lista enlaza a su origen, salvo las filas marcadas como «Detalles no publicados»; las issues se dan como recuentos por proyecto. Página completa: ${CONTRIBUTIONS_URL}`,
       ],
     },
   },
@@ -451,8 +451,8 @@ export const HOME_SECTIONS: {
       es: "Aportaciones open source",
     },
     note: {
-      en: "Build-time snapshot: code and docs pull and merge requests merged into GitHub and GitLab projects the author does not maintain, accepted answers and achievements.",
-      es: "Instantánea del build: pull requests y merge requests de código y documentación fusionadas en proyectos de GitHub y GitLab que el autor no mantiene, respuestas aceptadas y logros.",
+      en: "Build-time snapshot: code and documentation merged into GitHub and GitLab projects the author does not maintain, grouped by project, with the security advisories and issues he reported to them.",
+      es: "Instantánea del build: código y documentación fusionados en proyectos de GitHub y GitLab que el autor no mantiene, agrupados por proyecto, con los avisos de seguridad y las issues que ha reportado en ellos.",
     },
   },
   {

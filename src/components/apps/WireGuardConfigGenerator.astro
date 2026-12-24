@@ -90,6 +90,11 @@ const i18n = {
   mtuFamilyIpv4: t("tools.wireguardConfigGenerator.mtuFamilyIpv4"),
   mtuFamilyDual: t("tools.wireguardConfigGenerator.mtuFamilyDual"),
   confMtuComment: t("tools.wireguardConfigGenerator.confMtuComment"),
+  // Network field errors
+  errIpv4Subnet: t("tools.wireguardConfigGenerator.errIpv4Subnet"),
+  errIpv6Prefix: t("tools.wireguardConfigGenerator.errIpv6Prefix"),
+  errNoFreeAddress: t("tools.wireguardConfigGenerator.errNoFreeAddress"),
+  errOutput: t("tools.wireguardConfigGenerator.errOutput"),
   // MTU warnings
   warnIpv6MinMtu: t("tools.wireguardConfigGenerator.warnIpv6MinMtu"),
   warnTunnelMtuTooLarge: t(
@@ -227,10 +232,19 @@ const i18n = {
               type="text"
               value="192.168.100.0/24"
               placeholder="192.168.100.0/24"
+              aria-describedby={`${uniqueId}-vpn-subnet-hint ${uniqueId}-vpn-subnet-error`}
             />
-            <span class="wg-field-hint">
+            <span
+              class="wg-field-hint"
+              id={`${uniqueId}-vpn-subnet-hint`}
+            >
               {t("tools.wireguardConfigGenerator.hintGatewayV4")}
             </span>
+            <span
+              class="wg-field-error"
+              id={`${uniqueId}-vpn-subnet-error`}
+              role="status"
+            ></span>
           </div>
           <div class="wg-field">
             <label
@@ -245,7 +259,13 @@ const i18n = {
               type="text"
               value="192.168.0.0/24"
               placeholder="192.168.0.0/24"
+              aria-describedby={`${uniqueId}-lan-subnet-error`}
             />
+            <span
+              class="wg-field-error"
+              id={`${uniqueId}-lan-subnet-error`}
+              role="status"
+            ></span>
           </div>
         </div>
         <div class="wg-toggle-row wg-main-toggle">
@@ -275,10 +295,19 @@ const i18n = {
               type="text"
               value="fd00:1111:2222:100::/64"
               placeholder="fd00:1111:2222:100::/64"
+              aria-describedby={`${uniqueId}-vpn-ipv6-hint ${uniqueId}-vpn-ipv6-error`}
             />
-            <span class="wg-field-hint">
+            <span
+              class="wg-field-hint"
+              id={`${uniqueId}-vpn-ipv6-hint`}
+            >
               {t("tools.wireguardConfigGenerator.hintGatewayV6")}
             </span>
+            <span
+              class="wg-field-error"
+              id={`${uniqueId}-vpn-ipv6-error`}
+              role="status"
+            ></span>
           </div>
         </div>
         <div class="wg-toggle-row">
@@ -1263,18 +1292,16 @@ const i18n = {
 
     // ── Helper: parse subnet to get gateway ──
     function parseSubnet(cidr) {
-      var parts = cidr.split("/");
-      if (parts.length !== 2) return null;
+      var match = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(cidr);
+      if (!match) return null;
 
-      var ip = parts[0];
-      var prefix = parseInt(parts[1], 10);
-      if (isNaN(prefix) || prefix < 0 || prefix > 32) return null;
+      var prefix = Number(match[2]);
+      if (prefix > 32) return null;
 
-      var octets = ip.split(".").map(Number);
+      var octets = match[1].split(".").map(Number);
       if (
-        octets.length !== 4 ||
         octets.some(function (o) {
-          return isNaN(o) || o < 0 || o > 255;
+          return o > 255;
         })
       )
         return null;
@@ -1307,20 +1334,90 @@ const i18n = {
         gatewayIp: gatewayIp,
         mask: String(prefix),
         base: networkAddress,
+        // Highest host offset a client can take: the last address of the
+        // subnet is the broadcast address.
+        lastHost: Math.pow(2, 32 - prefix) - 2,
+        host: function (offset) {
+          return toDotted(networkInt + offset);
+        },
       };
     }
 
+    // An IPv6 address as a 128-bit BigInt, or null.
+    function parseIpv6(text) {
+      var sides = text.split("::");
+      if (sides.length > 2) return null;
+      var left = sides[0] ? sides[0].split(":") : [];
+      var right = sides[1] ? sides[1].split(":") : [];
+      var missing = 8 - left.length - right.length;
+      if (sides.length === 2 ? missing < 1 : missing !== 0) return null;
+      var groups = left.concat(Array(missing).fill("0"), right);
+      var valid = groups.every(function (g) {
+        return /^[0-9a-f]{1,4}$/i.test(g);
+      });
+      if (!valid) return null;
+      return groups.reduce(function (acc, g) {
+        return (acc << 16n) | BigInt("0x" + g);
+      }, 0n);
+    }
+
+    // RFC 5952 text form: lower case, the first longest run of two or more
+    // zero groups written as "::".
+    function formatIpv6(value) {
+      var groups = [];
+      for (var shift = 112n; shift >= 0n; shift -= 16n) {
+        groups.push(((value >> shift) & 0xffffn).toString(16));
+      }
+      var runs = (":" + groups.join(":") + ":").match(/:(?:0:){2,}/g) || [];
+      var longest = runs.reduce(function (best, run) {
+        return run.length > best.length ? run : best;
+      }, "");
+      if (!longest) return groups.join(":");
+      var text = ":" + groups.join(":") + ":";
+      var at = text.indexOf(longest);
+      return (
+        text.slice(1, Math.max(at, 1)) +
+        "::" +
+        text.slice(at + longest.length, -1)
+      );
+    }
+
     function parseIpv6Prefix(cidr) {
-      var parts = cidr.split("/");
-      var prefix = parts[0].replace(/::.*$/, "");
-      var mask = parts[1] || "64";
+      var match = /^([0-9a-f:]+)\/(\d{1,3})$/i.exec(cidr);
+      if (!match) return null;
+      var length = Number(match[2]);
+      var address = parseIpv6(match[1]);
+      if (length > 128 || address === null) return null;
+      var hostBits = BigInt(128 - length);
+      var network = (address >> hostBits) << hostBits;
+      var gatewayIp = formatIpv6(length < 128 ? network + 1n : network);
       return {
-        prefix: prefix,
-        network: cidr,
-        gateway: prefix + "::1/" + mask,
-        gatewayIp: prefix + "::1",
-        mask: mask,
+        gateway: gatewayIp + "/" + length,
+        gatewayIp: gatewayIp,
+        mask: String(length),
+        // IPv6 has no broadcast address. 16 bits are plenty for offsets.
+        lastHost: hostBits > 16n ? 65535 : Number((1n << hostBits) - 1n),
+        host: function (offset) {
+          return formatIpv6(network + BigInt(offset));
+        },
       };
+    }
+
+    function vpnSubnetValue() {
+      return vpnSubnetInput.value.trim() || "192.168.100.0/24";
+    }
+
+    function vpnIpv6Value() {
+      return vpnIpv6Input.value.trim() || "fd00:1111:2222:100::/64";
+    }
+
+    // Shows the message under its field, or clears it when there is none.
+    function setFieldError(input, message) {
+      var box = document.getElementById(input.id + "-error");
+      // Rewriting identical text would make the live region announce again.
+      if (box.textContent !== message) box.textContent = message;
+      if (message) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
     }
 
     function getExtraLans() {
@@ -1365,21 +1462,85 @@ const i18n = {
       return peers;
     }
 
-    function getNextIp(subnet, index) {
-      var parts = subnet.split("/")[0].split(".");
-      parts[3] = String(index + 2);
-      return parts.join(".");
+    // One spelling per address: IPv6 can be typed in upper case or with zeros
+    // that RFC 5952 leaves out. Anything else is compared as it was typed.
+    function addressKey(text) {
+      var value = parseIpv6(text.trim());
+      return value === null ? text.trim() : formatIpv6(value);
     }
 
-    function getNextIpv6(prefix, index) {
-      var base = prefix.split("/")[0].replace(/::.*$/, "");
-      return base + "::" + (index + 2).toString(16);
+    // Gives each of `targets` the lowest free client address of `net` (the
+    // router holds the first one), or leaves it empty when none is left.
+    // An unparseable subnet changes nothing: its own field shows the error.
+    function assignAddresses(selector, net, targets) {
+      if (!net) return;
+      var taken = {};
+      peersContainer.querySelectorAll(selector).forEach(function (input) {
+        if (targets.indexOf(input) === -1)
+          taken[addressKey(input.value)] = true;
+      });
+      var offset = 2;
+      targets.forEach(function (input) {
+        while (offset <= net.lastHost && taken[net.host(offset)]) offset++;
+        input.value = offset <= net.lastHost ? net.host(offset) : "";
+        offset++;
+      });
+    }
+
+    function assignIpv4(targets) {
+      assignAddresses(".wg-peer-ipv4", parseSubnet(vpnSubnetValue()), targets);
+    }
+
+    function assignIpv6(targets) {
+      assignAddresses(
+        ".wg-peer-ipv6",
+        parseIpv6Prefix(vpnIpv6Value()),
+        targets,
+      );
+    }
+
+    // The client addresses nobody has typed over (see bindAddressField).
+    function untouched(selector) {
+      return Array.from(peersContainer.querySelectorAll(selector)).filter(
+        function (input) {
+          return !input.hasAttribute("data-edited");
+        },
+      );
+    }
+
+    // After an address is typed or freed: gives a new one to each untouched
+    // client that has none or that holds one typed for another client. The
+    // rest keep theirs.
+    function settleAddresses() {
+      [
+        [".wg-peer-ipv4", assignIpv4],
+        [".wg-peer-ipv6", assignIpv6],
+      ].forEach(function (family) {
+        var typed = {};
+        peersContainer
+          .querySelectorAll(family[0] + "[data-edited]")
+          .forEach(function (input) {
+            typed[addressKey(input.value)] = true;
+          });
+        family[1](
+          untouched(family[0]).filter(function (input) {
+            var key = addressKey(input.value);
+            return key === "" || typed[key];
+          }),
+        );
+      });
+    }
+
+    function hasBlank(selector) {
+      return Array.from(peersContainer.querySelectorAll(selector)).some(
+        function (input) {
+          return input.value.trim() === "";
+        },
+      );
     }
 
     function createPeerHtml(index) {
       var uid = uniqueId;
-      var ipv4 = getNextIp(vpnSubnetInput.value, index);
-      var ipv6 = getNextIpv6(vpnIpv6Input.value, index);
       // `hidden`, never a style attribute: markup parsed from innerHTML is
       // subject to the nonce-only CSP, which blocks style="" (style-src-attr).
       var ipv6Hidden = enableIpv6Check.checked ? "" : " hidden";
@@ -1466,9 +1627,7 @@ const i18n = {
         uid +
         "-peer" +
         index +
-        '-ipv4" class="wg-input wg-peer-ipv4" type="text" value="' +
-        ipv4 +
-        '" /></div>';
+        '-ipv4" class="wg-input wg-peer-ipv4" type="text" value="" /></div>';
       html +=
         '<div class="wg-field wg-peer-ipv6-field"' +
         ipv6Hidden +
@@ -1484,9 +1643,7 @@ const i18n = {
         uid +
         "-peer" +
         index +
-        '-ipv6" class="wg-input wg-peer-ipv6" type="text" value="' +
-        ipv6 +
-        '" /></div></div>';
+        '-ipv6" class="wg-input wg-peer-ipv6" type="text" value="" /></div></div>';
       html += '<div class="wg-fields-row">';
       html +=
         '<div class="wg-field"><label class="wg-label" for="' +
@@ -1595,6 +1752,8 @@ const i18n = {
       var newPeer = div.firstChild;
       peersContainer.appendChild(newPeer);
       peerCount++;
+      assignIpv4([newPeer.querySelector(".wg-peer-ipv4")]);
+      assignIpv6([newPeer.querySelector(".wg-peer-ipv6")]);
       bindPeerEvents(newPeer);
       updateRemoveButtons();
       generate();
@@ -1602,6 +1761,7 @@ const i18n = {
 
     function removePeer(peerEl) {
       peerEl.remove();
+      settleAddresses();
       updatePeerNumbers();
       updateRemoveButtons();
       generate();
@@ -1676,8 +1836,27 @@ const i18n = {
       return btoa(String.fromCharCode.apply(null, bytes));
     }
 
+    // A client address typed by hand is kept when the subnet changes. Emptying
+    // the field hands it back to the generator once the edit is committed.
+    function bindAddressField(input) {
+      input.addEventListener("input", function () {
+        var typed = input.value.trim() !== "";
+        input.toggleAttribute("data-edited", typed);
+        if (typed) generate();
+      });
+      input.addEventListener("change", function () {
+        settleAddresses();
+        generate();
+      });
+    }
+
     function bindPeerEvents(peerEl) {
+      var ipv4Input = peerEl.querySelector(".wg-peer-ipv4");
+      var ipv6Input = peerEl.querySelector(".wg-peer-ipv6");
+      bindAddressField(ipv4Input);
+      bindAddressField(ipv6Input);
       peerEl.querySelectorAll("input, select").forEach(function (inp) {
+        if (inp === ipv4Input || inp === ipv6Input) return;
         inp.addEventListener("input", generate);
         inp.addEventListener("change", generate);
       });
@@ -1970,10 +2149,10 @@ const i18n = {
       var ros725 = ros725Check.checked;
       var ifaceComment =
         ifaceCommentInput.value.trim() || "VPN for Mobile Devices";
-      var vpnSubnet = vpnSubnetInput.value.trim() || "192.168.100.0/24";
+      var vpnSubnet = vpnSubnetValue();
       var lanSubnet = lanSubnetInput.value.trim() || "192.168.0.0/24";
       var ipv6On = enableIpv6Check.checked;
-      var vpnIpv6 = vpnIpv6Input.value.trim() || "fd00:1111:2222:100::/64";
+      var vpnIpv6 = vpnIpv6Value();
       var endpoint = endpointInput.value.trim() || "your-domain.com";
       var wanList = wanListInput.value.trim() || "WAN";
       var vpnList = vpnListInput.value.trim() || "VPN";
@@ -1991,8 +2170,29 @@ const i18n = {
 
       var vpn = parseSubnet(vpnSubnet);
       var lan = parseSubnet(lanSubnet);
-      if (!vpn || !lan) return;
       var v6 = ipv6On ? parseIpv6Prefix(vpnIpv6) : null;
+
+      var vpnError = "";
+      if (!vpn) vpnError = i18n.errIpv4Subnet;
+      else if (hasBlank(".wg-peer-ipv4")) {
+        vpnError = fmt(i18n.errNoFreeAddress, { subnet: vpnSubnet });
+      }
+      var lanError = lan ? "" : i18n.errIpv4Subnet;
+      var v6Error = "";
+      if (ipv6On && !v6) v6Error = i18n.errIpv6Prefix;
+      else if (ipv6On && hasBlank(".wg-peer-ipv6")) {
+        v6Error = fmt(i18n.errNoFreeAddress, { subnet: vpnIpv6 });
+      }
+      setFieldError(vpnSubnetInput, vpnError);
+      setFieldError(lanSubnetInput, lanError);
+      setFieldError(vpnIpv6Input, v6Error);
+      if (vpnError || lanError || v6Error) {
+        // Never leave the previous configuration on screen, ready to copy.
+        outputRouterOS.textContent = "# " + i18n.errOutput;
+        outputClient.textContent = "# " + i18n.errOutput;
+        return;
+      }
+
       var peers = getPeers();
 
       var dnsServers = dnsInput.value.trim();
@@ -2577,6 +2777,15 @@ const i18n = {
       bindPeerEvents(p);
     });
 
+    // The client addresses follow the subnet they belong to. Registered before
+    // the generic handler below, so generate() reads the new addresses.
+    vpnSubnetInput.addEventListener("input", function () {
+      assignIpv4(untouched(".wg-peer-ipv4"));
+    });
+    vpnIpv6Input.addEventListener("input", function () {
+      assignIpv6(untouched(".wg-peer-ipv6"));
+    });
+
     // Bind all top-level inputs
     container.querySelectorAll("input, select").forEach(function (inp) {
       if (!inp.closest(".wg-peer") && mtuFields.indexOf(inp) === -1) {
@@ -2792,10 +3001,25 @@ const i18n = {
     border-color: var(--color-primary);
   }
 
+  .wg-input[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+
   .wg-card-body :global(.wg-field-hint) {
     font-size: var(--text-2xs);
     font-style: italic;
     color: var(--color-text-muted);
+  }
+
+  .wg-field-error {
+    font-size: var(--text-xs);
+    color: var(--color-danger);
+  }
+
+  /* An empty status region stays rendered so that it can announce; this
+     cancels the flex gap of its field. */
+  .wg-field-error:empty {
+    margin-top: -0.125rem;
   }
 
   /* Toggle rows */

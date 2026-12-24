@@ -231,5 +231,25 @@ test.describe("Deep Accessibility & Interaction Tests", () => {
         ).toEqual([]);
       }
     });
+
+    // The ledger's phone layout is a different one, and the entry's summary
+    // covered a pixel of the first link's target there (GEO audit #15).
+    test(`Contributions ledger targets are 24 px on a phone with every disclosure open (${prefix || "/en"})`, async ({
+      page,
+    }) => {
+      test.slow();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${prefix}/projects/contributions/`);
+      await page.locator("details").evaluateAll((all) => {
+        for (const details of all) (details as HTMLDetailsElement).open = true;
+      });
+      const results = await new AxeBuilder({ page })
+        .include("main")
+        .withRules(["target-size"])
+        .analyze();
+      expect(
+        results.violations.flatMap((v) => v.nodes.map((n) => n.html)),
+      ).toEqual([]);
+    });
   }
 });

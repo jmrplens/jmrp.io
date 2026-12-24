@@ -202,7 +202,7 @@ WireGuard destaca en dispositivos móviles. Cuando cambias de Wi-Fi a datos móv
 
 ## ¿Cómo encajan las mitades IPv4 e IPv6?
 
-Nuestra configuración crea una VPN dual-stack en la que los clientes conectados reciben tanto dirección IPv4 como IPv6. El tráfico de los clientes se traduce mediante NAT (masquerade) para acceder a internet a través de tu conexión doméstica. Para más información, consulta la [documentación oficial de WireGuard en MikroTik](https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard).
+Nuestra configuración crea una VPN dual-stack en la que los clientes conectados reciben tanto dirección IPv4 como IPv6. El tráfico de los clientes se traduce mediante NAT (masquerade) para acceder a internet a través de tu conexión doméstica. Para más información, consulta la [documentación oficial de WireGuard en MikroTik](https://manual.mikrotik.com/docs/virtual-private-networks/wireguard/).
 
 <Mermaid caption="Arquitectura WireGuard Dual-Stack" ariaLabel="Diagrama que muestra la topología VPN WireGuard con redes IPv4 e IPv6 pasando a través del router MikroTik hacia internet" maxWidth="600px">
 ```mermaid-render
@@ -257,7 +257,7 @@ flowchart TB
     <tr>
       <td>LAN doméstica</td>
       <td>`192.168.0.0/24`</td>
-      <td>Prefix asignado por el ISP</td>
+      <td>Prefijo asignado por el ISP</td>
     </tr>
   </tbody>
 </Table>
@@ -1034,7 +1034,7 @@ wg genpsk
 <Callout type="warning" title="Persistent Keepalive">
 El keepalive va en el lado que está detrás de NAT, que es el cliente: `PersistentKeepalive = 25` en su `.conf`, o `client-keepalive=25` en el peer del router para que lo lleve el código QR. Cada 25 segundos el cliente refresca su mapeo NAT, y eso es lo que permite al router alcanzarlo entre un paquete y otro del propio cliente.
 
-En el router, deja esos peers sin `persistent-keepalive`. Con él, el router envía por su cuenta, así que en cuanto un móvil o un portátil cambia de red o se apaga, sigue intentando handshakes contra el último endpoint que conocía. RouterOS tiene además [`responder=yes`](https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard), que impide que el router inicie handshakes (desde la 7.17), pero en mi iPhone hacía que el túnel se cayera con cada pequeño cambio de red, así que esta guía no lo usa (lo cuento en [Cómo lo ejecuto en mi propia infraestructura](#cómo-lo-ejecuto-en-mi-propia-infraestructura)).
+En el router, deja esos peers sin `persistent-keepalive`. Con él, el router envía por su cuenta, así que en cuanto un móvil o un portátil cambia de red o se apaga, sigue intentando handshakes contra el último endpoint que conocía. RouterOS tiene además [`responder=yes`](https://manual.mikrotik.com/docs/virtual-private-networks/wireguard/), que impide que el router inicie handshakes (desde la 7.17), pero en mi iPhone hacía que el túnel se cayera con cada pequeño cambio de red, así que esta guía no lo usa (lo cuento en [Cómo lo ejecuto en mi propia infraestructura](#cómo-lo-ejecuto-en-mi-propia-infraestructura)).
 
 Si es **este** router el que tiene que llamar al otro extremo (un enlace sitio a sitio en el que él inicia, con `endpoint-address` puesto en el peer), pon `persistent-keepalive` en el lado que esté detrás de NAT.
 </Callout>
@@ -1301,7 +1301,7 @@ Si dejas fuera `MTU =`, cada app oficial elige su propio valor, y ninguna sabe n
     <tr>
       <td>RouterOS (como cliente)</td>
       <td>El valor por defecto de la interfaz, **1420**</td>
-      <td>[Documentación de WireGuard de MikroTik](https://help.mikrotik.com/docs/spaces/ROS/pages/69664792/WireGuard)</td>
+      <td>[Documentación de WireGuard de MikroTik](https://manual.mikrotik.com/docs/virtual-private-networks/wireguard/)</td>
     </tr>
   </tbody>
 </Table>
@@ -1793,7 +1793,8 @@ IPv4 funciona a través del túnel pero el tráfico IPv6 no fluye.
 
 <Code lang="routeros" title="Verificar reglas forward de IPv6">
 ```routeros
-/ipv6 firewall filter print where chain=forward and interface~"wg_devices"
+/ipv6 firewall filter print where chain=forward and in-interface=wg_devices
+/ipv6 firewall filter print where chain=forward and out-interface=wg_devices
 # Need at minimum:
 #   accept in-interface=wg_devices (outbound)
 #   accept connection-state=established,related out-interface=wg_devices (return)
@@ -1914,8 +1915,8 @@ Referencia rápida de comandos comunes de diagnóstico en RouterOS relacionados 
 # View firewall rule hit counters (useful to find rules that never match)
 /ip firewall filter print stats where comment~"WireGuard"
 
-# Check if the port is listening
-/tool netwatch print where host=127.0.0.1 and port=53537
+# Check that the interface is running (R flag) and its listen-port
+/interface wireguard print where name=wg_devices
 ```
 </Code>
 

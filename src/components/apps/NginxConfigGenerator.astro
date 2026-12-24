@@ -1091,6 +1091,48 @@ const i18n = {
     var I1 = "    ";
     var I2 = "        ";
 
+    /** Sends a blocked request to the tarpit location. */
+    function pushTarpitJump(lines) {
+      lines.push(I2 + "error_page 418 = @tarpit;");
+      lines.push(I2 + "return 418;");
+    }
+
+    /**
+     * The slow answer: 128 copies of the 32 hex digits of $request_id, 4096
+     * bytes. It needs a body because limit_rate has nothing to slow down in a
+     * "return 444", and no compression because the limit counts the bytes
+     * after it.
+     */
+    function pushTarpitLocation(lines, brotli) {
+      lines.push(
+        I1 + "# Tarpit: 4 KB at 10 bytes/s, over 5 minutes a request.",
+      );
+      lines.push(
+        I1 + "# Each one holds a connection: mind worker_connections.",
+      );
+      lines.push(I1 + "location @tarpit {");
+      lines.push(I2 + "types { }");
+      lines.push(I2 + "default_type application/octet-stream;");
+      lines.push(I2 + "gzip off;");
+      if (brotli) lines.push(I2 + "brotli off;");
+      lines.push(I2 + "limit_rate_after 1k;  # headers go out at once");
+      lines.push(I2 + "limit_rate 10;  # bytes per second");
+      lines.push(I2 + 'set $tarpit_fill "' + "$request_id".repeat(8) + '";');
+      lines.push(I2 + 'return 200 "' + "$tarpit_fill".repeat(16) + '";');
+      lines.push(I1 + "}");
+    }
+
+    /** proxy_pass and the request headers every proxied location needs. */
+    function pushProxyPass(lines, upName) {
+      lines.push(I2 + "proxy_pass http://" + upName + ";");
+      lines.push(I2 + "proxy_set_header Host $host;");
+      lines.push(I2 + "proxy_set_header X-Real-IP $remote_addr;");
+      lines.push(
+        I2 + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+      );
+      lines.push(I2 + "proxy_set_header X-Forwarded-Proto $scheme;");
+    }
+
     function generate() {
       var lines = [];
       var domain = domainInput.value.trim() || "example.com";
@@ -1118,15 +1160,6 @@ const i18n = {
           "limit_req_zone $binary_remote_addr zone=req_limit:10m rate=" +
             rate +
             "r/s;",
-        );
-        lines.push("");
-      }
-
-      // Tarpit zone
-      if (hasTarpit) {
-        lines.push("# Place in http {} context: tarpit rate limiter");
-        lines.push(
-          "limit_req_zone $binary_remote_addr zone=tarpit:10m rate=1r/m;",
         );
         lines.push("");
       }
@@ -1486,9 +1519,7 @@ const i18n = {
         );
         lines.push(I1 + "location ~ /\\.(?!well-known) {");
         if (hasTarpit) {
-          lines.push(I2 + "limit_req zone=tarpit burst=1 nodelay;");
-          lines.push(I2 + "limit_rate 50;  # bytes/sec, slow tarpit response");
-          lines.push(I2 + "return 444;");
+          pushTarpitJump(lines);
         } else {
           lines.push(I2 + "deny all;");
           lines.push(I2 + "return 404;");
@@ -1500,20 +1531,23 @@ const i18n = {
       // Block common exploit paths
       if (blockExploitsCheck.checked) {
         lines.push(I1 + "# Block common exploit / scanner paths");
+        // The (/|$) ends the match at a path segment: without it, admin also
+        // caught /administration and mysql caught /mysql-tuning-guide.
         lines.push(
           I1 +
-            "location ~* ^/(wp-admin|wp-login|wp-content|wp-includes|xmlrpc\\.php|phpmyadmin|myadmin|mysql|admin|administrator|cgi-bin) {",
+            "location ~* ^/(wp-admin|wp-login\\.php|wp-content|wp-includes|xmlrpc\\.php|phpmyadmin|myadmin|mysql|admin|administrator|cgi-bin)(/|$) {",
         );
         if (hasTarpit) {
-          lines.push(I2 + "limit_req zone=tarpit burst=1 nodelay;");
-          lines.push(
-            I2 + "limit_rate 50;  # bytes/sec, waste attacker resources",
-          );
-          lines.push(I2 + "return 444;");
+          pushTarpitJump(lines);
         } else {
           lines.push(I2 + "return 444;");
         }
         lines.push(I1 + "}");
+        lines.push("");
+      }
+
+      if (hasTarpit) {
+        pushTarpitLocation(lines, brotliCheck.checked);
         lines.push("");
       }
 
@@ -1544,13 +1578,7 @@ const i18n = {
           lines.push("");
         }
 
-        lines.push(I2 + "proxy_pass http://" + upName + ";");
-        lines.push(I2 + "proxy_set_header Host $host;");
-        lines.push(I2 + "proxy_set_header X-Real-IP $remote_addr;");
-        lines.push(
-          I2 + "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
-        );
-        lines.push(I2 + "proxy_set_header X-Forwarded-Proto $scheme;");
+        pushProxyPass(lines, upName);
 
         if (keepaliveCheck.checked && !wsCheck.checked) {
           lines.push("");
@@ -1624,10 +1652,25 @@ const i18n = {
             "location ~* \\.(js|css|png|jpg|jpeg|gif|ico|svg|woff2?|ttf|otf|webp|avif)$ {",
         );
         if (proxy) {
-          lines.push(I2 + "proxy_pass http://" + upName + ";");
+          // nginx passes down none of the proxy settings of "location /", so
+          // this location has to state its own.
+          pushProxyPass(lines, upName);
+          if (keepaliveCheck.checked) {
+            lines.push(I2 + "proxy_http_version 1.1;");
+            lines.push(I2 + 'proxy_set_header Connection "";');
+          }
+          if (sslEarlyCheck.checked && ssl) {
+            lines.push(I2 + "proxy_set_header Early-Data $ssl_early_data;");
+          }
+        }
+        // "expires" writes Cache-Control: max-age by itself. An add_header
+        // here would cancel every header inherited from the server block.
+        if (hasSecHeaders || (ssl && http3Check.checked)) {
+          lines.push(
+            I2 + "# add_header here would drop the headers of the server block",
+          );
         }
         lines.push(I2 + "expires 30d;");
-        lines.push(I2 + 'add_header Cache-Control "public, immutable";');
         lines.push(I2 + "access_log off;");
         lines.push(I1 + "}");
       }

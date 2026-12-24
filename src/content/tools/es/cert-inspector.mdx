@@ -21,7 +21,7 @@ faq:
   - question: "¿Puedo inspeccionar un certificado privado o interno?"
     answer: "Sí. Pega los datos codificados en PEM directamente en lugar de buscar el dominio. La búsqueda consulta APIs públicas de logs de Certificate Transparency (Cert Spotter, crt.sh), nunca el propio host, así que solo encuentra certificados registrados públicamente."
   - question: "¿Qué comprueba la evaluación de seguridad?"
-    answer: "La evaluación de seguridad del Inspector de Certificados comprueba la fortaleza de la clave, el algoritmo de firma, la duración de la validez y el cumplimiento de Certificate Transparency (SCT), señalando claves débiles, algoritmos obsoletos y periodos de validez demasiado largos."
+    answer: "La evaluación de seguridad del Inspector de Certificados comprueba la fortaleza de la clave, el algoritmo de firma, la duración de la validez y el cumplimiento de Certificate Transparency (SCT), señalando claves débiles, algoritmos obsoletos y periodos de validez demasiado largos. El límite de validez es el máximo del CA/Browser Forum vigente en la fecha de inicio del certificado: 398 días desde el 1 de septiembre de 2020, 200 días desde el 15 de marzo de 2026, 100 días desde el 15 de marzo de 2027 y 47 días desde el 15 de marzo de 2029. No se aplica a los certificados de CA ni a los emitidos antes del 1 de septiembre de 2020."
   - question: "¿Qué es un Subject Alternative Name (SAN)?"
     answer: "Un SAN enumera todos los nombres de host, IPs, correos o URIs para los que el certificado es válido. Los navegadores modernos ignoran el Common Name y comparan el host solicitado con las entradas SAN, por lo que un SAN ausente provoca errores de confianza."
   - question: "¿Cómo inspecciono un certificado sin esta herramienta?"
@@ -53,8 +53,8 @@ import {
 <h3>¿Qué información muestra?</h3>
 <ul>
   <li>
-    <strong>Estado de validez</strong>: válido, próximo a expirar o expirado,
-    con días restantes
+    <strong>Estado de validez</strong>: válido, próximo a expirar, expirado o
+    aún no válido, con días restantes
   </li>
   <li>
     <strong>Sujeto y emisor</strong>: nombres distinguidos con desglose de CN,
@@ -93,7 +93,8 @@ import {
   <li>
     Introduce un dominio o una URL y haz clic en <strong>Obtener</strong> para
     encontrar su certificado en los logs de Certificate Transparency, o pega
-    datos PEM directamente
+    datos PEM directamente (de una cadena completa solo se inspecciona el primer
+    certificado)
   </li>
   <li>
     Haz clic en <strong>Inspeccionar certificado</strong> para decodificar y

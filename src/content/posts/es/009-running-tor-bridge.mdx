@@ -23,9 +23,9 @@ faq:
   - question: "¿Cuál es la diferencia entre obfs4 y WebTunnel?"
     answer: "obfs4 hace que el tráfico de Tor parezca bytes aleatorios para resistir el fingerprinting por DPI y es fácil de configurar; WebTunnel disfraza el tráfico como navegación HTTPS/WebSocket corriente, lo que lo hace casi imposible de bloquear a costa de necesitar un servidor web y un dominio. Ejecutar ambos en un mismo servidor ofrece dos métodos de evasión distintos a la vez."
   - question: "¿Por qué ORPort debe usar 0.0.0.0 en lugar de 127.0.0.1 detrás de NAT?"
-    answer: "Tor hace un autotest de accesibilidad que comprueba que el ORPort sea alcanzable desde Internet, y vincularlo a localhost (127.0.0.1) hace que ese autotest falle. Detrás de un router debes usar ORPort 0.0.0.0:9001 (o tu IP de LAN) y reenviar el puerto 9001 desde el router."
+    answer: "Tor hace un autotest de accesibilidad que comprueba que el ORPort sea alcanzable desde Internet, y vincularlo a localhost (127.0.0.1) hace que ese autotest falle. En un bridge con obfs4 detrás de un router, usa ORPort 0.0.0.0 (o tu IP de LAN) con un puerto que elijas tú, que no sea el 9001, porque los censores pueden estar buscándolo, y reenvía ese puerto. La excepción es un bridge que solo ejecuta WebTunnel: la guía del Proyecto Tor le pone ORPort 127.0.0.1:auto con AssumeReachable 1, que omite el autotest."
   - question: "¿Qué puertos necesito reenviar para un bridge de Tor?"
-    answer: "Reenvía TCP 9001 (ORPort, siempre requerido), TCP 4443 (obfs4, si ejecutas obfs4) y TCP 443 (HTTPS para WebTunnel vía Nginx, si ejecutas WebTunnel). Las direcciones IPv6 son globalmente enrutables, así que necesitan reglas de firewall que permitan el tráfico en lugar de reenvío de puertos."
+    answer: "Reenvía el puerto TCP que elegiste para el ORPort (necesario salvo que el bridge solo ejecute WebTunnel), TCP 4443 (obfs4, si ejecutas obfs4) y TCP 443 (HTTPS para WebTunnel vía Nginx, si ejecutas WebTunnel). Las direcciones IPv6 son globalmente enrutables, así que necesitan reglas de firewall que permitan el tráfico en lugar de reenvío de puertos."
   - question: "¿Por qué la ruta secreta de WebTunnel devuelve un error 502 con curl?"
     answer: "Un error 502 Bad Gateway al hacer curl a la ruta secreta es el comportamiento esperado, porque WebTunnel necesita un handshake completo del protocolo WebSocket/WebTunnel que un simple GET HTTP no puede completar. Si los clientes de Tor consiguen conectarse, todo funciona correctamente."
   - question: "¿Cuánto tarda mi bridge en obtener flags de relé y conexiones de clientes?"
@@ -59,20 +59,20 @@ howto:
     - name: "Instalar Tor del repositorio oficial"
       text: "Añade la clave GPG y el repositorio APT del Proyecto Tor, luego instala tor, deb.torproject.org-keyring y obfs4proxy. Los paquetes de distribución suelen estar desactualizados, así que usa siempre el repositorio oficial."
       anchor: "paso-1-instalar-tor-del-repositorio-oficial"
-    - name: "Compilar e instalar el servidor WebTunnel"
-      text: "Instala Go, clona el código fuente de WebTunnel y compila el binario webtunnel-server en /usr/local/bin. El binario aún no está empaquetado para Debian, así que hay que compilarlo desde el código fuente."
+    - name: "Instalar el servidor WebTunnel"
+      text: "Instala el paquete webtunnel del repositorio APT del Proyecto Tor, que trae /usr/bin/webtunnel-server. Si no hay paquete para tu sistema, compila el binario desde el código fuente con Go."
       anchor: "paso-2-instalar-webtunnel-opcional-pero-recomendado"
     - name: "Configurar el bridge de Tor en torrc"
-      text: "Haz una copia de seguridad de /etc/tor/torrc y establece BridgeRelay 1, ORPort 0.0.0.0:9001 y los plugins de transporte obfs4 y WebTunnel. Genera una ruta secreta de URL de 24 caracteres para WebTunnel."
+      text: "Haz una copia de seguridad de /etc/tor/torrc y establece BridgeRelay 1, un ORPort en 0.0.0.0 con un puerto que elijas tú (no el 9001) y los plugins de transporte obfs4 y WebTunnel. Genera una ruta secreta de URL de 24 caracteres para WebTunnel."
       anchor: "paso-3-configurar-tu-bridge-de-tor"
     - name: "Configurar Nginx para el camuflaje de WebTunnel"
       text: "Crea un sitio web de camuflaje simple, obtén un certificado TLS de Let's Encrypt y añade un bloque de servidor Nginx que haga proxy inverso de la ruta secreta al puerto local de WebTunnel con cabeceras de actualización WebSocket."
       anchor: "paso-4-configurar-nginx-para-camuflaje-webtunnel"
     - name: "Configurar el reenvío de puertos y el firewall"
-      text: "Reenvía TCP 9001, 4443 y 443 desde el router al servidor y permítelos en UFW o iptables. IPv6 necesita reglas de firewall que permitan el tráfico en lugar de reenvío NAT."
+      text: "Reenvía tu ORPort, el 4443 y el 443 (todos TCP) desde el router al servidor y permítelos en UFW o iptables. IPv6 necesita reglas de firewall que permitan el tráfico en lugar de reenvío NAT."
       anchor: "paso-5-configurar-el-reenvío-de-puertos"
-    - name: "Permitir obfs4proxy en AppArmor"
-      text: "En Debian/Ubuntu, pon el perfil de obfs4proxy en modo complain o añade una regla de permiso explícita para que AppArmor no bloquee la ejecución."
+    - name: "Permitir webtunnel-server en AppArmor"
+      text: "En Debian/Ubuntu, añade la regla '/usr/bin/webtunnel-server Pix,' a /etc/apparmor.d/local/system_tor y recarga el perfil, para que AppArmor deje a Tor arrancar WebTunnel. obfs4proxy ya está permitido."
       anchor: "paso-6-configuración-de-apparmor"
     - name: "Iniciar el bridge y verificar que funciona"
       text: "Reinicia Tor, mira los logs para confirmar que el bootstrap y el autotest del ORPort han ido bien, comprueba que tor, obfs4proxy y webtunnel-server están en ejecución y en escucha, y recupera la huella digital del bridge."
@@ -114,7 +114,7 @@ Esta guía te enseñará todo lo que necesitas saber sobre la red Tor, el enruta
 - **Un mismo puente puede ejecutar obfs4 y WebTunnel a la vez**, y merece la pena porque fallan en sitios distintos: obfs4 aleatoriza el tráfico para que no se parezca a ningún protocolo, mientras que WebTunnel se esconde dentro de HTTPS normal en el puerto 443 y sobrevive a los censores que bloquean de plano todo el tráfico "inclasificable".
 - **Nginx es lo que hace creíble a WebTunnel.** Se pone delante del puente en el 443 y sirve un sitio web real en todas las rutas salvo la secreta, así que un censor que sondee el host ve una web normal en vez de un endpoint que responde raro.
 - **Los flags del consenso tardan días, no minutos.** Running y Valid llegan en menos de una hora; Stable y Guard tardaron alrededor de una semana en este despliegue. Se puntúan a partir de un tiempo medio entre fallos ponderado y, en el caso de Guard, también de ancho de banda y familiaridad, no de un contador de uptime, así que un puente que se reinicia cada dos días no deja de reiniciar la evidencia con la que se puntúan, y puede que no llegue a obtenerlos.
-- **Detrás de NAT hay que reenviar los TCP 9001, 4443 y 443** (ORPort, obfs4 y WebTunnel respectivamente) y abrirlos en el firewall del host; el autotest del ORPort falla en silencio si el router no lo hace.
+- **Detrás de NAT hay que reenviar tres puertos TCP**: el ORPort que elijas (no el 9001, que los censores pueden estar buscando), el 4443 para obfs4 y el 443 para WebTunnel. Ábrelos también en el firewall del host; el autotest del ORPort falla en silencio si el router no lo hace.
 - **Dile a tu IDS que deje en paz a los clientes de Tor.** CrowdSec ve muchas conexiones desde muchas direcciones y banea a usuarios legítimos si no se excluyen los puertos del puente.
 - **Todo corre bajo systemd**, así que el stack vuelve solo tras un reinicio, que es justo lo que exigen los flags basados en uptime.
 </TLDRSummary>
@@ -157,11 +157,11 @@ Los [orígenes de Tor](https://www.onion-router.net/History.html) se remontan a 
 <Mermaid caption="Enrutamiento onion: tres capas de cifrado a través de tres relés" maxWidth="800px" ariaLabel="Diagrama que muestra cómo viajan los datos por un circuito Tor: el cliente cifra los datos con tres capas (una por relé) y los envía a través de los relés guard, middle y exit. Cada relé quita una capa de cifrado. El guard conoce al usuario pero no el destino. El exit conoce el destino pero no al usuario.">
 ```mermaid-render
 sequenceDiagram
-    participant User
-    participant Guard as Guard Relay
-    participant Middle as Middle Relay
-    participant Exit as Exit Relay
-    participant Web as Destination
+    participant User as Usuario
+    participant Guard as Relé guard
+    participant Middle as Relé middle
+    participant Exit as Relé exit
+    participant Web as Destino
 
     Note over User: Cifra con 3 capas:<br/>Capa 3 (clave Guard)<br/>Capa 2 (clave Middle)<br/>Capa 1 (clave Exit)
 
@@ -206,7 +206,7 @@ Esto es lo que lo hace seguro:
 
 Detalles técnicos clave de la [construcción de circuitos](https://spec.torproject.org/tor-spec/creating-circuits.html) de Tor (ver también la [descripción general del sistema](https://tpo.pages.torproject.net/core/torspec/tor-spec/system-overview.html) en la especificación de Tor):
 
-- **Selección de la ruta del circuito**: el cliente elige los relés al azar y evita dos relés en la misma subred `/16` o en el mismo país, para ganar diversidad.
+- **Selección de la ruta del circuito**: el cliente elige los relés al azar y evita dos relés de la misma familia declarada o de la misma subred `/16` (`/32` en IPv6), para ganar [diversidad](https://spec.torproject.org/path-spec/path-selection-constraints.html).
 - **Intercambio de claves**: cada salto usa un **handshake ntor** (basado en Curve25519) para establecer un secreto compartido, con lo que se obtiene forward secrecy.
 - **Celdas de tamaño fijo**: dentro de Tor todo se transmite en **celdas de 512 bytes**, lo que impide el análisis de tráfico por tamaño de paquete.
 - **Rotación de circuitos**: los circuitos se rotan cada **10 minutos** aproximadamente, para acotar la ventana de los ataques de correlación de tráfico.
@@ -363,7 +363,7 @@ En esta guía configuraremos **obfs4 y WebTunnel** en el mismo servidor, para ma
 
 ### Requisitos de red
 - Poder **reenviar puertos** desde tu router (o usar un VPS con IP pública directa)
-- Puertos **9001** (ORPort), **4443** (obfs4) y **443** (HTTPS de Nginx, si sirves WebTunnel) accesibles desde internet
+- El puerto TCP que elijas para el **ORPort**, más el **4443** (obfs4) y el **443** (HTTPS de Nginx, si sirves WebTunnel) accesibles desde internet
 - Puerto **443** (HTTPS) si ejecutas WebTunnel
 </Prerequisite>
 
@@ -452,60 +452,61 @@ obfs4proxy-0.0.14
 
 WebTunnel es un pluggable transport más reciente que disfraza las conexiones de Tor como tráfico HTTPS normal. A diferencia de obfs4 (que parece datos aleatorios), WebTunnel usa de verdad upgrades de WebSocket sobre HTTPS, lo que lo hace **casi indistinguible de la navegación web legítima**. El Proyecto Tor publica [instrucciones de configuración oficiales](https://community.torproject.org/relay/setup/webtunnel/) y una guía para [compilarlo desde el código fuente](https://community.torproject.org/relay/setup/webtunnel/source/).
 
-<Callout type="info" title="¿Por qué compilar desde el código fuente?">
-A día de hoy, el binario `webtunnel-server` todavía no está disponible como paquete Debian. El Proyecto Tor lo distribuye como código fuente en Go, que hay que compilar, o como imagen Docker. Aquí lo compilamos para tener una instalación nativa.
+<Callout type="info" title="¿Paquete o código fuente?">
+El repositorio APT del Proyecto Tor, el que añade el Paso 1, ya tiene un paquete `webtunnel`, así que no hace falta compilar nada: instala `/usr/bin/webtunnel-server`, y `apt` lo actualiza junto con Tor. En diciembre de 2026 está publicado para Debian 12 y 13 y para Ubuntu 22.04, 24.04 y 26.04, en amd64 y arm64. Si `apt` no encuentra el paquete `webtunnel` para tu sistema, compílalo desde el código fuente como se explica al final de este paso.
 </Callout>
 
-<StepByStep title="Compilar el servidor WebTunnel">
+<StepByStep title="Instalar el servidor WebTunnel">
 <li>
 
-**Instalar Go** (si aún no está instalado)
+**Instala el paquete**
 
-<TerminalCommand ariaLabel="Instalar lenguaje de programación Go">
+<TerminalCommand ariaLabel="Instalar el paquete de WebTunnel">
 ```bash
-sudo apt install -y golang-go
-```
-</TerminalCommand>
-
-Comprueba que tienes Go 1.21 o superior, que es lo que pide WebTunnel. Ojo si sigues en
-Debian 12: su paquete `golang-go` es Go 1.19 y no llega, así que ahí hay que tirar de
-`bookworm-backports` o del tarball oficial. Debian 13 trae 1.24 y sirve tal cual:
-
-<TerminalCommand ariaLabel="Comprobar la versión de Go">
-```bash
-go version
+sudo apt install -y webtunnel
 ```
 </TerminalCommand>
 
 </li>
 <li>
 
-**Clonar y compilar WebTunnel**
+**Comprueba el binario**
+
+<TerminalCommand ariaLabel="Comprobar el binario del servidor WebTunnel">
+```bash
+/usr/bin/webtunnel-server 2>&1 | head -1
+```
+</TerminalCommand>
+
+<TerminalOutput title="Salida esperada">
+```
+ENV-ERROR no TOR_PT_MANAGED_TRANSPORT_VER environment variable
+```
+</TerminalOutput>
+
+Ese mensaje es normal: el binario está y se ejecuta, pero está pensado para que lo arranque Tor, no para lanzarlo a mano.
+
+</li>
+</StepByStep>
+
+<Collapsible title="Alternativa: compilar WebTunnel desde el código fuente">
+
+El [`go.mod`](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/webtunnel/-/blob/v0.0.7/go.mod) de WebTunnel pide Go 1.18 o superior, así que sirven tanto el paquete `golang-go` de Debian 12 (Go 1.19) como el de Debian 13 (Go 1.24):
 
 <TerminalCommand ariaLabel="Clonar y compilar WebTunnel desde su código fuente">
 ```bash
+sudo apt install -y golang-go git
 cd /tmp
 git clone https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/webtunnel.git
 cd webtunnel/main/server
 go build -o webtunnel-server .
-sudo cp webtunnel-server /usr/local/bin/
-sudo chmod +x /usr/local/bin/webtunnel-server
+sudo install -m 755 webtunnel-server /usr/local/bin/
 ```
 </TerminalCommand>
 
-</li>
-<li>
+Si lo compilas, escribe `/usr/local/bin/webtunnel-server` donde esta guía dice `/usr/bin/webtunnel-server`: en `torrc` (Paso 3) y en la regla de AppArmor (Paso 6). `apt` no actualizará esa copia, así que te tocará volver a compilarla con cada versión nueva.
 
-**Comprobar el binario**
-
-<TerminalCommand ariaLabel="Comprobar el binario del servidor WebTunnel">
-```bash
-/usr/local/bin/webtunnel-server --help 2>&1 | head -5
-```
-</TerminalCommand>
-
-</li>
-</StepByStep>
+</Collapsible>
 
 ---
 
@@ -519,6 +520,16 @@ Haz una copia de seguridad de la configuración original antes de tocar nada:
 <TerminalCommand ariaLabel="Copia de seguridad del fichero torrc original">
 ```bash
 sudo cp /etc/tor/torrc /etc/tor/torrc.backup
+```
+</TerminalCommand>
+</Callout>
+
+<Callout type="warning" title="Elige tu propio ORPort, y que no sea el 9001">
+Donde esta guía dice `YOUR_ORPORT`, pon un puerto TCP libre que elijas tú, el mismo en `torrc`, en el router y en el firewall. No uses el 9001: la [guía de bridges para Debian y Ubuntu](https://community.torproject.org/relay/setup/bridge/debian-ubuntu/) del Proyecto Tor dice que se evite, porque se asocia habitualmente con Tor y los censores pueden estar escaneando Internet en busca de ese puerto. El puerto de obfs4 también lo eliges tú, siempre que no sea el 9001 ni el del ORPort; el 4443 es solo el ejemplo que se usa aquí. Para sacar uno al azar:
+
+<TerminalCommand ariaLabel="Elegir un número de puerto al azar">
+```bash
+shuf -i 10000-32767 -n 1
 ```
 </TerminalCommand>
 </Callout>
@@ -547,8 +558,9 @@ PublishServerDescriptor bridge     # Publish to BridgeDB (not public directory)
 
 # --- ORPort: IPv4 (NAT from router) + IPv6 (direct, global) ---
 # IMPORTANT: Use 0.0.0.0 for NAT environments, not 127.0.0.1
-ORPort 0.0.0.0:9001
-ORPort [YOUR_IPV6_ADDRESS]:9001
+# YOUR_ORPORT: a port of your choice, but not 9001
+ORPort 0.0.0.0:YOUR_ORPORT
+ORPort [YOUR_IPV6_ADDRESS]:YOUR_ORPORT
 ExtORPort auto
 
 # --- Contact & Identity ---
@@ -562,7 +574,7 @@ ServerTransportListenAddr obfs4 0.0.0.0:4443
 
 # --- WebTunnel Transport ---
 # Listens locally; Nginx reverse-proxies HTTPS to it
-ServerTransportPlugin webtunnel exec /usr/local/bin/webtunnel-server
+ServerTransportPlugin webtunnel exec /usr/bin/webtunnel-server
 ServerTransportListenAddr webtunnel 127.0.0.1:15000
 ServerTransportOptions webtunnel url=https://YOUR-DOMAIN/YOUR-SECRET-PATH
 
@@ -597,8 +609,8 @@ Repasemos las secciones críticas:
   title="Opciones de configuración clave, explicadas"
   items={[
     { key: "BridgeRelay 1", value: "Modo bridge", description: "Le dice a Tor que es un bridge, no un relé público. Los bridges no figuran en el directorio público de Tor." },
-    { key: "ORPort 0.0.0.0:9001", value: "Onion Router Port (IPv4)", description: "El puerto que Tor usa para comunicarse con otros relés. Usa 0.0.0.0 (no 127.0.0.1) si estás detrás de NAT: Tor necesita escuchar en todas las interfaces para que el autotest pase." },
-    { key: "ORPort [IPv6]:9001", value: "Onion Router Port (IPv6)", description: "Si tu servidor tiene una dirección IPv6 global, añade una segunda línea ORPort con ella. Las direcciones IPv6 son enrutables globalmente: no hace falta NAT ni reenvío de puertos, solo reglas de firewall." },
+    { key: "ORPort 0.0.0.0:YOUR_ORPORT", value: "Onion Router Port (IPv4)", description: "El puerto que Tor usa para comunicarse con otros relés. Usa 0.0.0.0 (no 127.0.0.1) si estás detrás de NAT: Tor necesita escuchar en todas las interfaces para que el autotest pase." },
+    { key: "ORPort [IPv6]:YOUR_ORPORT", value: "Onion Router Port (IPv6)", description: "Si tu servidor tiene una dirección IPv6 global, añade una segunda línea ORPort con ella. Las direcciones IPv6 son enrutables globalmente: no hace falta NAT ni reenvío de puertos, solo reglas de firewall." },
     { key: "ExtORPort auto", value: "Extended ORPort", description: "Canal de comunicación interno entre Tor y los pluggable transports. Con 'auto', Tor elige un puerto local al azar." },
     { key: "ServerTransportListenAddr obfs4", value: "Dirección de escucha de obfs4", description: "El puerto donde obfs4proxy espera las conexiones ofuscadas entrantes. Tiene que ser alcanzable desde Internet." },
     { key: "ServerTransportListenAddr webtunnel", value: "Dirección de escucha de WebTunnel", description: "Escucha solo en 127.0.0.1 porque Nginx gestiona el HTTPS público y hace de proxy inverso hacia este puerto." },
@@ -611,7 +623,9 @@ Repasemos las secciones críticas:
 />
 
 <Callout type="error" title="Crítico: ORPort detrás de NAT">
-Si tu servidor está detrás de un router (NAT), usar `ORPort 127.0.0.1:auto` **hará fallar** el autotest de accesibilidad. Tor necesita comprobar que su ORPort es accesible desde Internet, y escuchar solo en localhost se lo impide. Usa siempre `ORPort 0.0.0.0:9001` (o la IP concreta de tu LAN) y reenvía el puerto 9001 desde el router.
+Si tu servidor está detrás de un router (NAT), usar `ORPort 127.0.0.1:auto` **hará fallar** el autotest de accesibilidad. Tor necesita comprobar que su ORPort es accesible desde Internet, y escuchar solo en localhost se lo impide. El bridge de esta guía también ejecuta obfs4, así que usa `ORPort 0.0.0.0:YOUR_ORPORT` (o la IP concreta de tu LAN) y reenvía ese puerto desde el router.
+
+La excepción es un bridge que **solo ejecuta WebTunnel**. Sus clientes entran por tu servidor web, así que la [guía de WebTunnel](https://community.torproject.org/relay/setup/webtunnel/source/) del Proyecto Tor pone `ORPort 127.0.0.1:auto` junto con `AssumeReachable 1`, que omite el autotest, y no hay ningún ORPort que reenviar.
 </Callout>
 
 <Callout type="tip" title="Dual-Stack: IPv4 + IPv6">
@@ -626,10 +640,10 @@ ip -6 addr show scope global | grep inet6
 Usa la dirección (sin el prefijo `/64`) en tu `torrc`:
 
 ```ini
-ORPort [2001:db8::1]:9001
+ORPort [2001:db8::1]:YOUR_ORPORT
 ```
 
-A diferencia de IPv4, las direcciones IPv6 son **enrutables globalmente**: no hace falta NAT ni redirección de puertos. Solo necesitas que tu firewall permita TCP entrante al puerto 9001 en esa dirección.
+A diferencia de IPv4, las direcciones IPv6 son **enrutables globalmente**: no hace falta NAT ni redirección de puertos. Solo necesitas que tu firewall permita TCP entrante a ese puerto en esa dirección.
 </Callout>
 
 ### Generar la ruta secreta de WebTunnel
@@ -841,10 +855,10 @@ Si tu servidor está detrás de un router (lo habitual en instalaciones domésti
   </thead>
   <tbody>
     <tr>
-      <td>**9001**</td>
+      <td>**Tu ORPort**</td>
       <td>TCP</td>
       <td>ORPort: comunicación entre relés</td>
-      <td>Sí (siempre)</td>
+      <td>Sí (salvo en un bridge solo con WebTunnel)</td>
     </tr>
     <tr>
       <td>**4443**</td>
@@ -877,7 +891,7 @@ Los pasos exactos dependen de tu router. El proceso general es este:
 <li>
 
 **Crea reglas para cada puerto:**
-- **Puerto externo**: 9001 → **IP interna**: la IP de LAN de tu servidor → **Puerto interno**: 9001
+- **Puerto externo**: tu ORPort → **IP interna**: la IP de LAN de tu servidor → **Puerto interno**: tu ORPort
 - **Puerto externo**: 4443 → **IP interna**: la IP de LAN de tu servidor → **Puerto interno**: 4443
 - **Puerto externo**: 443 → **IP interna**: la IP de LAN de tu servidor → **Puerto interno**: 443 (si no está ya reenviado)
 
@@ -895,7 +909,7 @@ Si usas UFW (Uncomplicated Firewall) en tu servidor:
 
 <TerminalCommand ariaLabel="Configurar UFW para los puertos del puente Tor">
 ```bash
-sudo ufw allow 9001/tcp comment "Tor ORPort"
+sudo ufw allow YOUR_ORPORT/tcp comment "Tor ORPort"
 sudo ufw allow 4443/tcp comment "Tor obfs4 Bridge"
 # Port 443 is likely already open if you run Nginx
 sudo ufw allow 443/tcp comment "HTTPS"
@@ -907,7 +921,7 @@ Si usas `iptables` directamente:
 
 <TerminalCommand ariaLabel="Configurar iptables para los puertos del puente Tor">
 ```bash
-sudo iptables -A INPUT -p tcp --dport 9001 -j ACCEPT
+sudo iptables -A INPUT -p tcp --dport YOUR_ORPORT -j ACCEPT
 sudo iptables -A INPUT -p tcp --dport 4443 -j ACCEPT
 sudo iptables -A INPUT -p tcp --dport 443 -j ACCEPT
 ```
@@ -921,7 +935,7 @@ A diferencia de IPv4, las direcciones IPv6 son **enrutables globalmente**: no ha
 2. **Permitir los puertos en el firewall IPv6 del router**: casi todos los routers llevan un firewall IPv6 aparte que bloquea por defecto todo el tráfico entrante
 
 <Callout type="warning" title="El firewall IPv6 del router">
-Casi todos los routers **bloquean todo el tráfico IPv6 entrante** por defecto (a diferencia de IPv4, donde el "firewall" lo hace el propio NAT). Tienes que crear **reglas de permiso** explícitas en el firewall IPv6 del router para los puertos TCP 9001 y 4443; sin ellas nada llega a la dirección IPv6 de tu servidor. No hace falta NAT de destino: bastan reglas de aceptación en el firewall.
+Casi todos los routers **bloquean todo el tráfico IPv6 entrante** por defecto (a diferencia de IPv4, donde el "firewall" lo hace el propio NAT). Tienes que crear **reglas de permiso** explícitas en el firewall IPv6 del router para tu ORPort y el 4443 (TCP); sin ellas nada llega a la dirección IPv6 de tu servidor. No hace falta NAT de destino: bastan reglas de aceptación en el firewall.
 </Callout>
 
 <TerminalCommand ariaLabel="Comprobar las reglas del firewall IPv6">
@@ -930,10 +944,10 @@ Casi todos los routers **bloquean todo el tráfico IPv6 entrante** por defecto (
 ip -6 addr show scope global | grep inet6
 
 # Verify IPv6 firewall rules on the server
-sudo ip6tables -L INPUT -n | grep -E "9001|4443"
+sudo ip6tables -L INPUT -n | grep -E "YOUR_ORPORT|4443"
 
 # Test IPv6 reachability from another machine
-nc -6zv YOUR_IPV6_ADDRESS 9001
+nc -6zv YOUR_IPV6_ADDRESS YOUR_ORPORT
 ```
 </TerminalCommand>
 
@@ -941,21 +955,23 @@ nc -6zv YOUR_IPV6_ADDRESS 9001
 
 ## Paso 6: configuración de AppArmor
 
-En sistemas Debian/Ubuntu, AppArmor puede restringir lo que Tor y obfs4proxy tienen permitido hacer. Hay que asegurarse de que el perfil de obfs4proxy permite la ejecución:
+En Debian y Ubuntu, el paquete `tor` ejecuta el demonio bajo un perfil de AppArmor, `system_tor`, que solo le deja ejecutar los programas que enumera. `obfs4proxy` ya está en esa lista. `webtunnel-server` no, así que sin una regla propia AppArmor impide que Tor lo arranque y la mitad WebTunnel del bridge nunca llega a funcionar:
 
-<TerminalCommand ariaLabel="Configurar AppArmor para obfs4proxy">
+<TerminalCommand ariaLabel="Permitir webtunnel-server en el perfil de AppArmor de Tor">
 ```bash
-# Check if the profile exists
-sudo aa-status 2>/dev/null | grep obfs4proxy
+# obfs4proxy is already allowed by the tor package
+grep obfs4proxy /etc/apparmor.d/abstractions/tor
 
-# If restricted, set to complain mode
-sudo aa-complain /usr/bin/obfs4proxy 2>/dev/null
-
-# Or create an explicit allow rule
-echo "/usr/bin/obfs4proxy mr," | sudo tee -a /etc/apparmor.d/local/system_tor
+# Let Tor execute webtunnel-server too, then reload the profile
+echo "/usr/bin/webtunnel-server Pix," | sudo tee -a /etc/apparmor.d/local/system_tor
 sudo apparmor_parser -r /etc/apparmor.d/system_tor
+
+# Check: run the binary under Tor's profile
+sudo aa-exec -i -p system_tor -- /usr/bin/webtunnel-server
 ```
 </TerminalCommand>
+
+Si la última orden responde `ENV-ERROR no TOR_PT_MANAGED_TRANSPORT_VER environment variable`, el perfil deja ejecutar el binario. Si responde `Permission denied`, falta la regla o apunta a otra ruta.
 
 ---
 
@@ -996,7 +1012,7 @@ Bootstrapped 75% (enough_dirinfo): Loaded enough directory info to build circuit
 Bootstrapped 90% (ap_handshake_done): Handshake finished with a relay to build circuits
 Bootstrapped 95% (circuit_create): Establishing a Tor circuit
 Bootstrapped 100% (done): Done
-Self-testing indicates your ORPort 86.x.x.x:9001 is reachable from the outside. Excellent.
+Self-testing indicates your ORPort 86.x.x.x:YOUR_ORPORT is reachable from the outside. Excellent.
 Registered server transport 'obfs4' at '0.0.0.0:4443'
 Registered server transport 'webtunnel' at '127.0.0.1:15000'
 ```
@@ -1022,14 +1038,14 @@ Deberías ver tres procesos: `tor`, `obfs4proxy`, y `webtunnel-server`.
 
 <TerminalCommand ariaLabel="Comprobar los puertos en escucha del puente Tor">
 ```bash
-ss -tlnp | grep -E "(:443|9001|4443|15000|9051|9052)"
+ss -tlnp | grep -E "(:443|YOUR_ORPORT|4443|15000|9051|9052)"
 ```
 </TerminalCommand>
 
 <TerminalOutput title="Puertos que deberían estar en escucha">
 ```
 LISTEN  0  511    0.0.0.0:443    0.0.0.0:*  users:(("nginx",pid=...,fd=...))
-LISTEN  0  4096   0.0.0.0:9001   0.0.0.0:*  users:(("tor",pid=...,fd=...))
+LISTEN  0  4096   0.0.0.0:YOUR_ORPORT   0.0.0.0:*  users:(("tor",pid=...,fd=...))
 LISTEN  0  4096   0.0.0.0:4443   0.0.0.0:*  users:(("obfs4proxy",pid=...,fd=...))
 LISTEN  0  4096 127.0.0.1:15000  0.0.0.0:*  users:(("webtunnel-ser",pid=...,fd=...))
 LISTEN  0  4096 127.0.0.1:9051   0.0.0.0:*  users:(("tor",pid=...,fd=...))
@@ -1058,7 +1074,7 @@ Desde otra máquina (o con un comprobador de puertos online), comprueba que tus 
 <TerminalCommand ariaLabel="Probar la accesibilidad del ORPort desde otra máquina">
 ```bash
 # From another machine:
-nc -zv YOUR_PUBLIC_IP 9001
+nc -zv YOUR_PUBLIC_IP YOUR_ORPORT
 nc -zv YOUR_PUBLIC_IP 4443
 curl -I https://your-domain.com/
 ```
@@ -1218,11 +1234,11 @@ Inserta reglas ACCEPT para los puertos concretos de Tor **antes** de la CROWDSEC
 ```bash
 # IPv4
 sudo iptables -I INPUT 1 -p tcp --dport 4443 -j ACCEPT  # obfs4
-sudo iptables -I INPUT 1 -p tcp --dport 9001 -j ACCEPT  # ORPort
+sudo iptables -I INPUT 1 -p tcp --dport YOUR_ORPORT -j ACCEPT  # ORPort
 
 # IPv6
 sudo ip6tables -I INPUT 1 -p tcp --dport 4443 -j ACCEPT
-sudo ip6tables -I INPUT 1 -p tcp --dport 9001 -j ACCEPT
+sudo ip6tables -I INPUT 1 -p tcp --dport YOUR_ORPORT -j ACCEPT
 ```
 </TerminalCommand>
 
@@ -1313,15 +1329,15 @@ RemainAfterExit=yes
 ExecStart=/bin/sh -c '\
   iptables  -C INPUT -p tcp --dport 4443 -j ACCEPT 2>/dev/null || \
   iptables  -I INPUT 1 -p tcp --dport 4443 -j ACCEPT; \
-  iptables  -C INPUT -p tcp --dport 9001 -j ACCEPT 2>/dev/null || \
-  iptables  -I INPUT 1 -p tcp --dport 9001 -j ACCEPT'
+  iptables  -C INPUT -p tcp --dport YOUR_ORPORT -j ACCEPT 2>/dev/null || \
+  iptables  -I INPUT 1 -p tcp --dport YOUR_ORPORT -j ACCEPT'
 
 # IPv6: Same rules
 ExecStart=/bin/sh -c '\
   ip6tables -C INPUT -p tcp --dport 4443 -j ACCEPT 2>/dev/null || \
   ip6tables -I INPUT 1 -p tcp --dport 4443 -j ACCEPT; \
-  ip6tables -C INPUT -p tcp --dport 9001 -j ACCEPT 2>/dev/null || \
-  ip6tables -I INPUT 1 -p tcp --dport 9001 -j ACCEPT'
+  ip6tables -C INPUT -p tcp --dport YOUR_ORPORT -j ACCEPT 2>/dev/null || \
+  ip6tables -I INPUT 1 -p tcp --dport YOUR_ORPORT -j ACCEPT'
 
 [Install]
 WantedBy=multi-user.target
@@ -1346,18 +1362,18 @@ Esta es la arquitectura completa de lo que has montado:
 <Mermaid caption="Arquitectura completa del puente Tor (dual-stack IPv4 + IPv6)" maxWidth="900px" ariaLabel="Diagrama de arquitectura del puente Tor dual-stack. Los usuarios censurados se conectan mediante obfs4 o WebTunnel a través del router. IPv4 usa reenvío de puertos NAT, IPv6 usa reglas de firewall directas. Las reglas de bypass de CrowdSec protegen los puertos de Tor. obfs4proxy y webtunnel-server entregan el tráfico al proceso Tor por el ExtORPort. Tor sale hacia la red Tor. Prometheus consulta el MetricsPort para los paneles de Grafana.">
 ```mermaid-render
 flowchart TB
-    subgraph Internet["🌍 Censored Users"]
-        User1["Tor Client<br/>(obfs4)"]
-        User2["Tor Client<br/>(WebTunnel)"]
+    subgraph Internet["🌍 Usuarios censurados"]
+        User1["Cliente Tor<br/>(obfs4)"]
+        User2["Cliente Tor<br/>(WebTunnel)"]
     end
 
     subgraph Router["🔧 Router"]
-        FW4["IPv4 Port Forward<br/>9001, 4443, 443"]
-        FW6["IPv6 Firewall<br/>Accept 9001, 4443"]
+        FW4["Reenvío de puertos IPv4<br/>ORPort, 4443, 443"]
+        FW6["Firewall IPv6<br/>Acepta ORPort, 4443"]
     end
 
-    subgraph Server["🖥️ Linux Server"]
-        subgraph CrowdSec["🛡️ CrowdSec Bypass"]
+    subgraph Server["🖥️ Servidor Linux"]
+        subgraph CrowdSec["🛡️ Bypass de CrowdSec"]
             IPT["iptables / ip6tables"]
             LUA["Nginx Lua"]
         end
@@ -1365,18 +1381,18 @@ flowchart TB
         OB["obfs4proxy<br/>:4443"]
 
         subgraph Nginx["📦 Nginx :443"]
-            CAM["Camouflage Page<br/>(GET /)"]
-            WTP["WebTunnel Proxy<br/>(GET /secret)"]
+            CAM["Página de camuflaje<br/>(GET /)"]
+            WTP["Proxy de WebTunnel<br/>(GET /secret)"]
         end
 
         WT["webtunnel-server<br/>:15000"]
-        TOR["🧅 Tor Process<br/>ORPort :9001 · IPv4 + IPv6"]
+        TOR["🧅 Proceso Tor<br/>ORPort · IPv4 + IPv6"]
         PROM["MetricsPort :9052"]
     end
 
-    TorNet["🧅 Tor Network"]
+    TorNet["🧅 Red Tor"]
 
-    subgraph Monitor["📊 Monitoring"]
+    subgraph Monitor["📊 Monitorización"]
         Prometheus
         Grafana
     end
@@ -1387,7 +1403,7 @@ flowchart TB
 
     FW4 -->|":4443"| IPT
     FW4 -->|":443"| LUA
-    FW6 -.->|"direct"| IPT
+    FW6 -.->|"directo"| IPT
 
     IPT --> OB
     LUA --> CAM
@@ -1416,16 +1432,16 @@ Con todo configurado, repasa esta lista para confirmar que tu bridge funciona po
 <li data-check="check">Autotest del ORPort IPv4 superado: `grep "is reachable from the outside" /var/log/tor/notices.log`</li>
 <li data-check="check">Autotest del ORPort IPv6 superado (si lo configuraste): busca tu dirección IPv6 en el mensaje de accesibilidad</li>
 <li data-check="check">Tres procesos en ejecución: `tor`, `obfs4proxy`, `webtunnel-server`</li>
-<li data-check="check">Cinco puertos en escucha: 9001, 4443, 15000, 9051, 9052</li>
-<li data-check="check">Puerto IPv6 en escucha (si lo configuraste): `ss -tlnp6 | grep 9001`</li>
+<li data-check="check">Cinco puertos en escucha: tu ORPort, 4443, 15000, 9051, 9052</li>
+<li data-check="check">Puerto IPv6 en escucha (si lo configuraste): `ss -tlnp6 | grep YOUR_ORPORT`</li>
 <li data-check="check">La configuración de Nginx es válida: `nginx -t`</li>
 <li data-check="check">La página de camuflaje devuelve HTTP 200: `curl -I https://your-domain.com/`</li>
 <li data-check="check">La ruta de WebTunnel devuelve 502: `curl -I https://your-domain.com/SECRET` (es lo esperado: requiere el protocolo correcto)</li>
 <li data-check="check">Prometheus haciendo scraping: `curl http://localhost:9052/metrics | head`</li>
-<li data-check="check">El firewall permite los puertos de Tor: `ufw status | grep -E "9001|4443"`</li>
+<li data-check="check">El firewall permite los puertos de Tor: `ufw status | grep -E "YOUR_ORPORT|4443"`</li>
 <li data-check="check">Existe la huella digital del puente: `cat /var/lib/tor/fingerprint`</li>
 <li data-check="warning">Van apareciendo los flags del relé (¡paciencia!): Running y Valid en torno a 1 hora, Stable unos 7 días y Guard unos 8, según el flag</li>
-<li data-check="optional">Accesible por IPv6 desde fuera: `nc -6zv YOUR_IPV6 9001`</li>
+<li data-check="optional">Accesible por IPv6 desde fuera: `nc -6zv YOUR_IPV6 YOUR_ORPORT`</li>
 <li data-check="optional">El bypass de CrowdSec funciona (si procede): `cscli explain` con una línea de log de prueba</li>
 </CheckList>
 
@@ -1493,21 +1509,21 @@ Si esto falla, puede que tu ISP esté bloqueando Tor. Revisa la resolución DNS 
 <details>
 <summary>El autotest del ORPort falla</summary>
 
-Significa que Tor no llega a tu servidor desde fuera por el puerto 9001. Comprueba que:
+Significa que Tor no llega a tu servidor desde fuera por el ORPort. Comprueba que:
 
 1. El reenvío de puertos está bien configurado en el router
-2. `ORPort` apunta a `0.0.0.0:9001` (no a `127.0.0.1`)
-3. El firewall del servidor permite el puerto 9001
-4. Y prueba desde una máquina externa: `nc -zv YOUR_PUBLIC_IP 9001`
+2. `ORPort` apunta a `0.0.0.0:YOUR_ORPORT` (no a `127.0.0.1`)
+3. El firewall del servidor permite ese puerto
+4. Y prueba desde una máquina externa: `nc -zv YOUR_PUBLIC_IP YOUR_ORPORT`
 </details>
 <details>
-<summary>obfs4proxy se cae o no arranca</summary>
+<summary>obfs4proxy o webtunnel-server no arranca</summary>
 
-Revisa AppArmor:
+Mira si AppArmor ha impedido ejecutarlo. El rechazo queda en el log del kernel, o en `/var/log/audit/audit.log` si usas `auditd`:
 ```bash
-sudo aa-status | grep obfs4
+sudo journalctl -k | grep 'apparmor="DENIED"' | grep system_tor
 ```
-Si está restringido, ponlo en modo complain: `sudo aa-complain /usr/bin/obfs4proxy`
+`obfs4proxy` lo permite el paquete `tor`; `webtunnel-server` necesita la regla del Paso 6, con la misma ruta que use tu `torrc`.
 
 Comprueba también los permisos del directorio de datos de Tor:
 ```bash

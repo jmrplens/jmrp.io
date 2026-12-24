@@ -82,6 +82,13 @@ import ToolInfo from "@components/ui/ToolInfo.astro";
   iteraciones se dimensiona para la latencia de desbloqueo, no como defensa
   contra fuerza bruta.
 </p>
+<p>
+  El ritmo del atacante es una estimación a partir de la velocidad SHA-256 bruta,
+  y le favorece. Con 175.000 iteraciones da a una RTX 5090 unos 81.000 intentos
+  por segundo; el artículo escala un benchmark publicado de PBKDF2 de la misma
+  tarjeta y obtiene unos 63.700. En ambos casos, todos los PIN de 4 dígitos caen
+  en menos de 0,2 segundos.
+</p>
 
 <h3>Privacidad</h3>
 <p>

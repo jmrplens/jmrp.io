@@ -395,7 +395,9 @@ const formats = [
 
     function fromBase64(str) {
       try {
-        var cleaned = str.trim();
+        // Line breaks (base64 wraps at 76 columns, openssl at 64) would count
+        // toward the padding below
+        var cleaned = str.replace(/\s+/g, "");
         // Remove data URI prefix if present
         var dataUriMatch = cleaned.match(/^data:[^;]*;base64,(.*)$/s);
         if (dataUriMatch) cleaned = dataUriMatch[1];
@@ -418,9 +420,7 @@ const formats = [
     }
 
     function fromBase64Url(str) {
-      var s = str.trim().replace(/-/g, "+").replace(/_/g, "/");
-      while (s.length % 4) s += "=";
-      return fromBase64(s);
+      return fromBase64(str.replace(/-/g, "+").replace(/_/g, "/"));
     }
 
     function toHex(bytes) {
@@ -461,8 +461,8 @@ const formats = [
 
     function toHtmlEntities(bytes) {
       var text = bytesToText(bytes);
-      return text
-        .split("")
+      // Array.from walks code points, so an emoji gives one reference
+      return Array.from(text)
         .map(function (ch) {
           var code = ch.codePointAt(0);
           if (
@@ -482,18 +482,16 @@ const formats = [
 
     function fromHtmlEntities(str) {
       try {
-        var decoded = str
-          .replace(/&#(\d+);/g, function (_, n) {
-            return String.fromCodePoint(parseInt(n));
-          })
-          .replace(/&#x([0-9a-f]+);/gi, function (_, n) {
-            return String.fromCodePoint(parseInt(n, 16));
-          })
-          .replace(/&amp;/g, "&")
-          .replace(/&lt;/g, "<")
-          .replace(/&gt;/g, ">")
-          .replace(/&quot;/g, '"')
-          .replace(/&apos;/g, "'");
+        var named = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+        // One pass: text produced by a reference is never decoded again
+        var decoded = str.replace(
+          /&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi,
+          function (whole, dec, hex, name) {
+            if (dec) return String.fromCodePoint(parseInt(dec, 10));
+            if (hex) return String.fromCodePoint(parseInt(hex, 16));
+            return named[name] || whole;
+          },
+        );
         return textToBytes(decoded);
       } catch (_e) {
         return null;
@@ -584,7 +582,7 @@ const formats = [
 
     /** Detect MIME type from Data URI prefix or magic bytes */
     function detectMimeFromBase64(input) {
-      var cleaned = input.trim();
+      var cleaned = input.replace(/\s+/g, "");
       var mime = "application/octet-stream";
       var ext = "bin";
 
@@ -1049,7 +1047,7 @@ const formats = [
             formatSize(diff) +
             ", " +
             pct +
-            "% larger)";
+            i18n.percentLarger;
         } else if (diff < 0) {
           ratioEl.textContent =
             formatSize(inSize) +
@@ -1059,10 +1057,15 @@ const formats = [
             formatSize(Math.abs(diff)) +
             ", " +
             pct +
-            "% smaller)";
+            i18n.percentSmaller;
         } else {
           ratioEl.textContent =
-            formatSize(inSize) + arrow + formatSize(outSize) + " (same size)";
+            formatSize(inSize) +
+            arrow +
+            formatSize(outSize) +
+            " (" +
+            i18n.sameSize +
+            ")";
         }
         ratioEl.hidden = false;
       }

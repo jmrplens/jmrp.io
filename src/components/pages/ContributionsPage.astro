@@ -28,6 +28,7 @@ import BaseLayout from "@layouts/BaseLayout.astro";
 import {
   advisoriesPendingText,
   advisoryCreditLabel,
+  advisorySeverityCountName,
   advisorySeverityLabel,
 } from "@utils/advisory-labels";
 import { listedContributionCounts } from "@utils/contribution-counts";
@@ -379,6 +380,25 @@ function upstreamNode(
   } satisfies SoftwareSourceCode;
 }
 
+const upstreamUrls = new Set(
+  contributedTo.map((row) => repoUrl(row.repo, row.platform)),
+);
+
+/**
+ * The project of a highlight, an advisory or an answer: only its `@id` when
+ * the upstream list of this same graph already holds the whole node, the
+ * node itself otherwise. Restating it in every one of them added about 3 KB
+ * to a block with an 80 KB limit (scripts/ci/check-jsonld-size.mjs).
+ *
+ * @param node - The project, as {@link upstreamNode} builds it.
+ * @returns The reference, or the node.
+ */
+function upstreamOnce(
+  node: ReturnType<typeof upstreamNode>,
+): IdReference | ReturnType<typeof upstreamNode> {
+  return upstreamUrls.has(node["@id"]) ? { "@id": node["@id"] } : node;
+}
+
 // Every "Contributed to" row has at least one merged change, so the person is
 // a contributor of each: the edge this page documents, stated in the one
 // direction schema.org defines (there is no Person → "contributed to").
@@ -400,9 +420,44 @@ const upstreamList = {
   })),
 } satisfies ItemList;
 
+/**
+ * The identity of a highlight in the graph. One change is its PR or MR,
+ * whose URL is a stable `@id` on both locales, so the EN and ES pages merge
+ * into one node carrying both language-tagged descriptions instead of two
+ * blank nodes each (GEO audit #11, B9). A series is not its lead change: the
+ * node used to carry the address of one merge request and the text of 109,
+ * so whoever followed the `@id` found a change that did not do what the
+ * graph said (GEO audit #15). It is identified by its card on the English
+ * page, the same address on both locales, says how many changes it holds,
+ * and lists the ones the card links.
+ *
+ * @param h - The highlight, as its card prints it.
+ * @returns The identifying properties of its CreativeWork node.
+ */
+function highlightIdentity(h: (typeof highlights)[number]) {
+  if (!h.series) {
+    return { "@id": h.url, name: `${h.repo} ${itemRef(h)}`, url: h.url };
+  }
+  const card = new URL(`/projects/contributions/#${h.id}`, getSiteUrl()).href;
+  const unit = h.platform === "gitlab" ? "merge requests" : "pull requests";
+  return {
+    "@id": card,
+    name: `${h.repo}: ${h.count} ${unit}`,
+    url: card,
+    hasPart: h.refs.map(
+      (ref) =>
+        ({
+          "@type": "CreativeWork",
+          "@id": ref.url,
+          name: `${h.repo} ${ref.label}`,
+        }) satisfies CreativeWork,
+    ),
+  };
+}
+
 // The curated highlights, exactly the cards the page shows (only ones with
-// merged work, see shownHighlights): the lead PR/MR as the node, the
-// localized headline and "why", and no dates, because the card prints a
+// merged work, see shownHighlights): the change or the series as the node,
+// the localized headline and "why", and no dates, because the card prints a
 // month span, not a date.
 const highlightList = {
   "@type": "ItemList",
@@ -415,13 +470,7 @@ const highlightList = {
     position: index + 1,
     item: {
       "@type": "CreativeWork",
-      // The PR or MR URL is its stable identity, the same on both locales,
-      // so the EN and ES pages merge into one node carrying both
-      // language-tagged descriptions instead of two blank nodes each
-      // (GEO audit #11, B9).
-      "@id": h.url,
-      name: `${h.repo} ${itemRef(h)}`,
-      url: h.url,
+      ...highlightIdentity(h),
       // The "why" is written for this page, in its language; the pull or
       // merge request itself is in English (GEO audit #10: `inLanguage`
       // "es" claimed the Spanish page's PRs were Spanish works).
@@ -439,12 +488,13 @@ const highlightList = {
       }),
       author: personRef,
       inLanguage: "en",
-      isPartOf: upstreamNode(
-        foldProjectName(h.repo, displayName),
-        h.repo,
-        h.platform,
-        languageByProject.get(foldProjectName(h.repo, displayName)) ??
-          h.language,
+      isPartOf: upstreamOnce(
+        upstreamNode(
+          h.project,
+          h.repo,
+          h.platform,
+          languageByProject.get(h.project) ?? h.language,
+        ),
       ),
     } satisfies CreativeWork,
   })),
@@ -528,11 +578,13 @@ const answersList = {
           name: a.title,
           url: discussionUrl,
           inLanguage: "en",
-          about: upstreamNode(
-            project,
-            a.fullName,
-            "github",
-            languageByProject.get(project),
+          about: upstreamOnce(
+            upstreamNode(
+              project,
+              a.fullName,
+              "github",
+              languageByProject.get(project),
+            ),
           ),
         } satisfies Question,
       } satisfies Answer,
@@ -583,7 +635,7 @@ const overview = contributionsOverview(
       published: advisories.length,
       pending: advisoriesPending,
       severities: severityCounts.map(({ severity, count }) => ({
-        name: severityName(severity),
+        name: advisorySeverityCountName(severity, count, t),
         count,
       })),
     },
@@ -645,11 +697,6 @@ function severityLevel(severity: string): number {
   if (severity === "critical" || severity === "high") return 3;
   if (severity === "medium") return 2;
   return 1;
-}
-
-/** The localized name of a severity, without its score. */
-function severityName(severity: string): string {
-  return advisorySeverityLabel(severity, null, t, locale);
 }
 
 // The weakness catalogue the advisories classify themselves by. Stated once
@@ -722,11 +769,13 @@ const advisoriesList = {
             .map((cwe) => cweTerm(cwe))
             .filter((term) => term !== null),
         }),
-        about: upstreamNode(
-          project,
-          a.fullName,
-          "github",
-          languageByProject.get(project),
+        about: upstreamOnce(
+          upstreamNode(
+            project,
+            a.fullName,
+            "github",
+            languageByProject.get(project),
+          ),
         ),
       } satisfies Report,
     };
@@ -875,7 +924,10 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
                   <dd class="sum__sub">
                     {figure.notes.map((note, i) => (
                       <span>
-                        {i < figure.notes.length - 1 ? `${note} ·` : note}
+                        {note}
+                        {i < figure.notes.length - 1 && (
+                          <span class="sum__dot"> ·</span>
+                        )}
                       </span>
                     ))}
                   </dd>
@@ -917,6 +969,9 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
             </p>
           )}
         </div>
+        <p class="sum__source">
+          {t("pages.projectsContributions.overviewSource")}
+        </p>
         <nav
           class="toc"
           aria-labelledby="toc-label"
@@ -982,7 +1037,11 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
                     class={`sevbar__seg sevbar__seg--${row.severity} sevbar__seg--n${Math.min(row.count, 6)}`}
                   >
                     <b>{formatNumber(row.count, locale)}</b>{" "}
-                    {severityName(row.severity).toLowerCase()}
+                    {advisorySeverityCountName(
+                      row.severity,
+                      row.count,
+                      t,
+                    ).toLowerCase()}
                   </li>
                 ))}
               </ul>
@@ -2433,6 +2492,12 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   }
 
   @media (width <= 560px) {
+    /* The first row's link is a 24 px target that starts a pixel above its
+       line, where the entry's summary would cover it (WCAG 2.5.8). */
+    .items:not(.items--flat) {
+      padding-top: var(--space-xs);
+    }
+
     /* The ledger's rows (not the flat issues list): the pill sits inline
        before the title, and size and timing follow on the next line, so a
        row stops spending a line on each of them (median 122 px to about
@@ -2568,6 +2633,14 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     line-height: 1.5;
   }
 
+  /* On the narrowest phones the English intro takes four lines in the web
+     font and three in its fallback: hold the four, so the swap moves nothing. */
+  @media (width < 380px) {
+    .contrib-top .contrib-header__intro {
+      min-height: 4lh;
+    }
+  }
+
   .sum {
     display: flex;
     flex-direction: column;
@@ -2617,17 +2690,24 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     }
   }
 
+  /* Below 768 px a label or a note that fits its line by a pixel or two in
+     one font takes two in the other, and the swap to the web font moved the
+     whole page (CLS 0.104 at 412 px in Spanish, GEO audit #15). So the line
+     count must not hang on the font: the label may run over the arrow's
+     column and is a step smaller, which leaves every label 18 px to spare at
+     360 px, and the last note always starts a line (.sum__sub). */
   .sum__item dt {
     grid-row: 1;
-    grid-column: 2;
+    grid-column: 2 / -1;
     align-self: end;
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: var(--fw-medium);
     line-height: 1.3;
     color: var(--color-text-heading);
   }
 
   .sum__item dt a {
+    font-weight: inherit;
     color: inherit;
     text-decoration: none;
   }
@@ -2671,8 +2751,16 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
     color: var(--color-meta);
   }
 
+  .sum__sub span:last-child {
+    flex-basis: 100%;
+  }
+
+  .sum__sub span:nth-last-child(2) .sum__dot {
+    display: none;
+  }
+
   .sum__item::after {
-    grid-row: 1 / span 2;
+    grid-row: 2;
     grid-column: 3;
     font-family: var(--font-mono);
     font-size: var(--text-sm);
@@ -2706,6 +2794,14 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
   .sum__ack a {
     font-weight: var(--fw-medium);
     color: var(--color-accent);
+  }
+
+  .sum__source {
+    max-width: 95ch;
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    color: var(--color-text-muted);
   }
 
   .toc {
@@ -2800,12 +2896,21 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
       grid-column: 1 / -1;
       align-self: start;
       margin-top: 0.5rem;
+      font-size: var(--text-sm);
     }
 
     .sum__sub {
       grid-row: 3;
       grid-column: 1 / -1;
       margin-top: 2px;
+    }
+
+    .sum__sub span:last-child {
+      flex-basis: auto;
+    }
+
+    .sum__sub span:nth-last-child(2) .sum__dot {
+      display: inline;
     }
 
     .sum__ack {

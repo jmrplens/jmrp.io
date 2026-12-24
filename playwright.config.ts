@@ -5,7 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 // Load .env before anything reads process.env.
 //
 // `pnpm verify` loads it (scripts/run-verify.mjs) before spawning the suite,
-// but a bare `pnpm test:e2e` — a documented command — does not, and this
+// but a bare `pnpm test:e2e`, a documented command, does not, and this
 // config only forwards process.env to the web server. Without this, the
 // security spec's POSTBUILD_NGINX_SNIPPETS_DIR lookup would find nothing on
 // the server after a successful deploy (staging is empty because deploy-live
@@ -64,6 +64,8 @@ export default defineConfig({
         /icons\.spec\.ts/,
         /i18n\.spec\.ts/,
         /tools\.functional\.spec\.ts/,
+        // Known-answer vectors, one file per tool: tools.vectors.<tool>.spec.ts
+        /tools\.vectors\.[\w-]+\.spec\.ts/,
         /schema-validation\.spec\.ts/,
         /content-integrity\.spec\.ts/,
         /ui-components\.spec\.ts/,
@@ -99,7 +101,7 @@ export default defineConfig({
       //
       // 30s → 60s: the longest posts took ~29s alone, leaving no headroom.
       // 60s → 90s: post 003 (7.2k words, Mermaid diagrams and two interactive
-      // apps — the heaviest page on the site) takes ~36s in isolation but
+      // apps, the heaviest page on the site) takes ~36s in isolation but
       // exceeded 60s under full-suite contention, in both locales.
       //
       // Raising the ceiling rather than excluding the page: 003 is exactly the

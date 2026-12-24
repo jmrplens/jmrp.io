@@ -415,6 +415,7 @@ location /protected-files/ {
 }
 
 # Option A: Public URL checked by secure_link, then an internal rewrite
+# Needs nginx 1.31.7+ or 1.30.6+ (CVE-2026-15176, see the warning below)
 # Request: /download?file=report.pdf&md5=<hash>&expires=<unix time>
 location = /download {
     # Secure link check
@@ -446,6 +447,7 @@ location /download-via-backend {
   **Security Warning:** Building a file path from `$arg_file` is vulnerable to path traversal attacks if the value is not validated. An attacker could request `?file=../../../etc/passwd` to reach files outside the intended directory.
   
   **Mitigations:**
+  - Run nginx 1.31.7+ (mainline) or 1.30.6+ (stable) before using Option A: it changes the URI with `rewrite` and then maps it to a file with `alias`, the combination that could overflow a buffer in a worker process in every release from 0.1.29 to 1.31.6 except the patched 1.30.x ones ([CVE-2026-15176](https://nginx.org/en/security_advisories.html))
   - Ensure `secure_link_md5` includes `$arg_file` in the hash computation, so a signed link cannot be reused for another file
   - Validate the file name before using it: Option A only accepts letters, digits, `.`, `_` and `-`, never a slash or a leading dot, and answers anything else with 400
   - Use a backend application to validate and generate `X-Accel-Redirect` headers
@@ -1175,10 +1177,10 @@ Sometimes you need more than just static strings. Here is how the main scripting
       <td><strong>Recommended</strong> for most users. Native integration.</td>
     </tr>
     <tr>
-      <td><strong>Lua (OpenResty)</strong></td>
+      <td><strong>Lua (OpenResty or lua-nginx-module)</strong></td>
       <td>Very High (JIT)</td>
       <td>High-load API gateways, complex business logic, caching.</td>
-      <td>Best for heavy-duty apps. Requires OpenResty build.</td>
+      <td>Best for heavy-duty apps. Needs OpenResty or the <code>lua-nginx-module</code> dynamic module, which Debian packages as <code>libnginx-mod-http-lua</code>.</td>
     </tr>
     <tr>
       <td><strong>Perl</strong></td>

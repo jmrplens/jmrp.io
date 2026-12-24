@@ -408,6 +408,12 @@ const INITIALS: Record<string, string> = {
 </section>
 
 <style>
+  /* A link to the section lands on its own top, clear of the sticky header.
+     The page's rule for its other sections is scoped and stops here. */
+  .ach-sec {
+    scroll-margin-top: calc(var(--header-height) + 1rem);
+  }
+
   .ach-heading {
     margin: 0 0 var(--space-md);
     font-size: 1.25rem;

@@ -22,7 +22,7 @@ faq:
   - question: "Does this tool send my cron expression to a server?"
     answer: "No. All parsing, the human-readable description, and the next-execution preview run entirely in your browser. The shareable link only encodes the expression in the URL."
   - question: "What happens when both day of month and day of week are set?"
-    answer: "Most cron implementations use OR logic: when neither field is \"*\", the job runs whenever either the day-of-month or the day-of-week condition matches."
+    answer: "Most cron implementations use OR logic: when neither field starts with \"*\", the job runs whenever either the day-of-month or the day-of-week condition matches. In Debian's cron and in cronie a step such as \"*/2\" also starts with \"*\", so both conditions must match: \"0 0 */2 * 1\" runs only on Mondays with an odd date. The preview here follows that rule."
   - question: "Why does my cron job fail even though the schedule is correct?"
     answer: "Cron runs with a minimal PATH and the system timezone, so use absolute paths for commands and check timedatectl. Redirect output with \">> /var/log/myjob.log 2>&1\" to capture errors."
 ---
@@ -68,7 +68,9 @@ import {
   <li>
     <strong>Smart expression generation</strong>: automatically detects step
     patterns (<code>{"*/5"}</code>), ranges (<code>1-5</code>), and lists (
-    <code>1,15</code>) from selected values
+    <code>1,15</code>) from selected values. The two day fields only get ranges
+    and lists, because a leading <code>{"*"}</code> there changes how they
+    combine
   </li>
   <li>
     <strong>14 common presets</strong>: every minute, 5/15/30 min, hourly, 6h,
@@ -433,8 +435,10 @@ import {
 <ul>
   <li>
     <strong>Timezone</strong>: cron uses the system timezone by default. Check
-    with <code>timedatectl</code> or set the <code>TZ</code>
-    environment variable at the top of your crontab.
+    it with <code>timedatectl</code>. In the cron of Debian and Ubuntu, a{" "}
+    <code>TZ</code> line in the crontab reaches the commands but does not change
+    when they run. Implementations that document <code>CRON_TZ</code>, such as
+    cronie, read it as the timezone of the crontab's schedules.
   </li>
   <li>
     <strong>PATH</strong>: cron runs with a minimal <code>PATH</code>. Always
@@ -447,9 +451,12 @@ import {
     <code>&gt;&gt; /var/log/myjob.log 2&gt;&amp;1</code>.
   </li>
   <li>
-    <strong>Day-of-month + Day-of-week</strong>: when both fields are set (not
-    <code>{"*"}</code>), cron uses <strong>OR</strong> logic: the job runs if{" "}
-    <em>either</em> condition matches.
+    <strong>Day-of-month + Day-of-week</strong>: when neither field starts with{" "}
+    <code>{"*"}</code>, cron uses <strong>OR</strong> logic: the job runs if{" "}
+    <em>either</em> condition matches. When one of them does, steps such as{" "}
+    <code>{"*/2"}</code> included, Debian's cron and cronie need <em>both</em>{" "}
+    to match. Debian's manual notes that this differs from POSIX, which would
+    run <code>{"0 0 */2 * 1"}</code> on odd dates and also on every Monday.
   </li>
   <li>
     <strong>Debugging</strong>: check <code>/var/log/syslog</code>

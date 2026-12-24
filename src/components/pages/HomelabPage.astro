@@ -50,7 +50,7 @@ const translatePath = useTranslatedPath(locale);
 
 /**
  * Build translation objects for Preact islands.
- * Props are serialized at build time — no runtime i18n loading needed.
+ * Props are serialized at build time: no runtime i18n loading needed.
  */
 const infrastructureTranslations: InfrastructureTranslations = {
   ariaLabel: t("pages.homelab.statsAriaLabel"),
@@ -214,7 +214,7 @@ const serviceStatusTokens: Record<
  * A service label carried in both site languages.
  *
  * The `Service` nodes below share ONE `@id` across /homelab/ and /es/homelab/
- * — correct, each is one real service — but their `name` and `description`
+ * (correct, each is one real service), but their `name` and `description`
  * were bare per-locale strings, so the merged entity held two contradictory,
  * untagged labels ("Mastodon Instance" and its Spanish counterpart) with
  * nothing to tell a consumer which language each was written in (GEO audit
@@ -257,7 +257,7 @@ const servicesSchema = {
     // Stable `@id`s so the EN and ES pages describe ONE service each rather
     // than fourteen anonymous nodes for seven services. Anchored to the
     // locale-neutral /homelab/ URL: the listing is per-locale, the service is
-    // not — the same reasoning already applied to publication identifiers.
+    // not; the same reasoning already applied to publication identifiers.
     ...services.map((service) => ({
       "@type": "Service",
       "@id": new URL(`/homelab/#service-${service.id}`, getSiteUrl()).href,
@@ -456,7 +456,8 @@ const faqNode =
               description={t(service.descriptionKey)}
               link={service.url}
               linkText={service.linkText}
-              statusText={t("pages.homelab.torRunning")}
+              statusText={HLM.torNodes[service.torType].status}
+              statusClass={HLM.torNodes[service.torType].statusClass}
             >
               <div
                 id={`${service.id}-stats`}
@@ -494,6 +495,7 @@ const faqNode =
           nodes={nodeCards}
           ssr={HLM.nodes}
         />
+        <p class="nodes-note">{t("pages.homelab.nodesCpuNote")}</p>
       </section>
       {pageFaq?.visible && <FAQ items={pageFaq.items} />}
     </div>
@@ -550,6 +552,13 @@ const faqNode =
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: var(--space-lg);
+  }
+
+  /* What the CPU figure counts, under the cards that show it. */
+  .nodes-note {
+    margin: var(--space-md) 0 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
   }
 
   .section-subtitle {

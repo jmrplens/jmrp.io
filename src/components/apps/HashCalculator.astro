@@ -251,9 +251,9 @@ const algorithms = [
           // Clear existing content
           htmlOutput.textContent = "";
           htmlOutput.appendChild(openTag);
-          htmlOutput.appendChild(
-            document.createTextNode("\n" + content + "\n"),
-          );
+          // Exactly the hashed content: a newline added here would be part of
+          // the script and the browser would block it.
+          htmlOutput.appendChild(document.createTextNode(content));
           htmlOutput.appendChild(closeTag);
         } catch (error) {
           const errorMsg = i18n.errorCalculating;

@@ -675,6 +675,10 @@ const i18n = {
       return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
 
+    function linToSRGB(c) {
+      return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+    }
+
     function relativeLuminance(rgb) {
       return (
         0.2126 * sRGBtoLin(rgb.r / 255) +
@@ -691,20 +695,22 @@ const i18n = {
       return (lighter + 0.05) / (darker + 0.05);
     }
 
+    /* APCA luminance: a plain 2.4 power, not the piecewise sRGB curve of WCAG */
+    function apcaLuminance(rgb) {
+      return (
+        0.2126729 * Math.pow(rgb.r / 255, 2.4) +
+        0.7151522 * Math.pow(rgb.g / 255, 2.4) +
+        0.072175 * Math.pow(rgb.b / 255, 2.4)
+      );
+    }
+
     /* ---- APCA (Accessible Perceptual Contrast Algorithm) ----
-     * Simplified APCA W3 reference algorithm (APCA-W3 0.0.98G-4g).
+     * Simplified APCA W3 reference algorithm (apca-w3 0.1.9, 0.0.98G-4g constants).
      * Returns Lc value (lightness contrast): negative if text is lighter than bg.
      */
     function apcaContrast(fgRgb, bgRgb) {
-      var fR = sRGBtoLin(fgRgb.r / 255);
-      var fG = sRGBtoLin(fgRgb.g / 255);
-      var fB = sRGBtoLin(fgRgb.b / 255);
-      var bR = sRGBtoLin(bgRgb.r / 255);
-      var bG = sRGBtoLin(bgRgb.g / 255);
-      var bB = sRGBtoLin(bgRgb.b / 255);
-
-      var Ytxt = 0.2126729 * fR + 0.7151522 * fG + 0.072175 * fB;
-      var Ybg = 0.2126729 * bR + 0.7151522 * bG + 0.072175 * bB;
+      var Ytxt = apcaLuminance(fgRgb);
+      var Ybg = apcaLuminance(bgRgb);
 
       if (Ytxt < 0) Ytxt = 0;
       if (Ybg < 0) Ybg = 0;
@@ -760,7 +766,12 @@ const i18n = {
       return { text: i18n.apcaInvisible, cls: "cc-apca-fail" };
     }
 
-    /* ---- Color blindness simulation (Brettel/Viénot matrices) ---- */
+    /* ---- Color blindness simulation ----
+     * Dichromacy matrices (severity 1.0) of Machado, Oliveira and Fernandes
+     * (2009), https://doi.org/10.1109/TVCG.2009.113, applied to linear RGB.
+     * Achromatopsia keeps the WCAG relative luminance, so its ratio only moves
+     * by the 8-bit rounding of the gray.
+     */
     var cbMatrices = {
       protanopia: [
         [0.152286, 1.052583, -0.204868],
@@ -787,31 +798,19 @@ const i18n = {
     function simulateColorBlindness(rgb, type) {
       var m = cbMatrices[type];
       if (!m) return rgb;
-      var r = Math.max(
-        0,
-        Math.min(
-          255,
-          Math.round(m[0][0] * rgb.r + m[0][1] * rgb.g + m[0][2] * rgb.b),
-        ),
-      );
-      var g = Math.max(
-        0,
-        Math.min(
-          255,
-          Math.round(m[1][0] * rgb.r + m[1][1] * rgb.g + m[1][2] * rgb.b),
-        ),
-      );
-      var b = Math.max(
-        0,
-        Math.min(
-          255,
-          Math.round(m[2][0] * rgb.r + m[2][1] * rgb.g + m[2][2] * rgb.b),
-        ),
-      );
-      return { r: r, g: g, b: b };
+      var r = sRGBtoLin(rgb.r / 255);
+      var g = sRGBtoLin(rgb.g / 255);
+      var b = sRGBtoLin(rgb.b / 255);
+      var out = m.map(function (row) {
+        var lin = row[0] * r + row[1] * g + row[2] * b;
+        return Math.round(linToSRGB(Math.max(0, Math.min(1, lin))) * 255);
+      });
+      return { r: out[0], g: out[1], b: out[2] };
     }
 
-    /* ---- Auto-fix: find closest color that meets threshold ---- */
+    /* ---- Auto-fix: find closest color that meets threshold ----
+     * Returns null when black or white is reached without meeting it.
+     */
     function findFixedColor(fg, bg, threshold, adjustFg) {
       var fixed = adjustFg
         ? { r: fg.r, g: fg.g, b: fg.b }
@@ -835,7 +834,7 @@ const i18n = {
         if (ratio >= threshold) return fixed;
         if (newL <= 0 || newL >= 100) break;
       }
-      return fixed;
+      return null;
     }
 
     /* ---- Update WCAG items ---- */
@@ -916,68 +915,56 @@ const i18n = {
         suggestionsEl.hidden = true;
         return "";
       }
-      suggestionsEl.hidden = false;
-
-      var fixedFg = findFixedColor(fg, bg, 4.5, true);
-      var fixedBg = findFixedColor(fg, bg, 4.5, false);
 
       var html = "";
+      var css = "";
 
-      var fixedFgHex = rgbToHex(fixedFg.r, fixedFg.g, fixedFg.b);
-      var fixedFgRatio = contrastRatio(fixedFg, bg);
-      html +=
-        '<button type="button" class="cc-suggestion-card" data-apply="fg" data-hex="' +
-        fixedFgHex +
-        '">';
-      html += '<div class="cc-sug-label">' + i18n.adjustForeground + "</div>";
-      html +=
-        '<div class="cc-sug-preview" data-sug="fg">' +
-        i18n.sampleText +
-        "</div>";
-      html +=
-        '<div class="cc-sug-info"><code>' +
-        fixedFgHex +
-        "</code> → " +
-        fixedFgRatio.toFixed(2) +
-        ":1</div>";
-      html += "</button>";
+      ["fg", "bg"].forEach(function (role) {
+        var isFg = role === "fg";
+        var fixed = findFixedColor(fg, bg, 4.5, isFg);
+        if (!fixed) return;
 
-      var fixedBgHex = rgbToHex(fixedBg.r, fixedBg.g, fixedBg.b);
-      var fixedBgRatio = contrastRatio(fg, fixedBg);
-      html +=
-        '<button type="button" class="cc-suggestion-card" data-apply="bg" data-hex="' +
-        fixedBgHex +
-        '">';
-      html += '<div class="cc-sug-label">' + i18n.adjustBackground + "</div>";
-      html +=
-        '<div class="cc-sug-preview" data-sug="bg">' +
-        i18n.sampleText +
-        "</div>";
-      html +=
-        '<div class="cc-sug-info"><code>' +
-        fixedBgHex +
-        "</code> → " +
-        fixedBgRatio.toFixed(2) +
-        ":1</div>";
-      html += "</button>";
+        var fixedHex = rgbToHex(fixed.r, fixed.g, fixed.b);
+        var fixedRatio = isFg
+          ? contrastRatio(fixed, bg)
+          : contrastRatio(fg, fixed);
+        html +=
+          '<button type="button" class="cc-suggestion-card" data-apply="' +
+          role +
+          '" data-hex="' +
+          fixedHex +
+          '">';
+        html +=
+          '<div class="cc-sug-label">' +
+          (isFg ? i18n.adjustForeground : i18n.adjustBackground) +
+          "</div>";
+        html +=
+          '<div class="cc-sug-preview" data-sug="' +
+          role +
+          '">' +
+          i18n.sampleText +
+          "</div>";
+        html +=
+          '<div class="cc-sug-info"><code>' +
+          fixedHex +
+          "</code> → " +
+          fixedRatio.toFixed(2) +
+          ":1</div>";
+        html += "</button>";
+
+        css +=
+          ccSel +
+          ' .cc-sug-preview[data-sug="' +
+          role +
+          '"]{color:' +
+          (isFg ? fixedHex : fgHex.value) +
+          ";background-color:" +
+          (isFg ? bgHex.value : fixedHex) +
+          "}";
+      });
 
       suggestionCards.innerHTML = html;
-
-      var css = "";
-      css +=
-        ccSel +
-        ' .cc-sug-preview[data-sug="fg"]{color:' +
-        fixedFgHex +
-        ";background-color:" +
-        bgHex.value +
-        "}";
-      css +=
-        ccSel +
-        ' .cc-sug-preview[data-sug="bg"]{color:' +
-        fgHex.value +
-        ";background-color:" +
-        fixedBgHex +
-        "}";
+      suggestionsEl.hidden = !html;
       return css;
     }
 

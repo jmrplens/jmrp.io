@@ -20,11 +20,11 @@ faq:
   - question: "Is my CSP configuration sent to a server?"
     answer: "No. All policy building and formatting happens entirely in your browser. No domains, URLs, or policy settings ever leave your device."
   - question: "Which server formats can I export to?"
-    answer: "The builder generates ready-to-use configuration in 7 formats, including Nginx, Apache, Cloudflare, and Vercel. Select your server and copy the output directly into your configuration."
+    answer: "The builder generates configuration in 7 formats: Nginx, Apache, a plain HTTP header, Cloudflare, Netlify, Vercel and a meta tag. Select your server, copy the output and replace the {RANDOM} placeholder: your server must write a new random nonce in every response. A static host serves a fixed file and cannot do that, so put the hash of each inline script there instead of the nonce."
   - question: "What does Report-Only mode do?"
     answer: "Report-Only mode lets you test a policy without actually blocking any resources. The browser reports violations it would have blocked, so you can refine your CSP safely before enforcing it."
   - question: "Why does the tool warn about 'unsafe-inline'?"
-    answer: "The security assessment flags insecure configurations like 'unsafe-inline' because they weaken your policy by allowing inline scripts or styles, defeating much of CSP's protection against XSS. Prefer nonces or hashes instead."
+    answer: "Because it allows any inline code unless a nonce or a hash is also present. The builder suggests a nonce for style-src, where its default policy has 'unsafe-inline'. In script-src it only leaves a note, because the policy already has a nonce there and browsers then ignore 'unsafe-inline'. What does lower the rating in script-src is *, 'unsafe-eval' or a whole public CDN."
 ---
 
 import CSPBuilder from "@components/apps/CSPBuilder.astro";
@@ -64,16 +64,17 @@ import {
     <strong>Custom domains</strong>: add your own trusted URLs to any directive
   </li>
   <li>
-    <strong>7 export formats</strong>: ready-to-use config for Nginx, Apache,
-    Cloudflare, Vercel, and more
+    <strong>7 export formats</strong>: config for Nginx, Apache, Cloudflare,
+    Vercel, and more
   </li>
   <li>
     <strong>Report-Only mode</strong>: test your policy without blocking
     resources
   </li>
   <li>
-    <strong>Security assessment</strong>: real-time warnings for insecure
-    configurations like <code>'unsafe-inline'</code>
+    <strong>Security assessment</strong>: the rating and the warnings follow
+    the final policy, so <code>*</code>, <code>'unsafe-eval'</code> or a whole
+    public CDN in <code>script-src</code> lower the grade
   </li>
 </ul>
 
@@ -90,6 +91,12 @@ import {
     Enable <strong>Report-Only mode</strong> to test before enforcing
   </li>
   <li>Copy and add to your server configuration</li>
+  <li>
+    Replace <code>&#123;RANDOM&#125;</code> with a new random value in every
+    response, and put the same value in the <code>nonce</code> attribute of each
+    script tag. If your site is static, use the{" "}
+    <a href="/tools/hash-calculator/">hash of each inline script</a> instead
+  </li>
 </ol>
 
 <h3>Privacy</h3>

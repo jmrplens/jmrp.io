@@ -32,7 +32,7 @@ pages:
       - question: Who is José Manuel Requena Plens?
         answer: "A firmware and software engineer based in Alicante, Spain, with an R&D background in acoustics: a degree in Telecommunication Engineering, a Master's in Acoustical Engineering and four years of predoctoral research at the UPV (2019 to 2023). Between 2023 and 2026 he built industrial embedded firmware in C on STM32 and FreeRTOS for solar inverters and battery storage, and he maintains {ownRepos} public repositories of his own on GitHub. Since November 2026 he has been a Flight Software V&V Engineer at PLD Space."
       - question: What software does he maintain?
-        answer: "Several Model Context Protocol servers written in Go (among them gitlab-mcp-server, which exposes 850+ GitLab actions, and libgen-mcp), phonometry (a standards-conformant acoustics library for Python), cs-routeros-bouncer (a CrowdSec bouncer for MikroTik RouterOS), Cloudflare-DNS-Updater, the 17 web tools on this site, and Kleidos, a hardware password manager in C++ built in nine variants for different devices, each with its own screen and buttons, and the source of the firmware series on this blog."
+        answer: "Several Model Context Protocol servers written in Go (among them gitlab-mcp-server, which exposes more than 1,100 GitLab actions, and libgen-mcp), phonometry (a standards-conformant acoustics library for Python), cs-routeros-bouncer (a CrowdSec bouncer for MikroTik RouterOS), Cloudflare-DNS-Updater, the 17 web tools on this site, and Kleidos, a hardware password manager in C++ built in nine variants for different devices, each with its own screen and buttons, and the source of the firmware series on this blog."
         links:
           - text: Kleidos
             href: https://kleidos.dev/
@@ -87,7 +87,7 @@ pages:
     visible: false
     items:
       - question: What are the editorial series on this blog?
-        answer: "Four curated reading paths through articles written as a set. Hardening Nginx, edge inward: five Nginx guides (mTLS, CSP, HTTP/3, virtual files and a tarpit). Dual-stack MikroTik, from the ISP to the firewall: three RouterOS guides (a dual-stack WireGuard VPN, PPPoE with DHCPv6 prefix delegation and a honeypot that blocks scanners). Kleidos firmware: six decisions under hard constraints: six deep dives from a hardware password manager on ESP32-S3, from packed i18n strings and the vault to secure boot, OTA and PBKDF2. gitlab-mcp-server: GitLab's API, held to a running GitLab: two deep dives. A tag page only lists such articles; each series page says why the set exists, in what order to read it and which decision each piece settles."
+        answer: "Four curated reading paths through articles written as a set. Hardening Nginx, edge inward: five guides (mTLS, CSP, HTTP/3, virtual files and a tarpit). Dual-stack MikroTik, from the ISP to the firewall: three RouterOS guides (a dual-stack WireGuard VPN, PPPoE with DHCPv6 prefix delegation and a honeypot). Kleidos firmware: seven decisions under hard constraints: seven deep dives from a hardware password manager on ESP32-S3, from packed i18n strings and the vault to secure boot, OTA, PBKDF2 and the unlock time budget. gitlab-mcp-server: GitLab's API, held to a running GitLab: two deep dives. A tag page only lists such articles; each series page says why the set exists, in what order to read it and which decision each piece settles."
 
   - path: /uses/
     visible: true
@@ -117,6 +117,6 @@ pages:
     visible: true
     items:
       - question: How do I subscribe to this blog?
-        answer: "Paste https://jmrp.io/rss.xml (English) or https://jmrp.io/es/rss.xml (Spanish) into any RSS reader such as Feedbin, Miniflux, NetNewsWire or Thunderbird. No account is needed and nothing is tracked."
+        answer: "Paste https://jmrp.io/rss.xml (English) or https://jmrp.io/es/rss.xml (Spanish) into any RSS reader such as Feedbin, Miniflux, NetNewsWire or Thunderbird. No account is needed and no cookie is set; the requests are logged like any other visit, as https://jmrp.io/privacy/ explains."
       - question: What are the Bluesky feeds listed here?
         answer: "Eight curated feeds about open source, programming and homelab, one per language, run from the @jmrp.eu account: automated curation with human review, and any Bluesky account can follow them."

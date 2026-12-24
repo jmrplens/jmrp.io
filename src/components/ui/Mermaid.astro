@@ -38,6 +38,25 @@ const computedAriaLabelledby = caption && !ariaLabel ? captionId : undefined;
 const computedAriaDescribedby = caption && ariaLabel ? captionId : undefined;
 const computedAriaLabel =
   ariaLabel || (caption ? undefined : fallbackAriaLabel);
+
+const drawing = (await Astro.slots.render("default")) || "";
+
+/**
+ * Smallest scale a narrow screen may shrink a drawing to: its labels are 16 px
+ * at full size, so they stay at 10 px or more.
+ */
+const MIN_SCALE = 0.625;
+
+/** Text column of the narrowest phones (320 px), in CSS pixels, rounded down. */
+const NARROWEST_COLUMN = 260;
+
+// The viewBox is the drawing's full size, so a small one gets a minimum below
+// the column and is never enlarged.
+const fullWidth = Number(
+  /\bviewBox="[-\d.]+ [-\d.]+ ([\d.]+) /i.exec(drawing)?.[1] ?? 0,
+);
+const minWidth = Math.round(fullWidth * MIN_SCALE);
+const isScrollable = minWidth > NARROWEST_COLUMN;
 ---
 
 <figure
@@ -47,11 +66,19 @@ const computedAriaLabel =
   aria-label={computedAriaLabel}
   style={{ maxWidth }}
 >
+  {/* Focusable so keyboard users can scroll wide diagrams (axe scrollable-region-focusable) */}
   <div
     class="mermaid-content"
-    style={{ maxHeight }}
+    style={{
+      maxHeight,
+      "--mermaid-min-width": isScrollable ? `${minWidth}px` : undefined,
+    }}
+    role={isScrollable ? "group" : undefined}
+    tabindex={isScrollable ? 0 : undefined}
+    aria-labelledby={isScrollable ? captionId : undefined}
+    aria-label={isScrollable && !caption ? fallbackAriaLabel : undefined}
   >
-    <slot />
+    <Fragment set:html={drawing} />
   </div>
   {caption && (
     <figcaption
@@ -79,21 +106,21 @@ const computedAriaLabel =
     --mermaid-note-border: #d4a72c;
     --mermaid-note-text: #000;
 
-    /* Semantic Colors (Light) */
+    /* Semantic Colors (Light): every label is at least 4.5:1 on its fill */
     --mermaid-warning-fill: #fbbf24;
     --mermaid-warning-stroke: #d97706;
     --mermaid-warning-text: #1f2937;
-    --mermaid-danger-fill: #ef4444;
-    --mermaid-danger-stroke: #b91c1c;
+    --mermaid-danger-fill: #b91c1c;
+    --mermaid-danger-stroke: #7f1d1d;
     --mermaid-danger-text: #fff;
-    --mermaid-success-fill: #22c55e;
-    --mermaid-success-stroke: #15803d;
+    --mermaid-success-fill: #15803d;
+    --mermaid-success-stroke: #14532d;
     --mermaid-success-text: #fff;
-    --mermaid-info-fill: #38bdf8;
-    --mermaid-info-stroke: #0284c7;
+    --mermaid-info-fill: #0369a1;
+    --mermaid-info-stroke: #0c4a6e;
     --mermaid-info-text: #fff;
-    --mermaid-highlight-fill: #a78bfa;
-    --mermaid-highlight-stroke: #7c3aed;
+    --mermaid-highlight-fill: #7c3aed;
+    --mermaid-highlight-stroke: #4c1d95;
     --mermaid-highlight-text: #fff;
     --mermaid-muted-fill: #d1d5db;
     --mermaid-muted-stroke: #9ca3af;
@@ -151,11 +178,16 @@ const computedAriaLabel =
     margin: 2rem auto;
   }
 
+  /* A block, not a centered flex box: that one also overflows to the left,
+   * where scrolling cannot reach. The drawing centers itself with its margins. */
   .mermaid-content {
-    display: flex;
-    justify-content: center;
     width: 100%;
     overflow-x: auto;
+  }
+
+  /* Inside the box: the prose around it clips a ring drawn outside. */
+  .mermaid-content:focus-visible {
+    outline-offset: -2px;
   }
 
   .mermaid-caption {
@@ -181,6 +213,35 @@ const computedAriaLabel =
     line-height: 1.5;
     letter-spacing: normal;
     background-color: transparent !important;
+  }
+
+  /* On a narrow screen a wide drawing scrolls instead of shrinking until its
+   * labels cannot be read. A shade marks each edge with more drawing behind it:
+   * the first two layers scroll with the drawing and cover the shades at its
+   * ends. The shades are 2px shorter because the two kinds of layer round a
+   * fractional height differently, which left a line of shade uncovered. */
+  @media screen and (width <= 768px) {
+    .mermaid-content {
+      --mermaid-shade: color-mix(
+        in srgb,
+        var(--color-text-heading) 24%,
+        transparent
+      );
+
+      background:
+        linear-gradient(to right, var(--color-bg) 40%, transparent) left / 3rem
+          100% no-repeat local,
+        linear-gradient(to left, var(--color-bg) 40%, transparent) right / 3rem
+          100% no-repeat local,
+        linear-gradient(to right, var(--mermaid-shade), transparent) left / 1rem
+          calc(100% - 2px) no-repeat scroll,
+        linear-gradient(to left, var(--mermaid-shade), transparent) right / 1rem
+          calc(100% - 2px) no-repeat scroll;
+    }
+
+    .mermaid-content :global(svg) {
+      min-width: var(--mermaid-min-width, 0);
+    }
   }
 
   .mermaid-content :global(.flowchart-link) {
