@@ -1077,6 +1077,19 @@ test.describe("Locale-scoped entity @ids", () => {
   });
 
   /**
+   * The addresses a Spanish page may name outside /es/. The site root is a
+   * legitimate breadcrumb ancestor. The others are deliberately
+   * locale-neutral identifiers, which both locales must mint alike or the
+   * work splits into two entities: /publications/ for the one paper with no
+   * DOI, and the card on the English page for a series of merge requests
+   * among the contribution highlights (GEO audit #15).
+   */
+  const isLocaleNeutral = ({ pathname, hash }: URL): boolean =>
+    pathname === "/" ||
+    pathname.startsWith("/publications/") ||
+    (pathname === "/projects/contributions/" && hash.startsWith("#hl-"));
+
+  /**
    * Same defect class, different node type.
    *
    * SiteNavigationElement once shipped Spanish labels on English URLs; that
@@ -1138,14 +1151,8 @@ test.describe("Locale-scoped entity @ids", () => {
             }
             if (parsed.hostname !== "jmrp.io") continue;
 
+            if (isLocaleNeutral(parsed)) continue;
             const { pathname } = parsed;
-            // The site root is a legitimate breadcrumb ancestor, and
-            // /publications/ is the deliberately locale-neutral identifier
-            // for the one paper with no DOI: both locales must mint the
-            // same id there or the work splits into two entities.
-            if (pathname === "/" || pathname.startsWith("/publications/")) {
-              continue;
-            }
             if (pathname.startsWith("/es/")) continue;
 
             offenders.push(

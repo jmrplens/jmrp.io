@@ -433,6 +433,53 @@ const PENDING_ADVISORY_STATES = new Set(["triage", "draft"]);
  */
 
 /**
+ * The latest state of every advisory.
+ *
+ * @param {readonly {ghsa: unknown, advisory_state: unknown, time: unknown}[]} stateRows -
+ *   Every snapshot's id, state and time.
+ * @returns {Map<string, {state: string, time: string}>} By GHSA id.
+ */
+function latestAdvisoryStates(stateRows) {
+  const latest = new Map();
+  for (const row of stateRows) {
+    const ghsa = str(row.ghsa);
+    const time = str(row.time);
+    if (!ghsa || !time) continue;
+    const seen = latest.get(ghsa);
+    if (!seen || time > seen.time) {
+      latest.set(ghsa, { state: str(row.advisory_state), time });
+    }
+  }
+  return latest;
+}
+
+/**
+ * The first moment and the latest snapshot of every published advisory.
+ *
+ * @param {readonly Record<string, unknown>[]} publishedRows - Full snapshots
+ *   whose state is `published`.
+ * @param {Map<string, {state: string}>} latest - Latest state by GHSA id;
+ *   an advisory withdrawn since is left out.
+ * @returns {Map<string, {first: string, row: Record<string, unknown>}>} By GHSA id.
+ */
+function publishedAdvisorySnapshots(publishedRows, latest) {
+  const published = new Map();
+  for (const row of publishedRows) {
+    const ghsa = str(row.ghsa);
+    const time = str(row.time);
+    if (!ghsa || !time || latest.get(ghsa)?.state === "withdrawn") continue;
+    const seen = published.get(ghsa);
+    if (!seen) {
+      published.set(ghsa, { first: time, row });
+      continue;
+    }
+    if (time < seen.first) seen.first = time;
+    if (time > str(seen.row.time)) seen.row = row;
+  }
+  return published;
+}
+
+/**
  * Shapes the advisories the account reported in other people's repositories
  * into what the contributions page may show: the published ones in full and,
  * of the rest, ONLY a count of those still heading for publication. Pure.
@@ -452,39 +499,12 @@ const PENDING_ADVISORY_STATES = new Set(["triage", "draft"]);
  *   advisories, newest first, and the pending count.
  */
 export function shapeReportedAdvisories(stateRows, publishedRows) {
-  /** @type {Map<string, {state: string, time: string}>} */
-  const latest = new Map();
-  for (const row of stateRows) {
-    const ghsa = str(row.ghsa);
-    const time = str(row.time);
-    if (!ghsa || !time) continue;
-    const seen = latest.get(ghsa);
-    if (!seen || time > seen.time) {
-      latest.set(ghsa, { state: str(row.advisory_state), time });
-    }
-  }
-
-  /** @type {Map<string, {first: string, row: Record<string, unknown>}>} */
-  const published = new Map();
-  for (const row of publishedRows) {
-    const ghsa = str(row.ghsa);
-    const time = str(row.time);
-    if (!ghsa || !time || latest.get(ghsa)?.state === "withdrawn") continue;
-    const seen = published.get(ghsa);
-    if (!seen) {
-      published.set(ghsa, { first: time, row });
-      continue;
-    }
-    if (time < seen.first) seen.first = time;
-    if (time > str(seen.row.time)) seen.row = row;
-  }
-
-  let pending = 0;
-  for (const [ghsa, { state }] of latest) {
-    if (!published.has(ghsa) && PENDING_ADVISORY_STATES.has(state)) {
-      pending += 1;
-    }
-  }
+  const latest = latestAdvisoryStates(stateRows);
+  const published = publishedAdvisorySnapshots(publishedRows, latest);
+  const pending = [...latest].filter(
+    ([ghsa, { state }]) =>
+      !published.has(ghsa) && PENDING_ADVISORY_STATES.has(state),
+  ).length;
 
   return {
     published: [...published]

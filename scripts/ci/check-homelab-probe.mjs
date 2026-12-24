@@ -55,7 +55,7 @@ function tokensMissingFromLua(registry, lua) {
     throw new Error("ssr-tokens.ts: no HLM_* tokens parsed");
   const known = new Set(
     Array.from(
-      lua.matchAll(/^\s*(?:map\.)?(HLM_[A-Z0-9_]+) = /gm),
+      lua.matchAll(/^[ \t]*(?:map\.)?(HLM_[A-Z0-9_]+) = /gm),
       (m) => m[1],
     ),
   );

@@ -119,10 +119,14 @@ async function main(base) {
   try {
     const keys = [];
     for (const [index, bundle] of BUNDLES.entries()) {
-      const before = execFileSync("git", ["show", `${base}:${bundle}`], {
-        cwd: ROOT,
-        encoding: "utf8",
-      });
+      const before = execFileSync(
+        "/usr/bin/git",
+        ["show", `${base}:${bundle}`],
+        {
+          cwd: ROOT,
+          encoding: "utf8",
+        },
+      );
       const after = fs.readFileSync(path.join(ROOT, bundle), "utf8");
       if (before === after) continue;
       keys.push(

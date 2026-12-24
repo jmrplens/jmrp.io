@@ -305,6 +305,23 @@ function memberFromEstree(node: EstreeNode, scope: Scope): unknown {
 }
 
 /**
+ * The declarators of a top-level statement, when it is a `const`, exported
+ * or not.
+ *
+ * @param statement - A statement of the file's own code.
+ * @returns Its declarators; none for any other statement.
+ */
+function constDeclarators(statement: EstreeNode): readonly EstreeNode[] {
+  const declaration =
+    statement.type === "ExportNamedDeclaration"
+      ? statement.declaration
+      : statement;
+  const isConst =
+    declaration?.type === "VariableDeclaration" && declaration.kind === "const";
+  return isConst ? (declaration.declarations ?? []) : [];
+}
+
+/**
  * The literals bound by the file's top-level `const` statements, exported or
  * not, in source order (a later one may name an earlier one).
  *
@@ -313,26 +330,15 @@ function memberFromEstree(node: EstreeNode, scope: Scope): unknown {
  */
 function collectBindings(tree: MdxNode): Scope {
   const scope = new Map<string, unknown>();
-  for (const child of tree.children ?? []) {
-    if (child.type !== "mdxjsEsm") continue;
-    for (const statement of child.data?.estree?.body ?? []) {
-      const declaration =
-        statement.type === "ExportNamedDeclaration"
-          ? statement.declaration
-          : statement;
-      if (
-        declaration?.type !== "VariableDeclaration" ||
-        declaration.kind !== "const"
-      ) {
-        continue;
-      }
-      for (const declarator of declaration.declarations ?? []) {
-        const name = declarator.id?.type === "Identifier" && declarator.id.name;
-        if (!name) continue;
-        const value = fromEstree(declarator.init, scope);
-        if (value !== undefined) scope.set(name, value);
-      }
-    }
+  const declarators = (tree.children ?? [])
+    .filter((child) => child.type === "mdxjsEsm")
+    .flatMap((child) => child.data?.estree?.body ?? [])
+    .flatMap((statement) => constDeclarators(statement));
+  for (const { id, init } of declarators) {
+    const name = id?.type === "Identifier" && id.name;
+    if (!name) continue;
+    const value = fromEstree(init, scope);
+    if (value !== undefined) scope.set(name, value);
   }
   return scope;
 }
