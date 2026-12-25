@@ -38,6 +38,10 @@
       "dispatchWorkflow": "pages.yml"
     },
     {
+      "repo": "arcane-mcp",
+      "dispatchWorkflow": "pages.yml"
+    },
+    {
       "repo": "cs-routeros-bouncer",
       "dispatchWorkflow": "docs.yml"
     },
