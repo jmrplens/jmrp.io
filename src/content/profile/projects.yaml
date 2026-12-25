@@ -486,6 +486,56 @@ projects:
       en: MCP server for federated search, citation and reading of books, research papers, comics, magazines and standards across the Library Genesis catalog and open-access sources. No account required.
       es: Servidor MCP para búsqueda federada, cita y lectura de libros, artículos de investigación, cómics, revistas y normas en el catálogo de Library Genesis y en fuentes de acceso abierto. Sin necesidad de cuenta.
 
+  # Published 2026-12-24 with v3.0.0. Its docs site states no `#software` node
+  # yet, so `summary` is this file's own copy: when the site adds one, make the
+  # two match. It gives a lower bound because the exact count (536 actions at
+  # v3.0.0) follows Arcane's API. No `hosted` or `endpoint`: it talks to the
+  # reader's own Arcane and has no public instance.
+  - id: arcane-mcp
+    name: Arcane MCP Server
+    status: active
+    schemaType: SoftwareApplication
+    applicationCategory: DeveloperApplication
+    applicationSubCategory: Container Management
+    language: Go
+    license: MIT
+    repo: https://github.com/jmrplens/arcane-mcp
+    docs: https://docs.jmrp.io/arcane-mcp/
+    docsEs: https://docs.jmrp.io/arcane-mcp/es/
+    kicker: MCP server · AI tooling
+    operatingSystem: Linux, macOS, Windows
+    registryId: io.github.jmrplens/arcane-mcp
+    listings:
+      # The three install channels, in the GitLab server's order. On PyPI and
+      # NuGet the package carries the `jmrplens-` prefix: the PyPI project
+      # called `arcane-mcp` is somebody else's.
+      - label: npm
+        url: https://www.npmjs.com/package/@jmrp.io/arcane-mcp
+        icon: simple-icons:npm
+      - label: PyPI
+        url: https://pypi.org/project/jmrplens-arcane-mcp/
+        icon: simple-icons:pypi
+      - label: NuGet
+        url: https://www.nuget.org/packages/jmrplens-arcane-mcp
+        icon: simple-icons:nuget
+    # Every listing that existed on 2026-12-25, each one opened and read. Not
+    # there yet, to add when they answer: MCP Toplist, pkg.go.dev and WinGet
+    # (microsoft/winget-pkgs#516460 is open).
+    sameAs:
+      - https://glama.ai/mcp/servers/jmrplens/arcane-mcp
+      - https://lobehub.com/mcp/jmrplens-arcane-mcp
+      - https://cursor.directory/plugins/arcane-mcp
+      - https://hub.docker.com/r/jmrplens/arcane-mcp
+      - https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp
+    topics:
+      - { name: Model Context Protocol, wikidata: Q133436854 }
+      - { name: Docker, wikidata: Q15206305 }
+      - { name: Podman, wikidata: Q70876440 }
+      - { name: Go, wikidata: Q37227 }
+    summary:
+      en: Model Context Protocol server for Arcane, the Docker management platform. It exposes every operation of Arcane's API, more than 500, as tools for AI assistants.
+      es: Servidor Model Context Protocol para Arcane, la plataforma de gestión de Docker. Expone todas las operaciones de la API de Arcane, más de 500, como herramientas para asistentes de IA.
+
   # Published 2026-09-15 with its first tag. `name` and `summary.en` are
   # verbatim the `#software` node its own site publishes, read from the live
   # JSON-LD the day this was written.

@@ -229,6 +229,41 @@
       ]
     },
     {
+      "id": "arcane-mcp",
+      "name": "Arcane MCP Server",
+      "status": "active",
+      "schemaType": "SoftwareApplication",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "Container Management",
+      "kicker": "MCP server · AI tooling",
+      "language": "Go",
+      "license": "MIT",
+      "licenseUrl": "https://opensource.org/license/MIT",
+      "operatingSystem": "Linux, macOS, Windows",
+      "repo": "https://github.com/jmrplens/arcane-mcp",
+      "docs": "https://docs.jmrp.io/arcane-mcp/",
+      "docsEs": "https://docs.jmrp.io/arcane-mcp/es/",
+      "description": "Model Context Protocol server for Arcane, the Docker management platform. It exposes every operation of Arcane's API, more than 500, as tools for AI assistants.",
+      "descriptionEs": "Servidor Model Context Protocol para Arcane, la plataforma de gestión de Docker. Expone todas las operaciones de la API de Arcane, más de 500, como herramientas para asistentes de IA.",
+      "keywords": [
+        "Model Context Protocol",
+        "Docker",
+        "Podman",
+        "Go"
+      ],
+      "sameAs": [
+        "https://github.com/jmrplens/arcane-mcp",
+        "https://www.npmjs.com/package/@jmrp.io/arcane-mcp",
+        "https://pypi.org/project/jmrplens-arcane-mcp/",
+        "https://www.nuget.org/packages/jmrplens-arcane-mcp",
+        "https://glama.ai/mcp/servers/jmrplens/arcane-mcp",
+        "https://lobehub.com/mcp/jmrplens-arcane-mcp",
+        "https://cursor.directory/plugins/arcane-mcp",
+        "https://hub.docker.com/r/jmrplens/arcane-mcp",
+        "https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp"
+      ]
+    },
+    {
       "id": "ghchronicle",
       "name": "ghchronicle",
       "status": "active",

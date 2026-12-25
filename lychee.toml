@@ -77,6 +77,17 @@ exclude = [
     # as far as can be told; the checker never will be. Post 003 cites the
     # 2009 announcement of CSP there.
     'https://blog\.mozilla\.org/.*',
+    # ORCID's record pages sit behind Cloudflare's challenge (seen 2026-12-25):
+    # a GitHub runner and a plain curl from this server get 403 with
+    # `cf-mitigated: challenge`, while headless Chromium loads the author's
+    # record (200). The record itself is verifiable through pub.orcid.org,
+    # which answers. The link is in every page's footer.
+    'https://orcid\.org/.*',
+    # Springer has answered 503 ("Backend is unhealthy") on every page of
+    # link.springer.com since 2026-12-24, from this server and from CI alike.
+    # The DOI is the right reference of post 011; only this link is skipped, at
+    # the author's request, so an outage of theirs does not fail our checks.
+    'https://doi\.org/10\.1007/s00145-008-9026-x',
     # libraries.io answers lychee from GitHub's runners with 403: every run
     # of the link check for jmrp.io #692 (three) and #693 (one) on 2026-11-19
     # and 2026-11-20, while from this server it answers 200 to a plain curl

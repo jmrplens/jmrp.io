@@ -16,7 +16,7 @@ pages:
       - question: ¿Quién es José Manuel Requena Plens?
         answer: "Ingeniero de firmware y software en Alicante, con base en I+D en acústica: Ingeniería de Telecomunicación, Máster en Ingeniería Acústica y cuatro años de investigación predoctoral en la UPV (de 2019 a 2023). Entre 2023 y 2026 desarrolló firmware embebido industrial en C sobre STM32 y FreeRTOS para inversores solares y baterías, y mantiene {ownRepos} repositorios públicos propios en GitHub. Desde noviembre de 2026 es Ingeniero de Verificación y Validación (V&V) de Software de Vuelo en PLD Space."
       - question: ¿Qué software mantiene?
-        answer: "Varios servidores Model Context Protocol en Go (entre ellos gitlab-mcp-server, que expone más de 1.100 acciones de GitLab, y libgen-mcp), phonometry (biblioteca de acústica para Python conforme a normas), cs-routeros-bouncer (bouncer de CrowdSec para MikroTik RouterOS), Cloudflare-DNS-Updater, las 17 herramientas web de este sitio y Kleidos, un gestor de contraseñas hardware en C++ con nueve variantes para dispositivos distintos, cada uno con su pantalla y sus botones, y el origen de la serie de firmware de este blog."
+        answer: "Varios servidores Model Context Protocol en Go (entre ellos gitlab-mcp-server, que expone más de 1.100 acciones de GitLab, libgen-mcp y arcane-mcp), phonometry (biblioteca de acústica para Python conforme a normas), cs-routeros-bouncer (bouncer de CrowdSec para MikroTik RouterOS), Cloudflare-DNS-Updater, las 17 herramientas web de este sitio y Kleidos, un gestor de contraseñas hardware en C++ con nueve variantes para dispositivos distintos, cada uno con su pantalla y sus botones, y el origen de la serie de firmware de este blog."
         links:
           - text: Kleidos
             href: https://kleidos.dev/es/
@@ -27,9 +27,9 @@ pages:
       - question: ¿Cómo se cuentan las descargas de esta página?
         answer: "Suman los artefactos de las releases de GitHub, los pulls de imagen de Docker Hub, las instalaciones de NuGet del paquete principal, las descargas de conda-forge y las de MATLAB File Exchange. Los ficheros de checksum, firma y SBOM se excluyen porque cada instalación los descarga junto al binario, y un proyecto solo muestra su cifra al superar las 1.000."
       - question: ¿Cuáles de estos proyectos se pueden usar sin instalar nada?
-        answer: "Los servidores MCP: gitlab-mcp-server en https://mcp.jmrp.io/gitlab y libgen-mcp en https://mcp.jmrp.io/libgen son endpoints públicos a los que puede apuntar cualquier cliente MCP."
+        answer: "Dos de los servidores MCP: gitlab-mcp-server en https://mcp.jmrp.io/gitlab y libgen-mcp en https://mcp.jmrp.io/libgen son endpoints públicos a los que puede apuntar cualquier cliente MCP. El tercero, arcane-mcp, trabaja con tu propio Arcane, así que lo ejecutas tú."
       - question: ¿Dónde están publicados los servidores MCP?
-        answer: "gitlab-mcp-server en npm (@jmrp.io/gitlab-mcp-server), PyPI (jmrplens-gitlab-mcp-server), NuGet (gitlab-mcp-server), Docker Hub, WinGet y el registro MCP oficial; libgen-mcp en npm (@jmrp.io/libgen-mcp), PyPI (libgen-mcp), NuGet (libgen-mcp), Docker Hub y el registro MCP."
+        answer: "gitlab-mcp-server en npm (@jmrp.io/gitlab-mcp-server), PyPI (jmrplens-gitlab-mcp-server), NuGet (gitlab-mcp-server), Docker Hub, WinGet y el registro MCP oficial; libgen-mcp en npm (@jmrp.io/libgen-mcp), PyPI (libgen-mcp), NuGet (libgen-mcp), Docker Hub y el registro MCP; arcane-mcp en npm (@jmrp.io/arcane-mcp), PyPI y NuGet (jmrplens-arcane-mcp en ambos), Docker Hub y el registro MCP."
 
   - path: /projects/contributions/
     visible: true
