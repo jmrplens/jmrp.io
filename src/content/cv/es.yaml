@@ -684,7 +684,7 @@ sections:
           stdio/HTTP/OAuth y modos seguro y de solo lectura.
         metrics:
           [
-            "En npm, PyPI y NuGet; listado en Glama, mcp.so, Cursor y mcpservers.org",
+            "En npm, PyPI y NuGet; listado en Glama, mcp.so, Grok Build y mcpservers.org",
           ]
         links:
           - {
@@ -704,8 +704,8 @@ sections:
               url: https://glama.ai/mcp/servers/jmrplens/gitlab-mcp-server,
             }
           - {
-              label: Cursor,
-              url: https://cursor.directory/plugins/gitlab-mcp-server,
+              label: Grok Build,
+              url: https://grok-build.directory/plugins/gitlab-mcp-server,
             }
           - { label: En vivo, url: "https://mcp.jmrp.io/es/#gitlab" }
           - {

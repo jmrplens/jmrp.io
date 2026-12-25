@@ -47,7 +47,7 @@ export const OWNER = "jmrplens";
  *
  * Channels deliberately NOT counted, each for a different reason:
  *
- * - **Glama, cursor.directory, mcp.so, the MCP Registry, mcp.jmrp.io**:
+ * - **Glama, grok-build.directory, mcp.so, the MCP Registry, mcp.jmrp.io**:
  *   listings and documentation pages, not distribution channels: none of
  *   them publishes a download counter. LobeHub is the only one with a number
  *   ("63 installs" on 2026-08-27), and an install of a hosted server is not a
