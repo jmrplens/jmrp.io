@@ -204,6 +204,10 @@ exclude = [
     'http://search\.yahoo\.com/mrss/',
     # Localhost
     'http://localhost.*',
+    # DIGI Spain's home page (post 008): times out from GitHub's runners on
+    # some runs (two of three on 2026-12-25) and answers this server 200 in
+    # 0.2 s, so a timeout there says nothing about the link.
+    'https://www\.digimobil\.es/',
     # Third-party site with intermittent availability (500s/timeouts observed
     # 2026-07-05..07); caused repeated false reds in verify. Linked from the CV.
     'https://acusticox\.com/',
