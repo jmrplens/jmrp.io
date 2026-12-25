@@ -114,8 +114,11 @@ const DIRECTORIES: Readonly<Record<string, Directory>> = {
   // in for two icons is not worth it, so those two are vendored from the same
   // upstream SVG). `src/icons/vendored/provenance.json` records where each
   // file came from and what was changed.
-  "cursor.directory": {
-    label: "Cursor Directory",
+  // Cursor Directory until December 2026: every cursor.directory address now
+  // answers 308 to the same path here. The site was renamed and its favicon is
+  // still Cursor's cube, so the mark stays.
+  "grok-build.directory": {
+    label: "Grok Build Directory",
     icon: "simple-icons:cursor",
   },
   "glama.ai": { label: "Glama", icon: "vendored:glama" },

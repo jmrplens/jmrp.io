@@ -192,7 +192,7 @@ exclude = [
     'gnu\.org/licenses/',              # GPL/AGPL texts: 429 rate-limit (linked
                                        # as SoftwareApplication `license` from
                                        # every GPL project on /projects/)
-    'cursor\.directory',               # Cursor directory: 429 rate-limit to bots
+    'grok-build\.directory',           # was cursor.directory: 429 to bots
     'glama\.ai',                       # Glama MCP directory: slow, times out in CI
     'ieee-security\.org',             # IEEE S&P paper archive: times out from CI runners (PR #734)
     'cs\.android\.com',                # Android Code Search: JS SPA, 404s to bots

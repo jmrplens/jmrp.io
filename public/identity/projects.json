@@ -31,7 +31,7 @@
         "https://pypi.org/project/jmrplens-gitlab-mcp-server/",
         "https://www.nuget.org/packages/gitlab-mcp-server",
         "https://glama.ai/mcp/servers/jmrplens/gitlab-mcp-server",
-        "https://cursor.directory/plugins/gitlab-mcp-server",
+        "https://grok-build.directory/plugins/gitlab-mcp-server",
         "https://mcp.so/servers/gitlab-mcp-server-jmrplens",
         "https://lobehub.com/mcp/jmrplens-gitlab-mcp-server",
         "https://www.pulsemcp.com/servers/jmrplens-gitlab",
@@ -212,7 +212,7 @@
         "https://glama.ai/mcp/servers/jmrplens/libgen-mcp",
         "https://www.nuget.org/packages/libgen-mcp",
         "https://pypi.org/project/libgen-mcp/",
-        "https://cursor.directory/plugins/libgen-mcp",
+        "https://grok-build.directory/plugins/libgen-mcp",
         "https://lobehub.com/mcp/jmrplens-libgen-mcp",
         "https://mcp.so/servers/libgen-mcp-d62341",
         "https://pickmcp.com/servers/jmrplens/libgen-mcp",
@@ -258,7 +258,7 @@
         "https://www.nuget.org/packages/jmrplens-arcane-mcp",
         "https://glama.ai/mcp/servers/jmrplens/arcane-mcp",
         "https://lobehub.com/mcp/jmrplens-arcane-mcp",
-        "https://cursor.directory/plugins/arcane-mcp",
+        "https://grok-build.directory/plugins/arcane-mcp",
         "https://hub.docker.com/r/jmrplens/arcane-mcp",
         "https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp"
       ]

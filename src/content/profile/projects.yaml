@@ -136,7 +136,7 @@ projects:
         icon: simple-icons:nuget
     sameAs:
       - https://glama.ai/mcp/servers/jmrplens/gitlab-mcp-server
-      - https://cursor.directory/plugins/gitlab-mcp-server
+      - https://grok-build.directory/plugins/gitlab-mcp-server
       - https://mcp.so/servers/gitlab-mcp-server-jmrplens
       - https://lobehub.com/mcp/jmrplens-gitlab-mcp-server
       - https://www.pulsemcp.com/servers/jmrplens-gitlab
@@ -444,7 +444,7 @@ projects:
       # PyPI ships the same binary for Python toolchains (`pip` and `uv`),
       # also since 2026-09-19; the three rendered slots are taken.
       - https://pypi.org/project/libgen-mcp/
-      - https://cursor.directory/plugins/libgen-mcp
+      - https://grok-build.directory/plugins/libgen-mcp
       - https://lobehub.com/mcp/jmrplens-libgen-mcp
       # The real slug carries a suffix; /server/libgen-mcp/jmrplens is a 404.
       - https://mcp.so/servers/libgen-mcp-d62341
@@ -524,7 +524,7 @@ projects:
     sameAs:
       - https://glama.ai/mcp/servers/jmrplens/arcane-mcp
       - https://lobehub.com/mcp/jmrplens-arcane-mcp
-      - https://cursor.directory/plugins/arcane-mcp
+      - https://grok-build.directory/plugins/arcane-mcp
       - https://hub.docker.com/r/jmrplens/arcane-mcp
       - https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp
     topics:
