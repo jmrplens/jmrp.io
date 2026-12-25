@@ -76,8 +76,8 @@
       "repo": "https://github.com/jmrplens/phonometry",
       "docs": "https://phonometry.dev/",
       "docsEs": "https://phonometry.dev/es/",
-      "description": "Acoustic measurement, analysis and prediction for Python: sound level metrology, psychoacoustics, room and building acoustics, materials, vibration, environmental and transport noise, underwater acoustics, electroacoustics and wave simulation, with 2014 CI-enforced conformance checks across 112 domains, against 230 normative designations and 120 further published sources.",
-      "descriptionEs": "Medición, análisis y predicción acústica para Python: metrología de niveles sonoros, psicoacústica, acústica de salas y edificación, materiales, vibración, ruido ambiental y de transporte, acústica subacuática, electroacústica y simulación de ondas, con 2014 comprobaciones de conformidad en CI sobre 112 dominios, frente a 230 designaciones normativas y 120 fuentes publicadas adicionales.",
+      "description": "Acoustic measurement, analysis and prediction for Python: sound level metrology, psychoacoustics, room and building acoustics, materials, vibration, environmental and transport noise, underwater acoustics, electroacoustics and wave simulation, with 2015 CI-enforced conformance checks across 112 domains, against 230 normative designations and 120 further published sources.",
+      "descriptionEs": "Medición, análisis y predicción acústica para Python: metrología de niveles sonoros, psicoacústica, acústica de salas y edificación, materiales, vibración, ruido ambiental y de transporte, acústica subacuática, electroacústica y simulación de ondas, con 2015 comprobaciones de conformidad en CI sobre 112 dominios, frente a 230 designaciones normativas y 120 fuentes publicadas adicionales.",
       "keywords": [
         "Acoustics",
         "Signal processing",
@@ -260,7 +260,9 @@
         "https://lobehub.com/mcp/jmrplens-arcane-mcp",
         "https://grok-build.directory/plugins/arcane-mcp",
         "https://hub.docker.com/r/jmrplens/arcane-mcp",
-        "https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp"
+        "https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp",
+        "https://pkg.go.dev/github.com/jmrplens/arcane-mcp/v3",
+        "https://mcptoplist.com/server/io.github.jmrplens%2Farcane-mcp"
       ]
     },
     {

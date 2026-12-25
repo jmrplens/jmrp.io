@@ -736,14 +736,14 @@ sections:
           Biblioteca de acústica conforme a normas: metrología de niveles
           sonoros, psicoacústica, acústica de salas, edificación, ambiental y
           subacuática, vibración, electroacústica y simulación de ondas, cada
-          método implementado desde la norma, con 2014 comprobaciones de
+          método implementado desde la norma, con 2015 comprobaciones de
           conformidad en CI sobre 112 dominios, frente a 230 designaciones
           normativas y 120 fuentes publicadas adicionales. Antes PyOctaveBand.
         ats:
           summary: >-
             Biblioteca acústica conforme a normas: metrología sonora,
             psicoacústica, acústica de salas, edificación y ambiental y
-            vibraciones, con 2014 pruebas de conformidad en CI sobre 112 dominios.
+            vibraciones, con 2015 pruebas de conformidad en CI sobre 112 dominios.
         metrics: ["En PyPI y conda-forge"]
         links:
           - { label: GitHub, url: https://github.com/jmrplens/phonometry }
