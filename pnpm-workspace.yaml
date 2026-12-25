@@ -115,6 +115,23 @@ overrides:
   # pairing) fixed only in 8.1.1. Its three consumers all come with cheerio
   # 1.2.0, the latest. Drop once cheerio asks for parse5 ^8. Added 2026-12-22.
   "parse5@>=7.0.0 <8.1.1": "^8.1.1"
+  # domutils below 4.1.0 (two high advisories, GHSA-67qx-9g9r-35qr and
+  # GHSA-42h4-gpjh-8xhf, and four moderate) and css-what below 8.1.0 (three
+  # moderate, among them GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff) are
+  # fixed only in the new majors, which every consumer here predates: cheerio
+  # 1.2.0 and cheerio-select 2.1.0, css-select 5 (node-html-parser 6, inside
+  # @preact/preset-vite) and css-select 6 (svgo 4.1.0, inside astro), all
+  # current in their chains on 2026-12-24. Both majors are ESM-only, which
+  # require() loads on every Node this project supports (24 and later).
+  # domutils 4 also stopped re-exporting isTag and five more functions of
+  # domhandler; cheerio-select and css-select still call DomUtils.isTag, so
+  # the patch in patchedDependencies below puts the six back. Drop all of it
+  # once those packages ask for domutils ^4.1 and css-what ^8.1.
+  "domutils@<4.1.0": "^4.1.2"
+  "css-what@<8.1.0": "^8.1.0"
+  # Axios allowAbsoluteUrls bypass (moderate), fixed in 1.22.0; @sonar/scan
+  # 5.1.0, the latest, pins 1.21.0 exactly. Added 2026-12-24.
+  "axios@>=1.0.0 <1.22.0": "^1.22.0"
   # node-semver ReDoS (moderate), pinned by packages inside the vercel CLI.
   "semver@>=7.0.0 <7.8.6": "^7.8.6"
   "fdir>picomatch": "^4.0.4"
@@ -126,6 +143,12 @@ overrides:
   "patch-package>yaml": "^2.8.3"
   "tinyglobby>picomatch": "^4.0.4"
   "yaml-language-server>yaml": "^2.8.3"
+
+# Read with the domutils entry in overrides. The version is exact on purpose:
+# another domutils leaves the patch unused, and pnpm fails the install
+# instead of shipping a cheerio whose selectors throw.
+patchedDependencies:
+  "domutils@4.1.2": patches/domutils@4.1.2.patch
 
 audit:
   ignore:
