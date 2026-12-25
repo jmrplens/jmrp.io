@@ -30,6 +30,7 @@ export const ACTIVE_REPOS = /** @type {const} */ ([
   "mikroscope",
   "Cloudflare-DNS-Updater",
   "libgen-mcp",
+  "arcane-mcp",
   "ghchronicle",
   "TFG-TFM_EPS",
 ]);

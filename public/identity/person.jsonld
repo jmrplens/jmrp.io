@@ -743,6 +743,9 @@
       "@id": "https://github.com/jmrplens/libgen-mcp#software"
     },
     {
+      "@id": "https://github.com/jmrplens/arcane-mcp#software"
+    },
+    {
       "@id": "https://github.com/jmrplens/ghchronicle#software"
     },
     {

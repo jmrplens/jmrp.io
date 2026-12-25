@@ -32,7 +32,7 @@ export const OWNER = "jmrplens";
  * package id; `conda` sums the lifetime `ndownloads` anaconda.org reports for
  * every file (one per version and build) of each conda-forge package.
  *
- * `nuget` names ONLY the meta package. The GitLab server and libgen-mcp each
+ * `nuget` names ONLY the meta package. The GitLab, libgen and Arcane servers each
  * publish seven ids, the meta package plus one per runtime identifier, and a single
  * `dotnet tool install` pulls the meta package AND exactly one runtime
  * package, so summing all seven would count one install at least twice. The
@@ -93,6 +93,13 @@ export const DOWNLOAD_SOURCES = {
     // Same `dotnet tool` arrangement as the GitLab server since 2026-09-19:
     // one meta package plus one id per runtime, so only the meta id counts.
     nuget: ["libgen-mcp"],
+  },
+  "arcane-mcp": {
+    releases: true,
+    docker: [`${OWNER}/arcane-mcp`],
+    // The same seven NuGet ids again, under the `jmrplens-` prefix; only the
+    // meta package counts.
+    nuget: ["jmrplens-arcane-mcp"],
   },
   // Two images: the in-router agent, which is the one a reader installs, and
   // the CLI that talks to it. Both are pulls of this project.
