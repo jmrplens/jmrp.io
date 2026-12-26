@@ -640,6 +640,10 @@ projects:
   # property belongs to SoftwareApplication, and the card shows "Runs on"
   # only where the node states it. Its site publishes `sitemap.xml`, not the
   # Starlight `sitemap-index.xml`.
+  #
+  # `disambiguatingDescription` names no board count: only the project's own
+  # site states and maintains it (author decision, 2026-12-26). The drift
+  # check accepts that difference (`ACCEPTED_DIVERGENCES`).
   - id: kleidos
     name: Kleidos
     status: upcoming
@@ -682,8 +686,8 @@ projects:
       - Kleidos firmware
       - Kleidos password manager
     disambiguatingDescription:
-      en: Hardware password manager firmware for ten M5Stack and LILYGO ESP32 boards, by José M. Requena Plens.
-      es: Firmware de gestor de contraseñas por hardware para diez placas ESP32 de M5Stack y LILYGO, escrito por José M. Requena Plens.
+      en: Hardware password manager firmware for ESP32 boards from M5Stack and LILYGO, by José M. Requena Plens.
+      es: Firmware de gestor de contraseñas por hardware para placas ESP32 de M5Stack y LILYGO, escrito por José M. Requena Plens.
     keywords:
       en: hardware password manager, ESP32, ESP32-S3, Bluetooth LE HID keyboard, AES-256-CBC, HMAC-SHA256, PBKDF2, TOTP, GPL-3.0-or-later firmware, M5Stack, LILYGO T-Deck, no cloud
       es: gestor de contraseñas hardware, ESP32, ESP32-S3, teclado HID por Bluetooth LE, AES-256-CBC, HMAC-SHA256, PBKDF2, TOTP, firmware GPL-3.0-or-later, M5Stack, LILYGO T-Deck, sin nube
