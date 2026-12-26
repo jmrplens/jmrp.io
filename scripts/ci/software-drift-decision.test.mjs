@@ -522,12 +522,12 @@ const KLEIDOS_NODE = Object.freeze({
   disambiguatingDescription: [
     {
       "@value":
-        "Hardware password manager firmware for nine M5Stack and LILYGO ESP32 boards, by José M. Requena Plens.",
+        "Hardware password manager firmware for ten M5Stack and LILYGO ESP32 boards, by José M. Requena Plens.",
       "@language": "en",
     },
     {
       "@value":
-        "Firmware de gestor de contraseñas por hardware para nueve placas ESP32 de M5Stack y LILYGO, escrito por José M. Requena Plens.",
+        "Firmware de gestor de contraseñas por hardware para diez placas ESP32 de M5Stack y LILYGO, escrito por José M. Requena Plens.",
       "@language": "es",
     },
   ],
