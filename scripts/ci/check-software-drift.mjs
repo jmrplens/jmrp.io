@@ -317,13 +317,11 @@ for (const project of projects) {
   // post that does not exist) is left out of the comparison and named below.
   const theirHeadlines = articleHeadlines(theirs.subjectOf);
   const headlineKeys = Object.keys(theirHeadlines);
-  // `publisher` is compared here rather than through CONTRADICTABLE, whose
-  // block phonometry.dev copies verbatim (changing it fails that site's own
-  // check until its copy follows). It is a whole embedded node, compared as
-  // one value, and unlike the properties above a side that lacks it while
-  // the other states it contradicts too: kleidos.dev embeds its
-  // organization since 2026-12-10, and a /projects/ node without it would
-  // describe the same software with no publisher.
+  // `publisher` is compared here rather than through CONTRADICTABLE. It is a
+  // whole embedded node, compared as one value, and unlike the properties
+  // above a side that lacks it while the other states it contradicts too:
+  // kleidos.dev embeds its organization since 2026-12-10, and a /projects/
+  // node without it would describe the same software with no publisher.
   const theirValues = {
     ...siteValues(theirs),
     ...theirHeadlines,

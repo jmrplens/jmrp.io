@@ -712,13 +712,13 @@ sections:
         tech: C++ · ESP-IDF · Embedded security
         icon: logos:c-plusplus
         description: >-
-          Hardware password manager firmware for nine M5Stack and LilyGO ESP32
-          boards: credentials stay encrypted on the device (AES-256-CBC with
+          Hardware password manager firmware for ESP32 boards from M5Stack and
+          LILYGO: credentials stay encrypted on the device (AES-256-CBC with
           HMAC-SHA256, PBKDF2) and are typed over Bluetooth LE as a HID
           keyboard after an on-device unlock, with no app and no cloud.
         ats:
           summary: >-
-            Password manager firmware for nine M5Stack and LilyGO ESP32 boards:
+            Password manager firmware for ESP32 boards from M5Stack and LILYGO:
             credentials encrypted on the device (AES-256-CBC, HMAC-SHA256,
             PBKDF2) and typed over Bluetooth LE as a HID keyboard.
         metrics: [In development]

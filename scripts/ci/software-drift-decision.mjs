@@ -24,6 +24,11 @@ import { projectLicenseValue } from "../utils/license-expression.mjs";
  * repository, still publishes the sentence without one. Delete the entry
  * once that site carries the full stop.
  *
+ * kleidos: its site counts the boards the firmware runs on and keeps that
+ * number up to date. projects.yaml says "ESP32 boards from M5Stack and
+ * LILYGO", as the project's video channels do, so a new board changes
+ * nothing here (author decision, 2026-12-26).
+ *
  * @type {Readonly<Record<string, {properties: readonly string[], reason: string, decided: string}>>}
  */
 export const ACCEPTED_DIVERGENCES = Object.freeze({
@@ -38,6 +43,14 @@ export const ACCEPTED_DIVERGENCES = Object.freeze({
     reason:
       "jmrp.io added the final full stop its docs site has yet to publish",
     decided: "2026-11-21",
+  }),
+  kleidos: Object.freeze({
+    properties: Object.freeze([
+      "disambiguatingDescription",
+      "disambiguatingDescription@es",
+    ]),
+    reason: "its site counts the boards, jmrp.io names only their makers",
+    decided: "2026-12-26",
   }),
 });
 

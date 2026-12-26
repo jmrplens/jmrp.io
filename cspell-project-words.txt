@@ -65,6 +65,7 @@ homeassistant
 hostroyale
 htmlbeautifier
 labkit
+LILYGO
 littlefs
 LUKS
 machado

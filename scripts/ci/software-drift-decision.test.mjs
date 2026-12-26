@@ -547,7 +547,7 @@ const KLEIDOS_NODE = Object.freeze({
   ],
 });
 
-test("Kleidos's projects.yaml entry agrees with the node kleidos.dev serves", () => {
+test("Kleidos's projects.yaml entry agrees with kleidos.dev, board count aside", () => {
   const licenseUrls = JSON.parse(read("src/data/license-urls.json"));
   const kleidos = loadYaml(
     read("src/content/profile/projects.yaml"),
@@ -555,7 +555,14 @@ test("Kleidos's projects.yaml entry agrees with the node kleidos.dev serves", ()
   assert.equal(driftSkip(kleidos), null);
   const theirs = siteValues(KLEIDOS_NODE);
   const ours = projectValues(kleidos, licenseUrls);
-  assert.deepEqual(divergentProperties(theirs, ours), []);
+  // Only its site counts the boards, and that difference is declared.
+  const counted = ["disambiguatingDescription", "disambiguatingDescription@es"];
+  const diffs = divergentProperties(theirs, ours);
+  assert.deepEqual(diffs, counted);
+  assert.deepEqual(classifyDivergences("kleidos", diffs), {
+    contradicting: [],
+    accepted: counted,
+  });
   // Every restated property was actually compared, not skipped as unstated.
   for (const property of [
     "name",

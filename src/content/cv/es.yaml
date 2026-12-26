@@ -716,15 +716,15 @@ sections:
         tech: C++ · ESP-IDF · Seguridad embebida
         icon: logos:c-plusplus
         description: >-
-          Firmware de gestor de contraseñas por hardware para nueve placas ESP32
-          de M5Stack y LilyGO: las credenciales quedan cifradas en el
+          Firmware de gestor de contraseñas por hardware para placas ESP32
+          de M5Stack y LILYGO: las credenciales quedan cifradas en el
           dispositivo (AES-256-CBC con HMAC-SHA256, PBKDF2) y se escriben por
           Bluetooth LE como teclado HID tras desbloquearlo en el propio
           dispositivo, sin app ni nube.
         ats:
           summary: >-
-            Firmware de gestor de contraseñas para nueve placas ESP32 de M5Stack y
-            LilyGO: credenciales cifradas (AES-256-CBC, HMAC-SHA256, PBKDF2) y
+            Firmware de gestor de contraseñas para placas ESP32 de M5Stack y
+            LILYGO: credenciales cifradas (AES-256-CBC, HMAC-SHA256, PBKDF2) y
             escritas por Bluetooth LE como teclado HID.
         metrics: [En desarrollo]
         links:
