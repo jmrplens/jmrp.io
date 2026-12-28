@@ -2,7 +2,7 @@
 title: "MikroTik WireGuard VPN: Dual-Stack IPv4/IPv6 Configuration"
 slug: "007-mikrotik-wireguard-dual-stack-vpn"
 publishedDate: 2026-02-14
-updatedDate: 2026-11-07
+updatedDate: 2026-12-29
 lastVerified:
   date: 2026-11-07
   versions:
@@ -104,7 +104,7 @@ This guide demonstrates how to configure a **production-ready WireGuard VPN** on
 <TLDRSummary title="TL;DR: dual-stack WireGuard on RouterOS">
   - **WireGuard is built into RouterOS 7**, so a dual-stack VPN server needs no container and no extra package. The interface listens on a high non-standard UDP port (**53537** here, not the default 51820, to sidestep automated scans) and each peer gets one IPv4 and one IPv6 address.
   - **IPv6 goes through ULA plus NAT66, not a delegated prefix.** Clients receive `fd00::/8` addresses that the router translates to your ISP's global prefix, so the tunnel survives the prefix changing underneath it.
-  - **Size the tunnel from the WAN, then clamp MSS per family.** The tunnel MTU is your WAN's `actual-mtu` minus 60 (IPv4-only endpoint, clients that never roam) or minus 80 (IPv6 or dual-stack endpoint): 1400 on my 1480 PPPoE link, 1420 on a 1500 one. Then two clamps, `/ip` at the MTU − 40 and `/ipv6` at the MTU − 60, and `MTU =` in every client config, because iOS and Android fall back to 1280 without it.
+  - **Size the tunnel from the WAN, then clamp MSS per family.** The tunnel MTU is your WAN's `actual-mtu` minus 60 (IPv4-only endpoint, clients that never roam) or minus 80 (IPv6 or dual-stack endpoint): 1420 on a 1500 WAN, 1400 on a 1480 PPPoE link, the one I sized mine for. Then two clamps, `/ip` at the MTU − 40 and `/ipv6` at the MTU − 60, and `MTU =` in every client config, because iOS and Android fall back to 1280 without it.
   - **The keepalive goes on the client, not on the router.** `PersistentKeepalive = 25` on the client keeps its NAT mapping open; a `persistent-keepalive` on the router's peers makes it retry handshakes forever against a roaming client's dead endpoint. I also tried `responder=yes` and reverted it: it made my iPhone's tunnel drop on network changes.
   - **Each device gets its own key pair and address pair.** Revoking one client is deleting one peer; nothing else has to be reissued.
   - **Split tunnel is an `AllowedIPs` decision on the client**, not a server setting: list only the home prefixes to route home traffic, or `0.0.0.0/0, ::/0` to route everything.
@@ -116,7 +116,7 @@ Throughout this guide, values that **you must replace** with your own are clearl
 
 - **`wg_devices`**: WireGuard interface name (customize if you prefer a different name)
 - **`53537`**: WireGuard listen port (choose any unused UDP port)
-- **`mtu=1400`**: tunnel MTU, your WAN's `actual-mtu` minus 80 (1400 is for my 1480 PPPoE link; [Step 7](#step-7-calculate-the-mtu-and-clamp-mss) shows how to calculate yours). The values derived from it change with it: the MSS clamps `1360` (IPv4) and `1340` (IPv6), and `MTU = 1400` in the client configs
+- **`mtu=1400`**: tunnel MTU, your WAN's `actual-mtu` minus 80 (1400 is for a 1480 PPPoE link, the WAN I sized it for; [Step 7](#step-7-calculate-the-mtu-and-clamp-mss) shows how to calculate yours). The values derived from it change with it: the MSS clamps `1360` (IPv4) and `1340` (IPv6), and `MTU = 1400` in the client configs
 - **`192.168.100.0/24`**: VPN IPv4 subnet (change if it conflicts with your network)
 - **`fd00:1111:2222:100::/64`**: VPN IPv6 ULA prefix (generate your own at [unique-local-ipv6.com](https://www.unique-local-ipv6.com/))
 - **`192.168.0.0/24`**: Your home LAN subnet (adjust to match your network)
@@ -138,7 +138,7 @@ renumbering underneath it.
 
 ## How I run this on my own infrastructure
 
-The configuration in this guide isn't a lab exercise: it's the WireGuard setup I run on my own RB5009UG+S+ with RouterOS 7.25, using the same interface layout as this guide. My WAN is DIGI's PPPoE, which negotiates `actual-mtu=1480` (the [DIGI PPPoE guide](/blog/008-mikrotik-pppoe-dualstack-digi/) explains why it is 1480 and not 1500), so every MTU and MSS value in this guide is the one for that link: tunnel MTU 1400, MSS 1360 for IPv4 and 1340 for IPv6. The RouterOS version each guide was last checked against is stamped at the top of its own page, which is why the same router shows a different version here and in [the honeypot guide](/blog/006-implementing-mikrotik-honeypot/).
+The configuration in this guide isn't a lab exercise: it's the WireGuard setup I run on my own RB5009UG+S+ with RouterOS 7.25, using the same interface layout as this guide. I sized it for a DIGI PPPoE link that was running at `actual-mtu=1480`, so every MTU and MSS value in this guide is the one for that link: tunnel MTU 1400, MSS 1360 for IPv4 and 1340 for IPv6. My WAN now runs at 1500 (the [DIGI PPPoE guide](/blog/008-mikrotik-pppoe-dualstack-digi/#why-routeros-shows-1480-instead-of-1500) explains where the 1480 came from), which would allow 1420. The tunnel is still at 1400: it fits both, and raising it means editing every client. The RouterOS version each guide was last checked against is stamped at the top of its own page, which is why the same router shows a different version here and in [the honeypot guide](/blog/006-implementing-mikrotik-honeypot/).
 
 Getting to those values was not a straight line. On 8 September 2026 I lowered the tunnel to MTU 1400 and the IPv4 clamp to `new-mss=1340`, and added no IPv6 clamp. At 03:10 the next morning I put the MTU back to 1500 from my phone, because I noticed problems I never pinned down, and on 11 September 2026 I reverted the clamp too. My best explanation, which I have not proven, is IPv6: the only IPv6 clamp on the router was a generic rule at 1348, and an IPv6 TCP packet carrying a 1348-byte segment is 1408 bytes (1348 + 40 + 20), which does not fit a 1400 tunnel. It gets through only if the ICMPv6 "Packet Too Big" reaches the origin server and the server acts on it; otherwise the download hangs. That would hit the clients whose own MTU is above 1400 (the Macs, at 1420 in automatic mode, and a router that works as a VPN client, giving the devices behind it a tunneled connection with nothing to configure on them), and not the iPhone, which sits at 1280. On 7 November 2026 I applied the values again, this time with the IPv6 rule from Step 7, and measured them: the numbers are in [What I measured on my router](#what-i-measured-on-my-router).
 
@@ -294,7 +294,7 @@ First, we create the WireGuard interface on the MikroTik router. The router will
 ```
 </Code>
 
-`mtu=1400` is for my WAN, a DIGI PPPoE link that negotiates `actual-mtu=1480`. [Step 7](#step-7-calculate-the-mtu-and-clamp-mss) shows how to calculate yours: your WAN's `actual-mtu` minus 80, which gives 1420 on a 1500 WAN, the same value RouterOS uses by default.
+`mtu=1400` is for a WAN with `actual-mtu=1480`, such as the PPPoE link I had when I wrote this. [Step 7](#step-7-calculate-the-mtu-and-clamp-mss) shows how to calculate yours: your WAN's `actual-mtu` minus 80, which gives 1420 on a 1500 WAN, the same value RouterOS uses by default.
 
 <Callout type="tip" title="Port Selection">
 Using a non-standard port like `53537` instead of the default `51820` helps avoid automated scans targeting common VPN ports. Some networks also block standard VPN ports, so a high random port may have better connectivity.
@@ -631,14 +631,14 @@ Two address families are in play here, and they decide different things:
       <td>1352</td>
     </tr>
     <tr>
-      <td>1480 (DIGI's PPPoE, mine)</td>
+      <td>1480 (my PPPoE link at the time)</td>
       <td>IPv4</td>
       <td>1420</td>
       <td>1380</td>
       <td>1360</td>
     </tr>
     <tr>
-      <td>1480 (DIGI's PPPoE, mine)</td>
+      <td>1480 (my PPPoE link at the time)</td>
       <td>IPv6</td>
       <td>**1400**</td>
       <td>**1360**</td>
@@ -649,6 +649,54 @@ Two address families are in play here, and they decide different things:
 
 The bold MTUs are the IPv6 rows, the ones to use when any client can reach your endpoint over IPv6, which in a dual-stack setup is the normal case. The last row is the one this guide uses.
 
+### Where the limit is, measured
+
+On 29 December 2026, with my WAN at 1500, I set up a temporary tunnel between the router and a Debian server outside my network and captured the outer packets there. With each MTU I sent pings that filled the tunnel, IPv4 and IPv6, in both directions:
+
+<Table title="Outer packet by tunnel MTU, on a 1500 WAN">
+  <thead>
+    <tr>
+      <th scope="col">Outer family</th>
+      <th scope="col">Tunnel MTU</th>
+      <th scope="col">Outer packets</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>IPv4</td>
+      <td>1420</td>
+      <td>1480 bytes, whole</td>
+    </tr>
+    <tr>
+      <td>IPv4</td>
+      <td>**1440**</td>
+      <td>1500 bytes, whole</td>
+    </tr>
+    <tr>
+      <td>IPv4</td>
+      <td>1441</td>
+      <td>Two fragments: 1500 and 21 bytes</td>
+    </tr>
+    <tr>
+      <td>IPv6</td>
+      <td>1400</td>
+      <td>1480 bytes, whole</td>
+    </tr>
+    <tr>
+      <td>IPv6</td>
+      <td>**1420**</td>
+      <td>1500 bytes, whole</td>
+    </tr>
+    <tr>
+      <td>IPv6</td>
+      <td>1421</td>
+      <td>Two fragments: 1496 and 61 bytes</td>
+    </tr>
+  </tbody>
+</Table>
+
+One byte above the limit and every full-size packet travels as two. The pings were answered in all six cases, even with the "don't fragment" flag on the inner packet, because what gets fragmented is the outer one. So a ping through the tunnel doesn't tell you whether the MTU fits: look at the outer packets, or do the subtraction.
+
 ### Find your WAN's actual MTU
 
 <Code lang="routeros" title="Read the WAN's negotiated MTU">
@@ -658,7 +706,7 @@ The bold MTUs are the IPv6 rows, the ones to use when any client can reach your 
 ```
 </Code>
 
-Go by `actual-mtu`, not by the `max-mtu` you configured: mine says `max-mtu=1500` and negotiates 1480. PPPoE puts an 8-byte header inside the 1500-byte Ethernet payload, which leaves 1492 on a standard PPPoE link; 1480 is what DIGI's server negotiates, as the [DIGI PPPoE guide](/blog/008-mikrotik-pppoe-dualstack-digi/) explains.
+Go by `actual-mtu`, not by the `max-mtu` you configured: mine said `max-mtu=1500` for months while the link ran at 1480. PPPoE puts an 8-byte header inside the 1500-byte Ethernet payload, which leaves 1492 on a standard PPPoE link, or the full 1500 if the ISP supports RFC 4638. A 1480 is usually RouterOS falling back because its own test packet failed, and it can often be fixed: the [DIGI PPPoE guide](/blog/008-mikrotik-pppoe-dualstack-digi/#why-routeros-shows-1480-instead-of-1500) shows how.
 
 ### Which outer family to assume
 
@@ -707,7 +755,7 @@ Devices that roam need one more caveat. On IPv6-only mobile networks with 464XLA
     <tr>
       <td>Client MTU (`MTU =` in the `.conf`, or `client-mtu` on the RouterOS peer)</td>
       <td>Everything the client sends, plus the MSS it advertises in its SYNs, which caps what TCP sends to it</td>
-      <td>min(server WAN, client link) − the overhead of the family of *its* endpoint. With my 1480 WAN: my iPhone, on a name with A and AAAA records, uses 1400; a Mac on an A-only name works at 1420 (what macOS picks on its own on a 1500 link), and at 1400 too.</td>
+      <td>min(server WAN, client link) − the overhead of the family of *its* endpoint. With the 1480 WAN I had: my iPhone, on a name with A and AAAA records, uses 1400; a Mac on an A-only name works at 1420 (what macOS picks on its own on a 1500 link), and at 1400 too.</td>
     </tr>
     <tr>
       <td>MSS clamp on the router (two rules, `/ip` and `/ipv6`)</td>
@@ -1305,7 +1353,7 @@ Leave `MTU =` out and each official app picks its own value, and none of them kn
   </tbody>
 </Table>
 
-The desktop apps subtract 80 from the MTU of the **client's** local link and know nothing about the **server's** WAN. With my server on a 1480 PPPoE link and the tunnel running over IPv6, a Mac in automatic mode uses 1420, and 1420 + 80 = 1500 does not fit in 1480, so it fragments; over IPv4 it fits exactly (1420 + 60 = 1480). The mobile apps go to the other extreme: 1280 always works, but it wastes throughput on a server bound by packets per second, as [the measurements in Step 7](#what-i-measured-on-my-router) show. So write `MTU =` in every client config, with the value from [Step 7](#step-7-calculate-the-mtu-and-clamp-mss).
+The desktop apps subtract 80 from the MTU of the **client's** local link and know nothing about the **server's** WAN. With the server on a 1480 PPPoE link and the tunnel running over IPv6, a Mac in automatic mode uses 1420, and 1420 + 80 = 1500 does not fit in 1480, so it fragments; over IPv4 it fits exactly (1420 + 60 = 1480). The mobile apps go to the other extreme: 1280 always works, but it wastes throughput on a server bound by packets per second, as [the measurements in Step 7](#what-i-measured-on-my-router) show. So write `MTU =` in every client config, with the value from [Step 7](#step-7-calculate-the-mtu-and-clamp-mss).
 
 ### Split tunnel vs full tunnel
 
