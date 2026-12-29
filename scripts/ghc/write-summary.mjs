@@ -7,8 +7,8 @@
  * from a systemd timer on the production host, per PLAN.md section 7.1)
  * queries InfluxDB 3 and writes a small JSON file; a LATER task's nginx Lua
  * module (`projects_ssr_metrics.lua`, not part of this change) reads that
- * file — through the same stale-while-revalidate engine
- * `homelab_ssr_metrics.lua` already runs — and substitutes `PRJ_*` tokens
+ * file, through the same stale-while-revalidate engine
+ * `homelab_ssr_metrics.lua` already runs, and substitutes `PRJ_*` tokens
  * with locale-formatted text. No InfluxDB token or query classification
  * logic ever needs to reach nginx.
  *
@@ -16,7 +16,7 @@
  * `source /etc/ghchronicle/ghchronicle.env && export GHC_INFLUX_TOKEN="$INFLUX_TOKEN"`
  * then `node scripts/ghc/write-summary.mjs`. The token is read-only against
  * the `github` database; see PLAN.md 8.2 #2 for the token-scope decision.
- * NEVER print, log or write the token anywhere — `influx.mjs` already
+ * NEVER print, log or write the token anywhere: `influx.mjs` already
  * enforces this for its own error messages.
  *
  * ── Failure behavior ──────────────────────────────────────────────────
@@ -27,7 +27,7 @@
  * below. With no previous file AND a failed
  * fetch, it writes a fully-null summary (every token present, every value
  * `null`) so a downstream consumer that requires every declared key to
- * exist never crashes on a missing key — only on a missing FILE.
+ * exist never crashes on a missing key, only on a missing FILE.
  *
  * ── Releases while InfluxDB is off ────────────────────────────────────
  * The last good file says nothing about its age on a card, so a project
@@ -67,6 +67,7 @@ import {
 } from "./contributions-yaml.mjs";
 import { fetchLatestReleases } from "./github-releases.mjs";
 import { resolveInfluxConfig } from "./influx.mjs";
+import { loadLandedPrs } from "./landed-prs.mjs";
 import {
   getAcceptedAnswers,
   getActivityBand,
@@ -115,16 +116,17 @@ const QUERY_CONCURRENCY = 3;
 
 /**
  * Runs every query the live summary needs and returns the raw shaped
- * results — no token names yet, so this half is independently testable
+ * results, with no token names yet, so this half is independently testable
  * against a live database without asserting on the token contract, and
  * {@link buildSummaryTokens} is independently testable with canned data and
  * no network.
  *
- * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
+ * @param {import('./influx.mjs').InfluxConfig} connection - Connection settings.
  * @param {string} root - Repository root, for reading `contributions.yaml`.
  * @returns {Promise<RawSummaryData>} Raw query results.
  */
-export async function collectSummaryData(config, root) {
+export async function collectSummaryData(connection, root) {
+  const config = { ...connection, landedPrs: await loadLandedPrs() };
   const contributions = loadContributionsConfig(root);
   const listingSet = new Set(contributions.listingRepos);
 
@@ -154,7 +156,7 @@ export async function collectSummaryData(config, root) {
   );
 
   // Distinct upstream PROJECTS (owner, folded per contributions.yaml's
-  // displayName) with at least one merged CODE/DOCS pull request — listing
+  // displayName) with at least one merged CODE/DOCS pull request, listing
   // repos excluded, per the owner's "unit of a project" decision.
   const codeUpstreamProjects = new Set(
     upstreamRepos
@@ -305,7 +307,7 @@ export const GLOBAL_SUMMARY_TOKENS = Object.freeze({
 
 /**
  * Shapes {@link RawSummaryData} into the flat `PRJ_*` token map this module
- * publishes — pure and network-free, so it is unit-tested with canned data.
+ * publishes: pure and network-free, so it is unit-tested with canned data.
  *
  * Every token declared in `src/components/projects/ssr-tokens.ts` is present
  * in the returned object, `null` where the underlying data is absent, so a
@@ -343,7 +345,7 @@ export function buildSummaryTokens(raw, gitlab = null) {
 
 /**
  * Builds a fully-null summary (every card token declared, every value
- * `null`) — the degraded state written only when NO previous summary exists
+ * `null`), the degraded state written only when NO previous summary exists
  * and the live fetch also failed, so a consumer sees "no data everywhere"
  * instead of a missing file.
  *
@@ -554,7 +556,7 @@ function errorLine(error) {
  *   (`false` when InfluxDB failed and the existing file was kept as it was;
  *   `true` when its releases alone were refreshed or hidden); and
  *   whether the tokens are FRESH live data (`false` for every fallback, so a
- *   caller — e.g. a systemd `OnFailure=` — can alert on `!refreshed` even
+ *   caller (e.g. a systemd `OnFailure=`) can alert on `!refreshed` even
  *   though the file on disk is always valid JSON either way). A GitLab.com
  *   failure also leaves `refreshed` false, even though the GitHub half is
  *   fresh and the last good GitLab half was reused.

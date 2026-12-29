@@ -115,12 +115,28 @@ function medianOf(values) {
  * the table also holds the discussions the account opened elsewhere
  * (`kind = 'discussion'`); every reader below counts pull requests and
  * issues, and the ledger maps any kind that is not `issue` to a pull
- * request, so the CTE keeps those two kinds only. Exported for its test.
+ * request, so the CTE keeps those two kinds only.
  *
+ * A closed pull request the project landed itself (`landed-prs.mjs`) comes
+ * out as merged, merged when it was closed: here and nowhere else, so every
+ * figure and the ledger agree on it. Exported for its test.
+ *
+ * @param {ReadonlyMap<string, string>} [landed] - Landed pull requests,
+ *   `owner/repo#number` to commit.
  * @returns {string} A `WITH ... r AS (...)` CTE prefix; `r` holds only
  *   `rn = 1` rows, and callers keep their `WHERE rn = 1` as a no-op guard.
  */
-export function dedupedContributionsCte() {
+export function dedupedContributionsCte(landed = new Map()) {
+  // The keys go into the SQL text: only well-formed ones may.
+  const keys = [...landed.keys()].filter((key) =>
+    /^[\w.-]+\/[\w.-]+#\d+$/.test(key),
+  );
+  const list = keys.map((key) => `'${key}'`).join(", ");
+  const isLanded =
+    keys.length === 0
+      ? "false"
+      : `kind = 'pull_request' AND state = 'closed'
+        AND full_name || '#' || number IN (${list})`;
   return `WITH r_all AS (
     SELECT *, ROW_NUMBER() OVER (
       PARTITION BY full_name, number, kind ORDER BY time DESC,
@@ -130,7 +146,12 @@ export function dedupedContributionsCte() {
     WHERE time >= '2018-01-01' AND user = 'jmrplens'
       AND kind IN ('pull_request', 'issue')
   ), r AS (
-    SELECT * FROM r_all WHERE rn = 1 AND coalesce(private, false) = false
+    SELECT rn, time, kind, full_name, owner, number, seconds_open, comments,
+      title, additions, deletions, changed_files,
+      CASE WHEN ${isLanded} THEN 'merged' ELSE state END AS state,
+      CASE WHEN ${isLanded} THEN seconds_open ELSE seconds_to_merge END
+        AS seconds_to_merge
+    FROM r_all WHERE rn = 1 AND coalesce(private, false) = false
   )`;
 }
 
@@ -149,7 +170,7 @@ export function dedupedContributionsCte() {
  * }>} Header contribution totals.
  */
 export async function getContributionTotals(config) {
-  const sql = `${dedupedContributionsCte()}
+  const sql = `${dedupedContributionsCte(config.landedPrs)}
     SELECT kind, state, count(*) AS n FROM r WHERE rn = 1
     GROUP BY kind, state`;
   const rows = await queryInflux(sql, config);
@@ -174,7 +195,7 @@ export async function getContributionTotals(config) {
       counts.issuesClosed = n;
   }
 
-  const metaSql = `${dedupedContributionsCte()}
+  const metaSql = `${dedupedContributionsCte(config.landedPrs)}
     SELECT
       count(DISTINCT owner) AS orgs,
       count(DISTINCT full_name) AS repos,
@@ -207,7 +228,7 @@ export async function getContributionTotals(config) {
  * }>} The two buckets.
  */
 export async function getCodeVsListingSplit(config, listingRepos) {
-  const sql = `${dedupedContributionsCte()}
+  const sql = `${dedupedContributionsCte(config.landedPrs)}
     SELECT full_name, number, state, seconds_to_merge
     FROM r WHERE rn = 1 AND kind = 'pull_request'`;
   const rows = await queryInflux(sql, config);
@@ -277,7 +298,7 @@ export async function getCodeVsListingSplit(config, listingRepos) {
  *   lastMergedAt: string | null}[]>} One row per upstream repo.
  */
 export async function getUpstreamRepos(config) {
-  const sql = `${dedupedContributionsCte()}
+  const sql = `${dedupedContributionsCte(config.landedPrs)}
     SELECT full_name,
       sum(CASE WHEN state = 'merged' THEN 1 ELSE 0 END) AS merged,
       sum(CASE WHEN state = 'open' THEN 1 ELSE 0 END) AS open,
@@ -315,7 +336,7 @@ export async function getUpstreamRepos(config) {
  * @returns {Promise<LedgerItem[]>} Every external PR/issue, newest created first.
  */
 export async function getFullLedger(config) {
-  const sql = `${dedupedContributionsCte()}
+  const sql = `${dedupedContributionsCte(config.landedPrs)}
     SELECT kind, state, full_name, number, time, seconds_open,
       seconds_to_merge, comments, title, additions, deletions, changed_files
     FROM r WHERE rn = 1
@@ -336,6 +357,8 @@ export async function getFullLedger(config) {
       createdAt,
       hoursToMerge:
         row.state === "merged" ? num(row.seconds_to_merge) / 3600 : null,
+      landedCommit:
+        config.landedPrs?.get(`${row.full_name}#${row.number}`) ?? null,
       comments: num(row.comments),
       title: typeof row.title === "string" ? row.title : "",
       // Diff size, pull requests only (ghchronicle 2.6.0,
@@ -357,6 +380,8 @@ export async function getFullLedger(config) {
  * @property {number} number
  * @property {string} createdAt - ISO timestamp, derived once (see above).
  * @property {number | null} hoursToMerge - Only set when `state === 'merged'`.
+ * @property {string | null} [landedCommit] - The commit of a pull request the
+ *   project landed itself and closed (`landed-prs.mjs`); GitHub only.
  * @property {number} comments
  * @property {string} title - Raw GitHub title; caller must HTML-escape it.
  * @property {number | null} additions - Lines added; pull requests only.

@@ -36,7 +36,7 @@ test("the declared exception is matched by project id and property", () => {
 });
 
 test("the same property on another project is a contradiction", () => {
-  assert.deepEqual(classifyDivergences("phonometry", ["description"]), {
+  assert.deepEqual(classifyDivergences("libgen-mcp", ["description"]), {
     contradicting: ["description"],
     accepted: [],
   });

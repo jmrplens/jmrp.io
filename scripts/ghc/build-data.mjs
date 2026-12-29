@@ -36,6 +36,7 @@ import {
 } from "./contributions-yaml.mjs";
 import { ensureAchievementBadges } from "./fetch-achievement-badges.mjs";
 import { resolveInfluxConfig } from "./influx.mjs";
+import { loadLandedPrs } from "./landed-prs.mjs";
 import {
   combineSummary,
   gitlabContributedTo,
@@ -461,20 +462,27 @@ export function highlightLanguage(entry, contributedTo, contributions) {
  * Runs every build-time query and shapes the dataset. Network-calling;
  * {@link buildDataset} below wraps it with the fixture fallback.
  *
- * @param {import('./influx.mjs').InfluxConfig} config - Connection settings.
+ * @param {import('./influx.mjs').InfluxConfig} connection - Connection settings.
  * @param {string} root - Repository root (for `contributions.yaml` and the
  *   GitHub metadata cache).
  * @param {object} [options] - Options.
  * @param {(line: string) => void} [options.warn] - Warning sink.
  * @param {typeof loadGitlabPart} [options.loadGitlab] - Injectable GitLab
  *   loader (tests).
+ * @param {typeof loadLandedPrs} [options.loadLanded] - Injectable reader of
+ *   the pull requests a project landed itself (tests).
  * @returns {Promise<object>} The dataset, ready to serialize.
  */
 export async function collectDataset(
-  config,
+  connection,
   root,
-  { warn = console.warn, loadGitlab = loadGitlabPart } = {},
+  {
+    warn = console.warn,
+    loadGitlab = loadGitlabPart,
+    loadLanded = loadLandedPrs,
+  } = {},
 ) {
+  const config = { ...connection, landedPrs: await loadLanded({ warn }) };
   const contributions = loadContributionsConfig(root);
   const listingSet = new Set(contributions.listingRepos);
 

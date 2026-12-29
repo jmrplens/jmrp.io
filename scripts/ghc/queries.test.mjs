@@ -70,26 +70,62 @@ describe("pickLatestReleases", () => {
 
 describe("dedupedContributionsCte", () => {
   /** Runs the CTE over `rows` in SQLite: number → the state it keeps. */
-  function keptStates(rows) {
+  function keptStates(rows, landed) {
+    return keptRows(rows, landed).map(({ number, state }) => [number, state]);
+  }
+
+  /** Runs the CTE over `rows` in SQLite. */
+  function keptRows(rows, landed) {
     const db = new DatabaseSync(":memory:");
     try {
       db.exec(
-        "CREATE TABLE gh_external_contribution (full_name, number, kind, state, time, user, private)",
+        "CREATE TABLE gh_external_contribution (full_name, number, kind, state, time, user, private, owner, seconds_open, seconds_to_merge, comments, title, additions, deletions, changed_files)",
       );
       const insert = db.prepare(
-        "INSERT INTO gh_external_contribution VALUES ('o/r', ?, 'pull_request', ?, ?, 'jmrplens', false)",
+        "INSERT INTO gh_external_contribution VALUES ('o/r', ?, 'pull_request', ?, ?, 'jmrplens', false, 'o', 60, NULL, 0, '', 1, 1, 1)",
       );
       for (const row of rows) insert.run(...row);
       const query = [
-        dedupedContributionsCte(),
-        "SELECT number, state FROM r ORDER BY number",
+        dedupedContributionsCte(landed),
+        "SELECT number, state, seconds_to_merge FROM r ORDER BY number",
       ].join(" ");
-      const kept = db.prepare(query).all();
-      return kept.map(({ number, state }) => [number, state]);
+      return db.prepare(query).all();
     } finally {
       db.close();
     }
   }
+
+  it("counts a landed pull request as merged when it was closed", () => {
+    const at = "2026-12-29T04:54:05";
+    const landed = new Map([
+      ["o/r#1", "59c4c51"],
+      ["o/r#3", "e391dba"],
+      ["x/y#2", "0a0a0a0"],
+    ]);
+    const kept = keptRows(
+      [
+        // `number` is a tag, so InfluxDB holds it as text.
+        ["1", "closed", at],
+        ["2", "closed", at],
+        ["3", "open", at],
+      ],
+      landed,
+    );
+    assert.deepEqual(
+      kept.map((r) => [r.number, r.state, r.seconds_to_merge]),
+      [
+        ["1", "merged", 60],
+        ["2", "closed", null],
+        // Reopened since the verdict: open, whatever the verdict says.
+        ["3", "open", null],
+      ],
+    );
+  });
+
+  it("never puts a malformed key into the query", () => {
+    const sql = dedupedContributionsCte(new Map([["o/r#1') OR ('1'='1", "a"]]));
+    assert.ok(!sql.includes("OR ('1'"));
+  });
 
   it("prefers the final state when two rows share the latest time", () => {
     // getarcaneapp/arcane#5700: its last open row carries the merge time.

@@ -289,6 +289,13 @@ function itemTiming(item: {
   });
 }
 
+/** "as commit 59c4c51", for a pull request the project landed itself. */
+function landedText(commit: string): string {
+  return t("pages.projectsContributions.landedAs", {
+    commit: commit.slice(0, 7),
+  });
+}
+
 interface LedgerProject {
   project: string;
   items: (typeof ledgerByYear)[string][string];
@@ -1506,7 +1513,21 @@ const faqNode = pageFaq && pageFaqNode(pageFaq, pageUrl, schema["@id"], locale);
                           ) : (
                             <span aria-hidden="true" />
                           )}
-                          <span class="items__w">{itemTiming(item)}</span>
+                          <span class="items__w">
+                            {itemTiming(item)}
+                            {!item.redacted && item.landedCommit && (
+                              <a
+                                class="external-link"
+                                href={`https://github.com/${item.fullName}/commit/${item.landedCommit}`}
+                                target="_blank"
+                                rel="external noopener noreferrer"
+                                aria-label={t("aria.opensNewTab", {
+                                  text: `${item.fullName} ${itemRef(item)}, ${landedText(item.landedCommit)}`,
+                                })}
+                                set:text={landedText(item.landedCommit)}
+                              />
+                            )}
+                          </span>
                         </li>
                       ))}
                     </ul>

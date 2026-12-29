@@ -148,6 +148,11 @@ export interface LedgerItem {
   readonly createdAt: string;
   /** Hours from open to merge, for merged items only. */
   readonly hoursToMerge: number | null;
+  /**
+   * The commit of a pull request the project landed itself and then closed,
+   * which counts as merged (`scripts/ghc/landed-prs.mjs`). GitHub only.
+   */
+  readonly landedCommit?: string | null;
   /** Comment count at collection time. */
   readonly comments: number;
   /** Upstream title, or `null` when redacted. */
