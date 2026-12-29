@@ -22,7 +22,7 @@ faq:
   - question: "¿Qué prefijo IPv6 delega DIGI vía DHCPv6-PD?"
     answer: "DIGI delega un prefijo dinámico /56 mediante DHCPv6 Prefix Delegation, lo que te da 256 subredes /64 para usar en tu LAN principal, IoT, red de invitados y más. El prefijo puede cambiar en cada reconexión."
   - question: "¿Cómo gestiono el cambio de prefijo IPv6 de DIGI en cada reconexión?"
-    answer: "Añade un script al cliente DHCPv6 que espere 5 segundos a que se rellene el pool, elimine la dirección anunciada antigua del bridge y añada una nueva desde el pool6 actualizado. Como la dirección usa advertise=yes, RouterOS crea automáticamente el ND prefix para SLAAC."
+    answer: "Añade un script al cliente DHCPv6 que espere 5 segundos a que se rellene el pool, elimine la dirección antigua del bridge y añada una nueva desde el pool6 actualizado. Como la dirección usa advertise=yes, RouterOS crea automáticamente el ND prefix para SLAAC."
   - question: "¿Por qué el MTU de PPPoE es 1480 si configuro max-mtu en 1500?"
     answer: "Mira primero max-mru. Si no está puesto, RouterOS puede anunciar un MRU de 1492, fallar su propia prueba de 1500 bytes y bajar a 1480. Pon max-mtu=1500 y max-mru=1500: en mi línea de DIGI eso da 1500 en los dos sentidos. Si entonces muestra mtu 1480 con mru 1500, algo en el camino descarta tramas de ese tamaño, y el valor que hay que usar en los dos es 1492."
   - question: "¿Por qué no se autentica mi conexión PPPoE con DIGI?"
@@ -63,7 +63,7 @@ howto:
       text: "Añade el puerto físico, la VLAN y el cliente PPPoE a una lista de interfaces WAN para que las reglas de firewall coincidan correctamente en cada capa de la conexión."
       anchor: "paso-4-añadir-interfaces-a-la-lista-wan"
     - name: "Configurar el cliente DHCPv6 para prefix delegation"
-      text: "Añade un cliente DHCPv6 en la interfaz PPPoE solicitando un prefijo hacia pool6, con un script que espera 5 segundos, elimina la dirección anunciada antigua y añade una nueva desde el pool actualizado con advertise=yes."
+      text: "Añade un cliente DHCPv6 en la interfaz PPPoE solicitando un prefijo hacia pool6, con un script que espera 5 segundos, elimina la dirección antigua del bridge y añade una nueva desde el pool actualizado con advertise=yes."
       anchor: "paso-5-configurar-el-cliente-dhcpv6-para-prefix-delegation"
     - name: "Configurar Neighbor Discovery para SLAAC"
       text: "Configura el Neighbor Discovery IPv6 en el bridge con preferencia de RA alta y la dirección link-local del router como DNS, para que los dispositivos LAN autoconfiguren sus direcciones IPv6 vía SLAAC."
@@ -461,15 +461,19 @@ Aquí es donde IPv6 se pone interesante. DIGI proporciona un prefijo /56 vía [D
     rapid-commit=no \
     comment="DHCPv6 client for ISP DIGI" \
     script=":delay 5s;
-/ipv6 address remove [find advertise=yes];
-/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;"
+:if ([:len [/ipv6 pool find name=pool6]] > 0) do={
+/ipv6 address remove [find from-pool=pool6 interface=bridge];
+/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;
+}"
 ```
 </Code>
 
-El script espera 5 segundos a que el pool se rellene, elimina cualquier dirección IPv6 anunciada anteriormente en el bridge y añade una nueva desde el pool actualizado. Como la dirección usa `advertise=yes`, RouterOS **crea automáticamente un ND prefix dinámico** para SLAAC; no es necesario gestionar manualmente los ND prefix.
+El script espera 5 segundos a que el pool se rellene, comprueba que existe, elimina la dirección IPv6 antigua del bridge y añade una nueva desde el pool actualizado. Solo toca la dirección del bridge que sale de `pool6`: hasta diciembre de 2026 esta guía eliminaba todas las direcciones con `advertise=yes`, lo que también borraba las de cualquier otra red, como una de IoT o de invitados. Como la dirección usa `advertise=yes`, RouterOS **crea automáticamente un ND prefix dinámico** para SLAAC; no es necesario gestionar manualmente los ND prefix.
 
 <Callout type="info" title="¿Por qué eliminar y volver a añadir?">
 Cuando el prefijo del ISP cambia (reconexión PPPoE, renovación de lease), la dirección antigua se vuelve inválida. El script garantiza que el bridge siempre tenga una dirección válida del pool actual. El flag `advertise=yes` hace que RouterOS anuncie automáticamente el prefijo `/64` correcto a los dispositivos LAN mediante Router Advertisements (SLAAC).
+
+Al probarlo con dos routers virtuales con RouterOS 7.25.3, una dirección con `from-pool=pool6` cambió al prefijo nuevo incluso sin el script. Lo mantengo porque no he probado versiones anteriores y porque es donde se engancha la [actualización del NAT](#port-forwarding-ipv6-con-actualización-automática-de-nat).
 </Callout>
 
 ---
@@ -772,8 +776,10 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
     rapid-commit=no \
     comment="DHCPv6 client for ISP DIGI" \
     script=":delay 5s;
-/ipv6 address remove [find advertise=yes];
-/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;"
+:if ([:len [/ipv6 pool find name=pool6]] > 0) do={
+/ipv6 address remove [find from-pool=pool6 interface=bridge];
+/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;
+}"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # IPv6 ADDRESS FOR LAN
@@ -871,15 +877,10 @@ Dado que el prefijo delegado cambia en cada reconexión PPPoE, el `to-address` d
     comment="Auto-update IPv6 NAT when pool6 changes" \
     policy=read,write,policy,test \
     source={
-:local serverHost "1111:2222:3333:4444";  # ← CUSTOMIZE: your server's host portion
+:local serverHost ::1111:2222:3333:4444;  # ← CUSTOMIZE: your server's host portion
 :local poolprefix [/ipv6/pool get [find name=pool6] prefix];
-:local slashPos [:find $poolprefix "/"];
-:local prefix [:pick $poolprefix 0 $slashPos];
-:local prefixLen [:len $prefix];
-:if ([:pick $prefix ($prefixLen - 2) $prefixLen] = "::") do={
-    :set prefix [:pick $prefix 0 ($prefixLen - 1)];
-}
-:local serverIPv6 ($prefix . $serverHost);
+:local network [:toip6 [:pick $poolprefix 0 [:find $poolprefix "/"]]];
+:local serverIPv6 ($network | $serverHost);
 /ipv6/firewall/nat set [find comment="Web Server"] to-address=$serverIPv6;
 :log info ("IPv6 NAT updated: " . $serverIPv6);
 }
@@ -887,7 +888,7 @@ Dado que el prefijo delegado cambia en cada reconexión PPPoE, el `to-address` d
 </Code>
 
 <Callout type="important" title="Personalizar antes de usar">
-Sustituye `1111:2222:3333:4444` con la parte host estática de tu servidor (ver consejo más abajo). Sustituye `"Web Server"` con el comment exacto de tu regla NAT. Si tienes varias reglas, añade una línea `set [find comment="..."]` para cada una.
+Sustituye `::1111:2222:3333:4444` con la parte host estática de tu servidor, manteniendo los `::` iniciales (ver consejo más abajo). Sustituye `"Web Server"` con el comment exacto de tu regla NAT. Si tienes varias reglas, añade una línea `set [find comment="..."]` para cada una.
 </Callout>
 
 #### Cómo funciona el script
@@ -914,8 +915,8 @@ flowchart LR
 
 El script:
 1. Obtiene el prefijo actual de `pool6` (por ejemplo, `2001:db8:abcd:ef00::/56`)
-2. Elimina la notación de longitud (`/56`) y los `::` finales para aislar el prefijo de red
-3. Añade la parte host estática para formar la dirección IPv6 completa
+2. Elimina la notación de longitud (`/56`) y convierte el resto en una dirección IPv6
+3. La combina con la parte host estática mediante un OR bit a bit (`|`). Unir las dos como texto, como hacía esta guía hasta diciembre de 2026, produce una dirección no válida cuando el prefijo es corto, como `2001:db8:c::/56`, y la regla se queda con la antigua
 4. Actualiza todas las reglas dstnat coincidentes identificadas por su campo `comment`
 
 <Callout type="tip" title="Parte host estática">

@@ -21,7 +21,7 @@ faq:
   - question: "What IPv6 prefix does DIGI delegate via DHCPv6-PD?"
     answer: "DIGI delegates a dynamic /56 prefix through DHCPv6 Prefix Delegation, giving you 256 /64 subnets to use for your main LAN, IoT, guest network, and more. The prefix can change on each reconnection."
   - question: "How do I handle DIGI's IPv6 prefix changing on reconnection?"
-    answer: "Add a script to the DHCPv6 client that waits 5 seconds for the pool to populate, removes the old advertised address on the bridge, and adds a new one from the updated pool6. Because the address uses advertise=yes, RouterOS automatically creates the ND prefix for SLAAC."
+    answer: "Add a script to the DHCPv6 client that waits 5 seconds for the pool to populate, removes the bridge's old address, and adds a new one from the updated pool6. Because the address uses advertise=yes, RouterOS automatically creates the ND prefix for SLAAC."
   - question: "Why is the PPPoE MTU 1480 when I set max-mtu to 1500?"
     answer: "Check max-mru first. If it is not set, RouterOS can announce an MRU of 1492, fail its own 1500-byte test and fall back to 1480. Set max-mtu=1500 and max-mru=1500: on my DIGI line that gives 1500 both ways. If it then shows mtu 1480 with mru 1500, something on the path drops frames that large, and 1492 for both is the value to use."
   - question: "Why won't my PPPoE connection authenticate with DIGI?"
@@ -62,7 +62,7 @@ howto:
       text: "Add the physical port, VLAN, and PPPoE client to a WAN interface list so the firewall rules match traffic correctly at every layer of the connection."
       anchor: "step-4-add-interfaces-to-wan-list"
     - name: "Configure the DHCPv6 client for prefix delegation"
-      text: "Add a DHCPv6 client on the PPPoE interface requesting a prefix into pool6, with a script that waits 5 seconds, removes the old advertised address, and adds a new one from the updated pool with advertise=yes."
+      text: "Add a DHCPv6 client on the PPPoE interface requesting a prefix into pool6, with a script that waits 5 seconds, removes the bridge's old address, and adds a new one from the updated pool with advertise=yes."
       anchor: "step-5-configure-dhcpv6-client-for-prefix-delegation"
     - name: "Configure Neighbor Discovery for SLAAC"
       text: "Configure IPv6 Neighbor Discovery on the bridge with high RA preference and the router's link-local address as DNS, so LAN devices auto-configure their IPv6 addresses via SLAAC."
@@ -460,15 +460,19 @@ This is where IPv6 gets interesting. DIGI provides a /56 prefix via [DHCPv6-PD (
     rapid-commit=no \
     comment="DHCPv6 client for ISP DIGI" \
     script=":delay 5s;
-/ipv6 address remove [find advertise=yes];
-/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;"
+:if ([:len [/ipv6 pool find name=pool6]] > 0) do={
+/ipv6 address remove [find from-pool=pool6 interface=bridge];
+/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;
+}"
 ```
 </Code>
 
-The script waits 5 seconds for the pool to be populated, removes any old advertised IPv6 address on the bridge, and adds a new one from the updated pool. Because the address uses `advertise=yes`, RouterOS **automatically creates a dynamic ND prefix** for SLAAC: no manual ND prefix management is needed.
+The script waits 5 seconds for the pool to be populated, checks that it exists, removes the bridge's old IPv6 address, and adds a new one from the updated pool. It only touches the bridge's address from `pool6`: until December 2026 this guide removed every address with `advertise=yes`, which also deleted those of any other network, such as an IoT or guest one. Because the address uses `advertise=yes`, RouterOS **automatically creates a dynamic ND prefix** for SLAAC: no manual ND prefix management is needed.
 
 <Callout type="info" title="Why Remove and Re-add?">
 When the ISP prefix changes (PPPoE reconnection, lease renewal), the old address becomes invalid. The script ensures the bridge always has a valid address from the current pool. The `advertise=yes` flag triggers RouterOS to automatically announce the correct `/64` prefix to LAN devices via Router Advertisements (SLAAC).
+
+When I tested it with two virtual routers on RouterOS 7.25.3, an address with `from-pool=pool6` changed to the new prefix even without the script. I keep it because I haven't tested earlier versions, and because it is where the [NAT update](#ipv6-port-forwarding-with-automatic-nat-update) hooks in.
 </Callout>
 
 ---
@@ -771,8 +775,10 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
     rapid-commit=no \
     comment="DHCPv6 client for ISP DIGI" \
     script=":delay 5s;
-/ipv6 address remove [find advertise=yes];
-/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;"
+:if ([:len [/ipv6 pool find name=pool6]] > 0) do={
+/ipv6 address remove [find from-pool=pool6 interface=bridge];
+/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;
+}"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # IPv6 ADDRESS FOR LAN
@@ -870,15 +876,10 @@ Since the delegated prefix changes on each PPPoE reconnection, the `to-address` 
     comment="Auto-update IPv6 NAT when pool6 changes" \
     policy=read,write,policy,test \
     source={
-:local serverHost "1111:2222:3333:4444";  # ← CUSTOMIZE: your server's host portion
+:local serverHost ::1111:2222:3333:4444;  # ← CUSTOMIZE: your server's host portion
 :local poolprefix [/ipv6/pool get [find name=pool6] prefix];
-:local slashPos [:find $poolprefix "/"];
-:local prefix [:pick $poolprefix 0 $slashPos];
-:local prefixLen [:len $prefix];
-:if ([:pick $prefix ($prefixLen - 2) $prefixLen] = "::") do={
-    :set prefix [:pick $prefix 0 ($prefixLen - 1)];
-}
-:local serverIPv6 ($prefix . $serverHost);
+:local network [:toip6 [:pick $poolprefix 0 [:find $poolprefix "/"]]];
+:local serverIPv6 ($network | $serverHost);
 /ipv6/firewall/nat set [find comment="Web Server"] to-address=$serverIPv6;
 :log info ("IPv6 NAT updated: " . $serverIPv6);
 }
@@ -886,7 +887,7 @@ Since the delegated prefix changes on each PPPoE reconnection, the `to-address` 
 </Code>
 
 <Callout type="important" title="Customize Before Use">
-Replace `1111:2222:3333:4444` with your server's static IPv6 host portion (see tip below). Replace `"Web Server"` with the exact comment on your NAT rule. If you have multiple rules, add a `set [find comment="..."]` line for each one.
+Replace `::1111:2222:3333:4444` with your server's static IPv6 host portion, keeping the leading `::` (see tip below). Replace `"Web Server"` with the exact comment on your NAT rule. If you have multiple rules, add a `set [find comment="..."]` line for each one.
 </Callout>
 
 #### How the script works
@@ -913,8 +914,8 @@ flowchart LR
 
 The script:
 1. Gets the current prefix from `pool6` (e.g., `2001:db8:abcd:ef00::/56`)
-2. Strips the length notation (`/56`) and trailing `::` to isolate the network prefix
-3. Appends the static host portion to form the complete IPv6 address
+2. Strips the length notation (`/56`) and converts the rest to an IPv6 address
+3. Combines it with the static host portion using a bitwise OR (`|`). Joining the two as text, as this guide did until December 2026, produces an invalid address when the prefix is short, such as `2001:db8:c::/56`, and the rule keeps the old one
 4. Updates all matching dstnat rules identified by their `comment` field
 
 <Callout type="tip" title="Static Host Portion">
