@@ -91,9 +91,8 @@ test.describe("External Links Security", () => {
     "/about/",
     "/uses/",
     // /feeds/ shipped the same defect from the other direction (2026-08-24):
-    // its 16 Bluesky links carried the full rel but no target, so they were the
-    // only external links on the site that did not open in a new tab. Nothing
-    // caught it because the page was outside this sample.
+    // links with the full rel but no target. Nothing caught it because the
+    // page was outside this sample.
     "/feeds/",
   ];
 
