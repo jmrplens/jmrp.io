@@ -320,6 +320,8 @@ function projectLedger(ledgerByYear = {}) {
           fullName: item.fullName,
           number: item.number,
           state: item.state,
+          // Only when set, so that a row without one hashes as before.
+          ...(item.landedCommit && { landedCommit: item.landedCommit }),
           title: item.redacted ? null : (item.title ?? null),
           redacted: Boolean(item.redacted),
           size: itemSize(item),

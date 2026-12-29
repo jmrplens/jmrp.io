@@ -1155,6 +1155,8 @@ export const common = {
       itemRedacted: "Details withheld",
       openedOn: "opened {date}",
       mergedIn: "merged in {duration}",
+      // A pull request the project applied itself: GitHub shows it closed.
+      landedAs: "as commit {commit}",
       diffFiles: "{count} files",
       diffFilesOne: "{count} file",
       diffPrs: "{count} PRs",

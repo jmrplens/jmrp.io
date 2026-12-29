@@ -93,6 +93,7 @@ function ledgerItemLabel(
     kind: "pull_request" | "issue";
     platform?: string;
     hoursToMerge: number | null;
+    landedCommit?: string | null;
     createdAt: string;
     additions?: number | null;
     deletions?: number | null;
@@ -119,9 +120,14 @@ function ledgerItemLabel(
   )?.plain;
   const label = size ? `${title} [${size}]` : title;
   if (item.state === "merged" && item.hoursToMerge !== null) {
-    return `${label} (${t("pages.projectsContributions.mergedIn", {
+    const merged = t("pages.projectsContributions.mergedIn", {
       duration: formatMergeDuration(item.hoursToMerge, locale),
-    })})`;
+    });
+    if (item.redacted || !item.landedCommit) return `${label} (${merged})`;
+    const landed = t("pages.projectsContributions.landedAs", {
+      commit: item.landedCommit.slice(0, 7),
+    });
+    return `${label} (${merged} [${landed}](https://github.com/${item.fullName}/commit/${item.landedCommit}))`;
   }
   const timing =
     item.state === "open"

@@ -6,14 +6,14 @@
  * against the live instance on 2026-09-26: `INFLUX_URL` defaults to
  * `http://192.168.0.40:50107`, the same host `plan/projects-ghchronicle/`
  * measured against). This mirrors the query shape nginx's
- * `homelab_common.lua` already uses against the Core node at `:50102` — same
- * endpoint, same `{q, db}` payload, same Bearer token — except here it is a
+ * `homelab_common.lua` already uses against the Core node at `:50102`: same
+ * endpoint, same `{q, db}` payload, same Bearer token, except here it is a
  * plain HTTP GET from Node instead of an internal nginx location capture,
  * because this module runs at build time / from a systemd timer, never in
  * the request path of a page.
  *
  * The token is never logged, never included in an error message, and never
- * written to any file this module produces — see `datos.md` "Nunca
+ * written to any file this module produces: see `datos.md` "Nunca
  * publicar": the InfluxDB token, host or port must not reach any generated
  * file, Lua comment or markdown twin.
  *
@@ -23,7 +23,7 @@
 /**
  * Default InfluxDB 3 instance for the ghchronicle `github` database. Plain
  * HTTP is intentional: this is a LAN-only host (`192.168.0.40`), never
- * reachable from the public internet — the same trust boundary
+ * reachable from the public internet, the same trust boundary
  * `homelab_common.lua` assumes for the Core node at `:50102`.
  */
 // eslint-disable-next-line sonarjs/no-clear-text-protocols -- internal LAN host, not public internet
@@ -65,6 +65,8 @@ export class InfluxQueryError extends Error {
  * @property {string} url - Base URL; see {@link DEFAULT_INFLUX_URL}.
  * @property {string} token - Bearer token (read-only, per PLAN.md 8.2 #2).
  * @property {string} [db] - Database name; defaults to {@link DEFAULT_INFLUX_DB}.
+ * @property {ReadonlyMap<string, string>} [landedPrs] - Closed pull requests
+ *   the contribution queries count as merged; see `landed-prs.mjs`.
  */
 
 /**
@@ -165,13 +167,13 @@ function sleep(ms) {
  * Runs one read-only SQL query and returns its rows.
  *
  * Every caller in `queries.mjs` passes SQL that carries an explicit
- * `time >=` bound (the InfluxDB 3 Parquet-file limit bites otherwise — see
+ * `time >=` bound (the InfluxDB 3 Parquet-file limit bites otherwise; see
  * `datos.md`, "Problemas de calidad de datos" in several families) and an
  * explicit roster `IN (...)` filter built by `roster.mjs`. This function does
  * not enforce either; it is a thin transport.
  *
  * Retries ONCE, after {@link RETRY_DELAY_MS}, when the failure was an abort
- * (the request outran {@link DEFAULT_TIMEOUT_MS}) — see
+ * (the request outran {@link DEFAULT_TIMEOUT_MS}); see
  * `scripts/utils/concurrency.mjs`'s doc comment for why a query that would
  * succeed alone can time out under concurrent load even after capping it. A
  * non-abort failure (a real 4xx/5xx, an unparsable body) is never retried;
@@ -193,7 +195,7 @@ export async function queryInflux(sql, config) {
 }
 
 /**
- * One attempt at {@link queryInflux}, with no retry — the actual transport.
+ * One attempt at {@link queryInflux}, with no retry: the actual transport.
  *
  * @param {string} sql - The SQL query text.
  * @param {InfluxConfig} config - Connection settings.
@@ -253,7 +255,7 @@ async function queryInfluxOnce(sql, config) {
  * Runs a query and returns a single scalar from its first row, or
  * `undefined` when the query returned no rows. Numbers may arrive as JSON
  * numbers or as strings (InfluxDB 3's `approx_median`/float columns do
- * both — see `datos.md` "Numbers returned by SQL can be floats or
+ * both; see `datos.md` "Numbers returned by SQL can be floats or
  * strings"), so this coerces to `Number` when the column looks numeric.
  *
  * @param {string} sql - The SQL query text.
