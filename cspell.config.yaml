@@ -1,4 +1,4 @@
-# CSpell Configuration — jmrp.io
+# CSpell Configuration: jmrp.io
 # Bilingual spell checker (English + Spanish)
 # Docs: https://cspell.org/configuration/
 
@@ -59,16 +59,11 @@ ignorePaths:
   - plan
   - .git
   - plan/** # gitignored working notes (Spanish prose), not part of the project
-  # Verbatim snapshot of the Bluesky feed-generator records: names and
-  # descriptions in eight languages (de, fr, it, ja, nl, pt…), copied exactly
-  # as published. Spell-checking EN/ES dictionaries against them is all noise.
-  - src/data/bluesky-feeds.json
   # Verbatim third-party GitHub owner/repo names, PR titles and package
   # ecosystem identifiers (ghchronicle's /projects/contributions/ dataset,
-  # `scripts/ghc/build-data.mjs`) — the committed fixture AND the generated,
-  # gitignored copy the pre-build step writes over it locally. Same reasoning
-  # as bluesky-feeds.json above: this is a snapshot of what other people named
-  # their projects, not project prose.
+  # `scripts/ghc/build-data.mjs`): the committed fixture AND the generated,
+  # gitignored copy the pre-build step writes over it locally: a snapshot of
+  # what other people named their projects, not project prose.
   - src/data/ghc/**
   # Vendored third-party script (Cloudflare's beacon, self-hosted): its
   # minified identifiers are not project vocabulary.
@@ -112,7 +107,7 @@ overrides:
   # Global style system carries Spanish design-token comments (Lab system)
   - filename: "src/styles/{tokens,base,utilities,global}.css"
     language: es,en
-  # Spanish content — check against BOTH English and Spanish dictionaries
+  # Spanish content: check against BOTH English and Spanish dictionaries
   - filename: "src/content/posts/es/**"
     language: es,en
   - filename: "src/content/tools/es/**"
@@ -140,8 +135,8 @@ overrides:
   - filename: "src/content/profile/*.yaml"
     language: es,en
   # The canonical identity document is GENERATED from profile/about.yaml above,
-  # so it carries the same ES+EN literals — jobTitle, description, occupation
-  # and the sponsor label — as language-tagged JSON-LD values. It inherits the
+  # so it carries the same ES+EN literals: jobTitle, description, occupation
+  # and the sponsor label, as language-tagged JSON-LD values. It inherits the
   # source file's dictionaries for the same reason.
   - filename: "public/identity/person.jsonld"
     language: es,en

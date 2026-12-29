@@ -352,13 +352,11 @@ export const SITE_SECTIONS: {
     path: "/feeds/",
     en: {
       title: "Feeds",
-      description:
-        "RSS feed URLs for both languages, plus the eight curated Bluesky feeds the author runs",
+      description: "RSS feed URLs for both languages",
     },
     es: {
       title: "Feeds",
-      description:
-        "URLs de los feeds RSS en ambos idiomas, más los ocho feeds curados de Bluesky que mantiene el autor",
+      description: "URLs de los feeds RSS en ambos idiomas",
     },
   },
   {

@@ -1,4 +1,3 @@
-import blueskyFeeds from "@data/bluesky-feeds.json";
 import type { Locale } from "@i18n/config";
 import { type TranslationKey, useTranslations } from "@i18n/utils";
 import { formatDateDot, getReadingTime } from "@utils/blog";
@@ -81,15 +80,13 @@ const WORDS = {
   series: { en: "Series", es: "Series" },
   otherSeries: { en: "Other series", es: "Otras series" },
   feeds: { en: "RSS feeds", es: "Feeds RSS" },
-  blueskyFeeds: { en: "Curated Bluesky feeds", es: "Feeds curados en Bluesky" },
   latest: { en: "Latest posts", es: "Últimas entradas" },
   categories: { en: "All categories", es: "Todas las categorías" },
   // Body field labels, localized like the rest of the body; only the
   // document header's keys are the shared English schema (`documentHeader`).
-  // The Spanish twins printed `Published:` and `Language:` (production audit
+  // The Spanish twins printed `Published:` in English (production audit
   // 2026-09-27, N6/N10).
   published: { en: "Published", es: "Publicado" },
-  language: { en: "Language", es: "Idioma" },
 } as const;
 
 /** `/es` for Spanish, empty for English: the site's own routing rule. */
@@ -504,22 +501,6 @@ export async function generateFeedsMarkdown(
     `- ${t("pages.feeds.feedEnglish")}: ${siteUrl}/rss.xml`,
     `- ${t("pages.feeds.feedSpanish")}: ${siteUrl}/es/rss.xml`,
     "",
-    `## ${WORDS.blueskyFeeds[locale]}`,
-    "",
-    t("pages.feeds.blueskyIntro"),
-    "",
-    // Both the human page on bsky.app and the canonical AT Protocol URI,
-    // exactly the pair the page's own JSON-LD carries.
-    ...blueskyFeeds.feeds.flatMap((feed) => [
-      `### ${feed.name}`,
-      "",
-      feed.description,
-      "",
-      `- ${WORDS.language[locale]}: ${feed.lang}`,
-      `- URL: https://bsky.app/profile/${blueskyFeeds.did}/feed/${feed.rkey}`,
-      `- AT URI: at://${blueskyFeeds.did}/app.bsky.feed.generator/${feed.rkey}`,
-      "",
-    ]),
     `## ${WORDS.latest[locale]}`,
     "",
     ...posts.map((post) => {
