@@ -29,6 +29,11 @@ import { projectLicenseValue } from "../utils/license-expression.mjs";
  * LILYGO", as the project's video channels do, so a new board changes
  * nothing here (author decision, 2026-12-26).
  *
+ * phonometry: its site counts its conformance checks, domains and sources,
+ * which change with its releases. projects.yaml and the CV describe the
+ * checks without a figure, because each change failed this check and meant
+ * rebuilding the CV (author decision, 2026-12-29).
+ *
  * @type {Readonly<Record<string, {properties: readonly string[], reason: string, decided: string}>>}
  */
 export const ACCEPTED_DIVERGENCES = Object.freeze({
@@ -51,6 +56,11 @@ export const ACCEPTED_DIVERGENCES = Object.freeze({
     ]),
     reason: "its site counts the boards, jmrp.io names only their makers",
     decided: "2026-12-26",
+  }),
+  phonometry: Object.freeze({
+    properties: Object.freeze(["description", "description@es"]),
+    reason: "its site counts its conformance checks, jmrp.io states no figure",
+    decided: "2026-12-29",
   }),
 });
 

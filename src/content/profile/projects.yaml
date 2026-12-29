@@ -36,22 +36,12 @@ type: projects
 #   and GitHub description all said "federated search, citation and reading
 #   ... across the Library Genesis catalog and open-access sources"; this copy
 #   was the stale side and follows them since 2026-09-11.
-#   This rule drifted unnoticed from 2026-07-28 to 2026-09-03, when
-#   phonometry's figures had moved 550/58/367 → 613/60/378, and again by
-#   2026-09-11 (995/77/408, the figures its docs publish from 4.0.0rc1 on),
-#   by 2026-09-17 (1261/87/461), by 2026-09-25 (1447/97/477) and by
-#   2026-10-10 (1893/111/523). On 2026-10-29 phonometry stopped calling
-#   its 523 citation groups "standards" and publishes 227 normative
-#   designations and 125 further published sources instead
-#   (`counts.designations` and `counts.sources` in its
-#   docs/conformance.json), and by 2026-11-01 it ran 1897 checks across
-#   111 domains. On 2026-11-14 it filed three DIN drafts and an IEC TS as
-#   the standards they are, so it publishes 230 normative designations and
-#   121 further published sources; this copy follows. On 2026-11-16 it
-#   reached 1899 checks across the same 111 domains, and on 2026-12-12
-#   1905. By 2026-12-17 it ran 2014 checks across 112 domains, against the
-#   same 230 normative designations and 120 further published sources, and
-#   by 2026-12-25 it ran 2015, and by 2026-12-29 2018. The checker
+#   This rule drifted unnoticed from 2026-07-28 to 2026-09-03 and several
+#   times after it, nearly always over how many conformance checks, domains
+#   and sources phonometry counts. Since 2026-12-29 this copy, `cardSummary`
+#   and the CV name none of those figures: they change with its releases, its
+#   own site keeps them, and the difference is declared in
+#   `scripts/ci/software-drift-decision.mjs`. The checker
 #   `node scripts/ci/check-software-drift.mjs` now exits 1 on a contradiction
 #   and runs in `pnpm verify` and in CI, so a stale copy fails the build
 #   instead of waiting for the next audit; read its report when it does.
@@ -288,13 +278,12 @@ projects:
       - { name: Octave band, wikidata: Q2270252 }
       - { name: Python, wikidata: Q28865 }
     summary:
-      en: "Acoustic measurement, analysis and prediction for Python: sound level metrology, psychoacoustics, room and building acoustics, materials, vibration, environmental and transport noise, underwater acoustics, electroacoustics and wave simulation, with 2018 CI-enforced conformance checks across 112 domains, against 230 normative designations and 120 further published sources."
-      es: "Medición, análisis y predicción acústica para Python: metrología de niveles sonoros, psicoacústica, acústica de salas y edificación, materiales, vibración, ruido ambiental y de transporte, acústica subacuática, electroacústica y simulación de ondas, con 2018 comprobaciones de conformidad en CI sobre 112 dominios, frente a 230 designaciones normativas y 120 fuentes publicadas adicionales."
-    # Homepage card only (too long above for a card). Keep its figures in step
-    # with `summary` when those change.
+      en: "Acoustic measurement, analysis and prediction for Python: sound level metrology, psychoacoustics, room and building acoustics, materials, vibration, environmental and transport noise, underwater acoustics, electroacoustics and wave simulation, with CI-enforced conformance checks against standards and other published sources."
+      es: "Medición, análisis y predicción acústica para Python: metrología de niveles sonoros, psicoacústica, acústica de salas y edificación, materiales, vibración, ruido ambiental y de transporte, acústica subacuática, electroacústica y simulación de ondas, con comprobaciones de conformidad en CI frente a normas y otras fuentes publicadas."
+    # Homepage card only (too long above for a card).
     cardSummary:
-      en: "Acoustic measurement, analysis and prediction for Python, with 2018 CI-enforced conformance checks across 112 domains, against 230 normative designations and 120 further published sources."
-      es: "Medición, análisis y predicción acústica para Python, con 2018 comprobaciones de conformidad en CI sobre 112 dominios, frente a 230 designaciones normativas y 120 fuentes publicadas adicionales."
+      en: "Acoustic measurement, analysis and prediction for Python, with CI-enforced conformance checks against standards and other published sources."
+      es: "Medición, análisis y predicción acústica para Python, con comprobaciones de conformidad en CI frente a normas y otras fuentes publicadas."
     # Verbatim the `alternateName` its docs site publishes on the shared
     # `#software` node, read 2026-11-03: the project shipped as PyOctaveBand
     # until 3.0.0, and older third-party references still use that name. The
