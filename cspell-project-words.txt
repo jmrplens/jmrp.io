@@ -35,6 +35,7 @@ algoritmos
 alimentario
 alshedivat
 amazonbot
+bandaancha
 blockedbyclient
 braveway
 cardputer
@@ -64,6 +65,7 @@ gustave
 homeassistant
 hostroyale
 htmlbeautifier
+ignic
 labkit
 LILYGO
 littlefs
@@ -112,7 +114,9 @@ sevbar
 subkey
 subkeys
 sysupgrade
+súbelo
 taskscaler
+toip
 triaje
 unapprove
 universite

@@ -3,14 +3,14 @@ title: "MikroTik PPPoE + DHCPv6-PD: Dual-Stack para DIGI España"
 slug: "008-mikrotik-pppoe-dualstack-digi"
 lang: "es"
 publishedDate: 2026-02-15
-updatedDate: 2026-08-02
+updatedDate: 2026-12-29
 lastVerified:
   date: 2026-08-01
   versions:
     - RouterOS 7.23.2
     - RB5009UG+S+
 description: "Configura PPPoE con DHCPv6 Prefix Delegation en MikroTik RouterOS para DIGI España. VLAN tagging, SLAAC, gestión de cambios de prefijo y firewall."
-lead: "DIGI España entrega la sesión PPPoE en la VLAN 20 y delega un /56 por DHCPv6-PD, y el MTU del enlace se negocia a la baja hasta 1480 por LCP, pongas lo que pongas en max-mtu."
+lead: "DIGI España entrega la sesión PPPoE en la VLAN 20 y delega un /56 por DHCPv6-PD, y el enlace PPPoE admite un MTU completo de 1500 si pones max-mru a 1500 además de max-mtu."
 author: "José Manuel Requena Plens"
 authorEmail: "mail@jmrp.io"
 draft: false
@@ -18,17 +18,17 @@ coverImage: "../../../assets/images/blog/pppoe-dualstack.webp"
 tags: ["MikroTik", "IPv6", "Networking"]
 faq:
   - question: "¿Qué VLAN usa DIGI España para PPPoE?"
-    answer: "DIGI España requiere VLAN tagging 802.1Q en la VLAN 20 para el tráfico PPPoE de internet. Si conectas directamente sin VLAN tagging, la autenticación PPPoE fallará."
+    answer: "DIGI España requiere VLAN tagging 802.1Q en la VLAN 20 para el tráfico PPPoE de internet. Si falta la etiqueta, la autenticación PPPoE fallará. La excepción es una línea cuya ONT ya quita la etiqueta: ahí el cliente PPPoE va directamente sobre el puerto."
   - question: "¿Qué prefijo IPv6 delega DIGI vía DHCPv6-PD?"
     answer: "DIGI delega un prefijo dinámico /56 mediante DHCPv6 Prefix Delegation, lo que te da 256 subredes /64 para usar en tu LAN principal, IoT, red de invitados y más. El prefijo puede cambiar en cada reconexión."
   - question: "¿Cómo gestiono el cambio de prefijo IPv6 de DIGI en cada reconexión?"
-    answer: "Añade un script al cliente DHCPv6 que espere 5 segundos a que se rellene el pool, elimine la dirección anunciada antigua del bridge y añada una nueva desde el pool6 actualizado. Como la dirección usa advertise=yes, RouterOS crea automáticamente el ND prefix para SLAAC."
+    answer: "Añade un script al cliente DHCPv6 que espere 5 segundos a que se rellene el pool, elimine la dirección antigua del bridge y añada una nueva desde el pool6 actualizado. Como la dirección usa advertise=yes, RouterOS crea automáticamente el ND prefix para SLAAC."
   - question: "¿Por qué el MTU de PPPoE es 1480 si configuro max-mtu en 1500?"
-    answer: "El parámetro max-mtu es solo el límite superior que el cliente acepta, no el MTU real de la conexión. El servidor PPPoE determina el MTU real durante la negociación LCP, y DIGI lo negocia hasta 1480 independientemente del valor de max-mtu."
+    answer: "Mira primero max-mru. Si no está puesto, RouterOS puede anunciar un MRU de 1492, fallar su propia prueba de 1500 bytes y bajar a 1480. Pon max-mtu=1500 y max-mru=1500: en mi línea de DIGI eso da 1500 en los dos sentidos. Si entonces muestra mtu 1480 con mru 1500, algo en el camino descarta tramas de ese tamaño, y el valor que hay que usar en los dos es 1492."
   - question: "¿Por qué no se autentica mi conexión PPPoE con DIGI?"
     answer: "Comprueba que el VLAN ID sea 20, que el usuario use el formato identificador@digi, que el ONT esté en modo bridge y que el cable físico esté conectado. El cliente DHCPv6 también debe estar en la interfaz PPPoE, no en la VLAN."
   - question: "¿Funciona esta configuración de MikroTik con otros ISP además de DIGI?"
-    answer: "Sí. Funciona con cualquier ISP basado en PPPoE que proporcione IPv6 vía DHCPv6-PD. Las diferencias entre ISPs suelen ser el ID de VLAN (o ausencia de VLAN), el MTU negociado (normalmente 1480-1492), el formato de usuario y el tamaño del prefijo delegado (/48, /56 o /64)."
+    answer: "Sí. Funciona con cualquier ISP basado en PPPoE que proporcione IPv6 vía DHCPv6-PD. Las diferencias entre ISPs suelen ser el ID de VLAN (o ausencia de VLAN), el MTU (1492 en un PPPoE estándar, 1500 si el ISP admite la RFC 4638), el formato de usuario y el tamaño del prefijo delegado (/48, /56 o /64)."
 topics:
   - name: "Point-to-Point Protocol over Ethernet"
     wikidata: "Q866392"
@@ -57,13 +57,13 @@ howto:
       text: "Crea una interfaz VLAN 802.1Q con VLAN ID 20 sobre el puerto físico, ya que DIGI requiere VLAN tagging en la VLAN 20 para el tráfico PPPoE. Omite este paso si tu ISP no usa VLAN tagging."
       anchor: "paso-2-crear-la-interfaz-vlan"
     - name: "Configurar el cliente PPPoE"
-      text: "Crea un cliente PPPoE sobre la interfaz VLAN con tus credenciales de DIGI en el formato identificador@digi, habilitando add-default-route y use-peer-dns. El servidor negocia el MTU real a 1480 vía LCP."
+      text: "Crea un cliente PPPoE sobre la interfaz VLAN con tus credenciales de DIGI en el formato identificador@digi, habilitando add-default-route y use-peer-dns. Pon max-mtu y max-mru a 1500 para que el enlace admita paquetes de tamaño completo."
       anchor: "paso-3-configurar-el-cliente-pppoe"
     - name: "Añadir las interfaces a la lista WAN"
       text: "Añade el puerto físico, la VLAN y el cliente PPPoE a una lista de interfaces WAN para que las reglas de firewall coincidan correctamente en cada capa de la conexión."
       anchor: "paso-4-añadir-interfaces-a-la-lista-wan"
     - name: "Configurar el cliente DHCPv6 para prefix delegation"
-      text: "Añade un cliente DHCPv6 en la interfaz PPPoE solicitando un prefijo hacia pool6, con un script que espera 5 segundos, elimina la dirección anunciada antigua y añade una nueva desde el pool actualizado con advertise=yes."
+      text: "Añade un cliente DHCPv6 en la interfaz PPPoE solicitando un prefijo hacia pool6, con un script que espera 5 segundos, elimina la dirección antigua del bridge y añade una nueva desde el pool actualizado con advertise=yes."
       anchor: "paso-5-configurar-el-cliente-dhcpv6-para-prefix-delegation"
     - name: "Configurar Neighbor Discovery para SLAAC"
       text: "Configura el Neighbor Discovery IPv6 en el bridge con preferencia de RA alta y la dirección link-local del router como DNS, para que los dispositivos LAN autoconfiguren sus direcciones IPv6 vía SLAAC."
@@ -101,7 +101,7 @@ Esta guía cubre la configuración completa de un router [MikroTik](https://mikr
   - **DIGI entrega la sesión PPPoE en la VLAN 20.** Pon el cliente PPPoE sobre una interfaz VLAN encima del puerto WAN, no sobre el puerto directamente, o la autenticación falla sin ningún error útil: es con diferencia el motivo más habitual de que esto no levante.
   - **El formato de usuario es `identificador@digi`**, y el IPv4 llega dinámicamente con la default route y el DNS del ISP desde la propia sesión.
   - **El IPv6 es un `/56` delegado, no un `/64`.** Pide el prefijo con DHCPv6-PD y talla un `/64` por cada LAN; apuntar el `/56` directamente a un bridge no funciona.
-  - **El MTU del enlace se negocia a la baja hasta 1480 por LCP, pase lo que pase.** `max-mtu=1500` es solo el límite superior del cliente, no el MTU resultante, así que hay que fijar el MSS o media web carga y la otra media se queda colgada.
+  - **Pon `max-mtu` y `max-mru` a 1500, los dos.** Mi línea de DIGI transporta paquetes de 1500 bytes sobre PPPoE. Sin `max-mru`, que es como estaba esta guía hasta diciembre de 2026, RouterOS baja el MTU a 1480.
   - **El prefijo delegado cambia al reconectar**, así que hace falta un script DHCPv6 que reescriba las direcciones de la LAN; sin él, el IPv6 muere en silencio tras un corte mientras el IPv4 sigue funcionando.
   - **Probado en RouterOS 7.23.2 sobre un RB5009**, y aplicable a cualquier router MikroTik.
 </TLDRSummary>
@@ -111,7 +111,7 @@ Esta guía está escrita para **DIGI España**, pero la configuración PPPoE + D
 
 - **VLAN 20**: Específico de DIGI. Otros ISPs pueden usar IDs de VLAN diferentes o no usar VLAN
 - **`your_number@digi`**: Formato de usuario de DIGI (un identificador numérico asignado por DIGI). Sustitúyelo por las credenciales de tu ISP
-- **`max-mtu=1500`**: Límite superior que el cliente aceptará. DIGI negocia el MTU real a **1480** vía LCP
+- **`max-mtu=1500` y `max-mru=1500`**: necesitan un ISP que acepte paquetes PPPoE de más de 1492 bytes, como DIGI en mi línea. Si el tuyo no los acepta, usa 1492 en los dos
 - **`ether1`**: Puerto físico conectado al ONT. Usa el puerto que prefieras
 
 - **`pool6`**: Nombre del pool DHCPv6. Puede ser cualquier nombre que elijas
@@ -123,11 +123,11 @@ Si tu ISP no usa VLAN tagging, sáltate el Paso 2 y configura la interfaz del cl
 
 ## Cómo lo ejecuto en mi propia infraestructura
 
-Esto no es teórico: mi propio RB5009UG+S+ corre exactamente esta configuración de PPPoE + DHCPv6-PD contra DIGI, con la VLAN de WAN etiquetada como `vlan-id=20` (`VLAN_DIGI`) tal y como se describe más arriba. La versión de RouterOS con la que se comprobó por última vez está sellada al principio de esta página.
+Esto no es teórico: mi propio RB5009UG+S+ usa esta configuración de PPPoE + DHCPv6-PD contra DIGI. Escribí la guía en una línea con ONT externa, con la VLAN de WAN etiquetada como `vlan-id=20` (`VLAN_DIGI`) tal y como se describe más arriba. Desde noviembre de 2026 estoy en otra línea de DIGI, conectada al puerto SFP+, en la que la etiqueta no llega al router: el cliente PPPoE va directamente sobre el puerto. La versión de RouterOS con la que se comprobó la guía entera por última vez está sellada al principio de esta página.
 
 La gestión del cambio de prefijo del Paso 5 no es programación defensiva para un caso raro: es el caso normal. Cada vez que reinicio la interfaz PPPoE, o el router entero, DIGI me asigna un nuevo prefijo /56. No de forma ocasional: siempre. Por eso el direccionamiento LAN no puede fijar un prefijo a mano y tiene que recalcularlo en cada reconexión; cualquier cosa que asuma un prefijo estático se rompe en el primer reinicio. El coste es que las sesiones abiertas se cortan unos segundos mientras la interfaz renegocia, la misma interrupción breve que verías tras cualquier desconexión externa.
 
-El MTU negociado de 1480 tampoco es una suposición. Lo he confirmado por tres vías independientes: la documentación oficial de DIGI, la configuración que trae de fábrica el router de DIGI, y probando directamente distintos valores de MTU en mi propia conexión. Las tres coinciden en 1480, no en el 1500 que `max-mtu` solo permite como límite superior.
+En el MTU estaba equivocado. Hasta diciembre de 2026 esta guía decía que DIGI negocia 1480 configures lo que configures, porque eso era lo que mostraba mi router. [Un aviso de ignic](https://github.com/jmrplens/jmrp.io/issues/772), que tenía 1500 en otro RB5009, me hizo comprobarlo, y era correcto: el 29 de diciembre de 2026 medí 1500 en los dos sentidos en mi línea actual, con RouterOS 7.25.3, por IPv4 y por IPv6. Lo que le faltaba a la configuración antigua era `max-mru`. En el [Paso 3](#por-qué-routeros-muestra-1480-en-vez-de-1500) está la prueba de laboratorio que reproduce el 1480.
 
 ---
 
@@ -163,12 +163,12 @@ La red de DIGI requiere una configuración específica: ONT en modo bridge → V
     </tr>
     <tr>
       <td>MTU</td>
-      <td>1480 (negociado)</td>
-      <td>PPPoE estándar, negociado vía LCP</td>
+      <td>1500</td>
+      <td>Con `max-mtu` y `max-mru` a 1500; 1492 en líneas que no admiten la [RFC 4638](https://datatracker.ietf.org/doc/html/rfc4638)</td>
     </tr>
     <tr>
       <td>MRU</td>
-      <td>1492 (negociado)</td>
+      <td>1500</td>
       <td>Maximum Receive Unit, negociado vía LCP</td>
     </tr>
     <tr>
@@ -202,7 +202,7 @@ DIGI delega un prefijo /56, lo que te da 256 subredes /64 para trabajar. Esto es
 </Prerequisite>
 
 <Callout type="tip" title="Otros ISPs que usan PPPoE">
-Esta configuración funciona con cualquier ISP basado en PPPoE que proporcione IPv6 vía DHCPv6-PD. Las diferencias clave entre ISPs suelen ser: el ID de VLAN (o ausencia de VLAN), el MTU negociado (normalmente 1480-1492, determinado por el servidor vía LCP), el formato de usuario y el tamaño del prefijo delegado (/48, /56 o /64). Ajusta los valores específicos de DIGI para tu ISP.
+Esta configuración funciona con cualquier ISP basado en PPPoE que proporcione IPv6 vía DHCPv6-PD. Las diferencias clave entre ISPs suelen ser: el ID de VLAN (o ausencia de VLAN), el MTU (1492 en un PPPoE estándar, 1500 si el ISP admite la RFC 4638), el formato de usuario y el tamaño del prefijo delegado (/48, /56 o /64). Ajusta los valores específicos de DIGI para tu ISP.
 </Callout>
 
 ---
@@ -242,7 +242,7 @@ DIGI requiere VLAN 20 tagging para el tráfico PPPoE. Crea la interfaz VLAN:
 
 ### ¿Por qué VLAN 20?
 
-DIGI utiliza [VLAN tagging 802.1Q](https://datatracker.ietf.org/doc/html/rfc3069) para separar diferentes servicios en su red. VLAN 20 es específicamente para el servicio de internet. Si conectas directamente sin VLAN tagging, la autenticación PPPoE fallará.
+DIGI utiliza [VLAN tagging 802.1Q](https://datatracker.ietf.org/doc/html/rfc3069) para separar diferentes servicios en su red. VLAN 20 es específicamente para el servicio de internet. Si falta la etiqueta, la autenticación PPPoE fallará. En algunas líneas la ONT quita la etiqueta antes de que llegue a tu router, como en la mía actual; en ese caso, sáltate también este paso.
 
 <Collapsible summary="¿Y si mi ISP no usa VLANs?">
 
@@ -278,6 +278,7 @@ Ahora crea el cliente PPPoE que se autenticará con DIGI:
     add-default-route=yes \
     use-peer-dns=yes \
     max-mtu=1500 \
+    max-mru=1500 \
     profile=default-encryption \
     disabled=no \
     comment="PPPoE client for ISP DIGI"
@@ -315,7 +316,12 @@ Ahora crea el cliente PPPoE que se autenticará con DIGI:
     <tr>
       <td>`max-mtu`</td>
       <td>1500</td>
-      <td>MTU máximo que acepta el cliente. DIGI negocia hasta 1480 vía LCP</td>
+      <td>Paquete más grande que el router enviará por PPPoE</td>
+    </tr>
+    <tr>
+      <td>`max-mru`</td>
+      <td>1500</td>
+      <td>Paquete más grande que el router anuncia que puede recibir. Sin él, el MTU puede bajar a 1480</td>
     </tr>
     <tr>
       <td>`profile`</td>
@@ -335,10 +341,63 @@ MikroTik incluye dos perfiles predefinidos:
 La mayoría de ISPs, incluido DIGI, funcionan con ambos perfiles. Usa `default-encryption` salvo que tu ISP requiera lo contrario. Puedes consultar los perfiles disponibles con `/ppp profile print`.
 </Collapsible>
 
-<Callout type="info" title="Consideraciones sobre el MTU">
-El parámetro `max-mtu` es el **límite superior** que el cliente está dispuesto a aceptar; no es el MTU real de la conexión. El MTU real lo determina el servidor PPPoE durante la [negociación LCP](https://datatracker.ietf.org/doc/html/rfc1661#section-6.1). El servidor de DIGI negocia el MTU a **1480** independientemente del valor de `max-mtu` configurado. Usar `max-mtu=1500` es seguro y deja margen al servidor para negociar un valor superior si algún día lo soporta.
+### Por qué RouterOS muestra 1480 en vez de 1500
 
-**Importante**: Cambiar `max-mtu` en un cliente PPPoE activo hace que RouterOS **reinicie la sesión**, provocando una breve desconexión (~3-5 segundos) mientras renegocia con el servidor.
+PPPoE añade 8 bytes a cada paquete, así que sobre Ethernet estándar de 1500 bytes deja 1492. La [RFC 4638](https://datatracker.ietf.org/doc/html/rfc4638) permite que los dos extremos acuerden tramas Ethernet algo mayores y recuperen los 1500 completos. En DIGI funciona en mi línea y en la de ignic, pero no necesariamente en todas: [en bandaancha.eu](https://bandaancha.eu/foros/soporte-baby-jumbo-fibra-1758137) alguien tiene 1500 en dos líneas de DIGI y no pasa de 1480 en una tercera.
+
+Cuando la sesión se levanta, RouterOS envía un paquete de prueba tan grande como el MTU. Si no vuelve una respuesta válida, baja el MTU a 1480 por su cuenta. Lo reproduje el 29 de diciembre de 2026 con dos routers virtuales con RouterOS 7.25.3, uno como servidor PPPoE que ofrecía 1500 y otro como cliente, sobre la VLAN 20:
+
+<Table title="Lo que negocia RouterOS con cada configuración">
+  <thead>
+    <tr>
+      <th scope="col">`max-mtu` / `max-mru`</th>
+      <th scope="col">Camino</th>
+      <th scope="col">Resultado en `monitor`</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1500 / sin poner</td>
+      <td>Deja pasar tramas grandes</td>
+      <td>`mtu: 1480`, `mru: 1492`</td>
+    </tr>
+    <tr>
+      <td>1500 / 1500</td>
+      <td>Deja pasar tramas grandes</td>
+      <td>`mtu: 1500`, `mru: 1500`</td>
+    </tr>
+    <tr>
+      <td>1500 / 1500</td>
+      <td>Descarta tramas grandes</td>
+      <td>`mtu: 1480`, `mru: 1500`</td>
+    </tr>
+    <tr>
+      <td>1492 / 1492</td>
+      <td>Descarta tramas grandes</td>
+      <td>`mtu: 1492`, `mru: 1492`</td>
+    </tr>
+  </tbody>
+</Table>
+
+La primera fila es lo que configuraba antes esta guía, y el resultado es exactamente el que mostraba mi línea antigua. Sin `max-mru`, el cliente anunciaba 1492, así que el servidor recortaba a 1492 su respuesta a la prueba de 1500 bytes y RouterOS la daba por fallida. Aquella línea ya no existe, así que no puedo confirmar que allí fuera la única causa.
+
+El `mru` te dice en qué caso estás:
+
+- **`mtu: 1480` y `mru: 1492`**: falta `max-mru`. Ponlo a 1500.
+- **`mtu: 1480` y `mru: 1500`**: el paquete de prueba se pierde. Comprueba que el L2MTU del puerto físico sea al menos 1512 (1500, más 8 de PPPoE, más 4 de la etiqueta VLAN) con `/interface ethernet print proplist=name,mtu,l2mtu`, y súbelo si no llega. [Este hilo del foro de MikroTik](https://forum.mikrotik.com/t/mikrotik-rb5009-mtu-and-l2mtu-settings-for-pppoe-with-mtu1500-support/274029) explica por qué el que importa es el L2MTU. Si sigue en 1480, la ONT o la red no dejan pasar esas tramas: pon los dos parámetros a 1492, que es mejor que quedarse en 1480.
+
+Para comprobar el resultado, envía un paquete de 1500 bytes que no se pueda fragmentar:
+
+<TerminalCommand title="Probar un paquete de tamaño completo">
+```bash
+/ping 1.1.1.1 size=1500 do-not-fragment count=3
+```
+</TerminalCommand>
+
+Desde un equipo Linux de la LAN, el equivalente es `ping -M do -s 1472 1.1.1.1`: 1472 bytes de datos más 28 de cabeceras.
+
+<Callout type="warning" title="Cambiar el MTU reinicia la sesión">
+Cambiar `max-mtu` o `max-mru` en un cliente PPPoE activo hace que RouterOS **reinicie la sesión**: cuenta con una breve desconexión (~3-5 segundos) y, en DIGI, con un prefijo IPv6 nuevo.
 </Callout>
 
 ---
@@ -402,15 +461,19 @@ Aquí es donde IPv6 se pone interesante. DIGI proporciona un prefijo /56 vía [D
     rapid-commit=no \
     comment="DHCPv6 client for ISP DIGI" \
     script=":delay 5s;
-/ipv6 address remove [find advertise=yes];
-/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;"
+:if ([:len [/ipv6 pool find name=pool6]] > 0) do={
+/ipv6 address remove [find from-pool=pool6 interface=bridge];
+/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;
+}"
 ```
 </Code>
 
-El script espera 5 segundos a que el pool se rellene, elimina cualquier dirección IPv6 anunciada anteriormente en el bridge y añade una nueva desde el pool actualizado. Como la dirección usa `advertise=yes`, RouterOS **crea automáticamente un ND prefix dinámico** para SLAAC; no es necesario gestionar manualmente los ND prefix.
+El script espera 5 segundos a que el pool se rellene, comprueba que existe, elimina la dirección IPv6 antigua del bridge y añade una nueva desde el pool actualizado. Solo toca la dirección del bridge que sale de `pool6`: hasta diciembre de 2026 esta guía eliminaba todas las direcciones con `advertise=yes`, lo que también borraba las de cualquier otra red, como una de IoT o de invitados. Como la dirección usa `advertise=yes`, RouterOS **crea automáticamente un ND prefix dinámico** para SLAAC; no es necesario gestionar manualmente los ND prefix.
 
 <Callout type="info" title="¿Por qué eliminar y volver a añadir?">
 Cuando el prefijo del ISP cambia (reconexión PPPoE, renovación de lease), la dirección antigua se vuelve inválida. El script garantiza que el bridge siempre tenga una dirección válida del pool actual. El flag `advertise=yes` hace que RouterOS anuncie automáticamente el prefijo `/64` correcto a los dispositivos LAN mediante Router Advertisements (SLAAC).
+
+Al probarlo con dos routers virtuales con RouterOS 7.25.3, una dirección con `from-pool=pool6` cambió al prefijo nuevo incluso sin el script. Lo mantengo porque no he probado versiones anteriores y porque es donde se engancha la [actualización del NAT](#port-forwarding-ipv6-con-actualización-automática-de-nat).
 </Callout>
 
 ---
@@ -537,7 +600,7 @@ Para la conectividad IPv4 de salida:
 
 ```
 Flags: X - disabled; R - running
- 0  R name="PPPoE_DIGI" max-mtu=1500 max-mru=auto mrru=disabled
+ 0  R name="PPPoE_DIGI" max-mtu=1500 max-mru=1500 mrru=disabled
       interface=VLAN_DIGI user="your_number@digi" password="****"
       profile=default-encryption keepalive-timeout=10
       service-name="" ac-name="" add-default-route=yes
@@ -553,7 +616,7 @@ Flags: X - disabled; R - running
 <Callout type="tip" title="Qué buscar">
 - **status=connected**: La sesión PPPoE está activa
 - **local-address**: Tu dirección IPv4 pública asignada por el ISP
-- **max-mtu**: Límite superior que acepta el cliente (1500). El MTU real se negocia por el servidor vía LCP (DIGI: 1480)
+- **max-mtu** y **max-mru**: los límites superiores que has configurado (1500). Los valores en uso los da el comando siguiente
 - Si `status=connecting` o `status=disconnected`, revisa las credenciales y la configuración de VLAN
 </Callout>
 
@@ -569,8 +632,8 @@ Flags: X - disabled; R - running
                status: connected
          service-name: ftth
               ac-name: ftth
-                  mtu: 1480
-                  mru: 1492
+                  mtu: 1500
+                  mru: 1500
         local-address: 79.117.xxx.xxx
        remote-address: 10.0.x.x
    local-ipv6-address: fe80::xxxx:xxxx:x:xx
@@ -581,7 +644,7 @@ Flags: X - disabled; R - running
 </TerminalSession>
 
 <Callout type="tip" title="Monitor vs Print">
-El comando `monitor` muestra los **valores negociados en tiempo real**: el MTU real (1480), MRU (1492), service name (`ftth`) y el nombre del access concentrator. Úsalo para verificar lo que realmente proporciona el servidor, a diferencia de `print detail` que muestra los parámetros configurados.
+El comando `monitor` muestra los **valores negociados en tiempo real**: el MTU real (1500), MRU (1500), service name (`ftth`) y el nombre del access concentrator. Úsalo para verificar lo que realmente proporciona el servidor, a diferencia de `print detail` que muestra los parámetros configurados.
 </Callout>
 
 ### Comprobar la delegación de prefijo IPv6
@@ -674,7 +737,8 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
 
 # ← CUSTOMIZE user and password (your ISP credentials)
 # ← CUSTOMIZE interface: use the ether port if there is no VLAN
-# max-mtu is only the upper limit; the server negotiates the actual MTU via LCP
+# max-mtu and max-mru go together: without max-mru the MTU can fall back to 1480
+# ← CUSTOMIZE both to 1492 if your ISP doesn't support RFC 4638
 /interface pppoe-client add \
     name=PPPoE_DIGI \
     interface=VLAN_DIGI \
@@ -683,6 +747,7 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
     add-default-route=yes \
     use-peer-dns=yes \
     max-mtu=1500 \
+    max-mru=1500 \
     profile=default-encryption \
     disabled=no \
     comment="PPPoE client for ISP DIGI"
@@ -711,8 +776,10 @@ Flags: X - disabled, I - invalid, D - dynamic, G - global, L - link-local
     rapid-commit=no \
     comment="DHCPv6 client for ISP DIGI" \
     script=":delay 5s;
-/ipv6 address remove [find advertise=yes];
-/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;"
+:if ([:len [/ipv6 pool find name=pool6]] > 0) do={
+/ipv6 address remove [find from-pool=pool6 interface=bridge];
+/ipv6 address add interface=bridge address=::1/64 from-pool=pool6 advertise=yes;
+}"
 
 # ───────────────────────────────────────────────────────────────────────────────
 # IPv6 ADDRESS FOR LAN
@@ -810,15 +877,10 @@ Dado que el prefijo delegado cambia en cada reconexión PPPoE, el `to-address` d
     comment="Auto-update IPv6 NAT when pool6 changes" \
     policy=read,write,policy,test \
     source={
-:local serverHost "1111:2222:3333:4444";  # ← CUSTOMIZE: your server's host portion
+:local serverHost ::1111:2222:3333:4444;  # ← CUSTOMIZE: your server's host portion
 :local poolprefix [/ipv6/pool get [find name=pool6] prefix];
-:local slashPos [:find $poolprefix "/"];
-:local prefix [:pick $poolprefix 0 $slashPos];
-:local prefixLen [:len $prefix];
-:if ([:pick $prefix ($prefixLen - 2) $prefixLen] = "::") do={
-    :set prefix [:pick $prefix 0 ($prefixLen - 1)];
-}
-:local serverIPv6 ($prefix . $serverHost);
+:local network [:toip6 [:pick $poolprefix 0 [:find $poolprefix "/"]]];
+:local serverIPv6 ($network | $serverHost);
 /ipv6/firewall/nat set [find comment="Web Server"] to-address=$serverIPv6;
 :log info ("IPv6 NAT updated: " . $serverIPv6);
 }
@@ -826,7 +888,7 @@ Dado que el prefijo delegado cambia en cada reconexión PPPoE, el `to-address` d
 </Code>
 
 <Callout type="important" title="Personalizar antes de usar">
-Sustituye `1111:2222:3333:4444` con la parte host estática de tu servidor (ver consejo más abajo). Sustituye `"Web Server"` con el comment exacto de tu regla NAT. Si tienes varias reglas, añade una línea `set [find comment="..."]` para cada una.
+Sustituye `::1111:2222:3333:4444` con la parte host estática de tu servidor, manteniendo los `::` iniciales (ver consejo más abajo). Sustituye `"Web Server"` con el comment exacto de tu regla NAT. Si tienes varias reglas, añade una línea `set [find comment="..."]` para cada una.
 </Callout>
 
 #### Cómo funciona el script
@@ -853,8 +915,8 @@ flowchart LR
 
 El script:
 1. Obtiene el prefijo actual de `pool6` (por ejemplo, `2001:db8:abcd:ef00::/56`)
-2. Elimina la notación de longitud (`/56`) y los `::` finales para aislar el prefijo de red
-3. Añade la parte host estática para formar la dirección IPv6 completa
+2. Elimina la notación de longitud (`/56`) y convierte el resto en una dirección IPv6
+3. La combina con la parte host estática mediante un OR bit a bit (`|`). Unir las dos como texto, como hacía esta guía hasta diciembre de 2026, produce una dirección no válida cuando el prefijo es corto, como `2001:db8:c::/56`, y la regla se queda con la antigua
 4. Actualiza todas las reglas dstnat coincidentes identificadas por su campo `comment`
 
 <Callout type="tip" title="Parte host estática">

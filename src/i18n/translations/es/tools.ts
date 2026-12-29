@@ -1220,7 +1220,7 @@ export const tools = {
     sectionMtu: "MTU",
     labelWanMtu: "MTU del WAN",
     hintWanMtu:
-      "En PPPoE suele ser 1492; algunos operadores negocian menos (DIGI: 1480). Míralo en actual-mtu con /interface print detail.",
+      "En PPPoE suele ser 1492, o 1500 si el operador admite la RFC 4638. Míralo en actual-mtu con /interface print detail.",
     labelEndpointFamily: "Familia del endpoint",
     optEndpointIpv4: "Solo IPv4 (registro A o IPv4 literal)",
     optEndpointDual: "IPv6 o dual-stack (AAAA, o un cliente que cambia de red)",

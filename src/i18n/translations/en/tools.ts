@@ -1201,7 +1201,7 @@ export const tools = {
     sectionMtu: "MTU",
     labelWanMtu: "WAN MTU",
     hintWanMtu:
-      "PPPoE usually gives 1492; some ISPs negotiate less (DIGI: 1480). Read actual-mtu in /interface print detail.",
+      "PPPoE usually gives 1492, or 1500 if the ISP supports RFC 4638. Read actual-mtu in /interface print detail.",
     labelEndpointFamily: "Endpoint family",
     optEndpointIpv4: "IPv4 only (A record or IPv4 literal)",
     optEndpointDual: "IPv6 or dual-stack (AAAA, or a roaming client)",
