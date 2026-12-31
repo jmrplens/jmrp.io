@@ -76,6 +76,16 @@ export const MAINTENANCE_REPOS = ACTIVE_REPOS.filter(
 export const OWNER = "jmrplens";
 
 /**
+ * The author's own projects whose repository now belongs to somebody else's
+ * account, as `owner/repo`. GitHub and ghchronicle see a repository of another
+ * owner, so its pull requests and issues come back as contributions to other
+ * people's projects. They are not: every query that counts those leaves these
+ * repositories out. arcane-mcp moved to the Arcane organization on 2026-12-31,
+ * and its 50 pull requests would have gone into the upstream totals.
+ */
+export const OWN_REPOS_ELSEWHERE = /** @type {const} */ (["getarcaneapp/mcp"]);
+
+/**
  * Validates a repo name is one of the shapes this module hard-codes (letters,
  * digits, dot, dash, underscore: GitHub's own repo-name alphabet), and
  * returns it quoted for a SQL `IN (...)` list.
