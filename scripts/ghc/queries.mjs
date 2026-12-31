@@ -29,8 +29,8 @@ import {
   ACTIVE_REPOS,
   ALL_ROSTER_REPOS,
   MAINTENANCE_REPOS,
-  OWNER,
   OWN_REPOS_ELSEWHERE,
+  OWNER,
   sqlFullNameList,
   sqlRepoList,
 } from "./roster.mjs";
