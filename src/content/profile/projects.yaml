@@ -475,9 +475,15 @@ projects:
       en: MCP server for federated search, citation and reading of books, research papers, comics, magazines and standards across the Library Genesis catalog and open-access sources. No account required.
       es: Servidor MCP para búsqueda federada, cita y lectura de libros, artículos de investigación, cómics, revistas y normas en el catálogo de Library Genesis y en fuentes de acceso abierto. Sin necesidad de cuenta.
 
-  # Published 2026-12-24 with v3.0.0. Its docs site states no `#software` node
-  # yet, so `summary` is this file's own copy: when the site adds one, make the
-  # two match. It gives a lower bound because the exact count (536 actions at
+  # Published 2026-12-24 with v3.0.0. The repository moved to the Arcane
+  # organization on 2026-12-31; the author still maintains it. Only `repo`,
+  # `docs` and `license` changed: `id` stays `arcane-mcp`, because the shared
+  # `@id` is https://github.com/jmrplens/arcane-mcp#software on both sites, and
+  # the packages keep their names. Its docs address may change again. BSD-3-Clause
+  # is what the repository and its site state; v3.2.0 and earlier were MIT.
+  # NEVER create a repository or fork named jmrplens/arcane-mcp: it would end
+  # GitHub's redirects. Its site copies `summary` word for word, so what this
+  # site adds goes in `note`. It gives a lower bound because the exact count (536 actions at
   # v3.0.0) follows Arcane's API. No `hosted` or `endpoint`: it talks to the
   # reader's own Arcane and has no public instance.
   - id: arcane-mcp
@@ -487,10 +493,10 @@ projects:
     applicationCategory: DeveloperApplication
     applicationSubCategory: Container Management
     language: Go
-    license: MIT
-    repo: https://github.com/jmrplens/arcane-mcp
-    docs: https://docs.jmrp.io/arcane-mcp/
-    docsEs: https://docs.jmrp.io/arcane-mcp/es/
+    license: BSD-3-Clause
+    repo: https://github.com/getarcaneapp/mcp
+    docs: https://getarcaneapp.github.io/mcp/
+    docsEs: https://getarcaneapp.github.io/mcp/es/
     kicker: MCP server · AI tooling
     operatingSystem: Linux, macOS, Windows
     registryId: io.github.jmrplens/arcane-mcp
@@ -513,11 +519,11 @@ projects:
     # 2026-12-29 from the project's own site: it answers a script with a
     # browser check, so its page was not read here.
     sameAs:
-      - https://glama.ai/mcp/servers/jmrplens/arcane-mcp
+      - https://glama.ai/mcp/servers/getarcaneapp/mcp
       - https://lobehub.com/mcp/jmrplens-arcane-mcp
       - https://grok-build.directory/plugins/arcane-mcp
       - https://hub.docker.com/r/jmrplens/arcane-mcp
-      - https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp
+      - https://github.com/users/jmrplens/packages/container/package/arcane-mcp
       - https://pkg.go.dev/github.com/jmrplens/arcane-mcp/v3
       - https://mcptoplist.com/server/io.github.jmrplens%2Farcane-mcp
       - https://mcpservers.org/servers/jmrplens/arcane-mcp
@@ -529,6 +535,9 @@ projects:
     summary:
       en: Model Context Protocol server for Arcane, the Docker management platform. It exposes every operation of Arcane's API, more than 500, as tools for AI assistants.
       es: Servidor Model Context Protocol para Arcane, la plataforma de gestión de Docker. Expone todas las operaciones de la API de Arcane, más de 500, como herramientas para asistentes de IA.
+    note:
+      en: The project is in the Arcane organization on GitHub. I maintain it, and it has its own releases, apart from Arcane's.
+      es: El proyecto está en la organización de Arcane en GitHub. Lo mantengo yo, y tiene sus propias versiones, aparte de las de Arcane.
 
   # Published 2026-09-15 with its first tag. `name` and `summary.en` are
   # verbatim the `#software` node its own site publishes, read from the live

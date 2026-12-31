@@ -499,6 +499,7 @@ function projectCardLines(
     `### ${p.name}`,
     "",
     p.summary[locale],
+    ...(p.note ? ["", p.note[locale]] : []),
     "",
     `- ${t("pages.projects.language")}: ${p.language}`,
     // No license line for a project in development that has not stated one:

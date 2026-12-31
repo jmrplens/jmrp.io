@@ -119,12 +119,12 @@ async function gh(url, init = {}) {
  * failing the run: the registry lists a consumer before it is published on
  * purpose, so the entry is already there on the day it appears.
  *
- * @param {{repo: string, dispatchWorkflow: string}} consumer - The target.
- * @param {string} owner - Repository owner.
+ * @param {{owner?: string, repo: string, dispatchWorkflow: string}} consumer - The target.
+ * @param {string} defaultOwner - Owner of a target that names none.
  * @returns {Promise<{repo: string, state: string, detail?: string}>} Outcome.
  */
-async function dispatchConsumer(consumer, owner) {
-  const { repo, dispatchWorkflow } = consumer;
+async function dispatchConsumer(consumer, defaultOwner) {
+  const { owner = defaultOwner, repo, dispatchWorkflow } = consumer;
 
   if (dryRun) {
     return { repo, state: "would dispatch", detail: dispatchWorkflow };
