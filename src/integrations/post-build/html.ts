@@ -6,7 +6,7 @@ import type { AstroIntegrationLogger } from "astro";
 import * as cheerio from "cheerio";
 import type { Element } from "domhandler";
 import { glob } from "glob";
-import { minify } from "html-minifier-terser";
+import { minify } from "html-minifier";
 
 import { runWithConcurrency } from "../../../scripts/utils/concurrency.mjs";
 import { BEACON_URL_PATH, publishVersionedBeacon } from "./beacon-version.js";
@@ -421,7 +421,7 @@ async function processSingleHtmlFile(
     minifyJS: true,
     ignoreCustomComments: [/^\* jmrp-beacon-hardened \*/, /^!/],
     sortAttributes: true,
-    sortClassName: true,
+    sortClassNames: true,
   });
 
   const $minified = cheerio.load(minifiedHtml);

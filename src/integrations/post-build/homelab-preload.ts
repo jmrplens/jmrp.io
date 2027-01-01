@@ -76,7 +76,7 @@ const SAFE_TOKEN = /^[\w.+/-]+$/;
  * Extracts the `<link rel="preload">` elements of one HTML document.
  *
  * Parsed with cheerio rather than a regular expression because the HTML has
- * been through `html-minifier-terser` by the time this runs, which reorders
+ * been through `html-minifier` by the time this runs, which reorders
  * nothing but does drop attribute quotes, and `rel` is a token list
  * (`rel="preload"` and `rel="preload prefetch"` both count).
  *
