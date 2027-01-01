@@ -33,7 +33,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ghHeaders } from "../download-sources.mjs";
-import { OWNER } from "./roster.mjs";
+import { OWN_REPOS_ELSEWHERE, OWNER } from "./roster.mjs";
 
 /** Verdicts file on the production host; override with `GHC_LANDED_PRS`. */
 export const DEFAULT_LANDED_PATH = "/var/lib/jmrp.io/ghc/landed-prs.json";
@@ -103,8 +103,9 @@ async function getJson(apiPath, fetchImpl, absent = []) {
  * @returns {Promise<{repo: string, number: number, comments: number, updatedAt: string}[]>} The candidates.
  */
 async function searchClosedUnmerged(fetchImpl) {
+  const own = OWN_REPOS_ELSEWHERE.map((repo) => ` -repo:${repo}`).join("");
   const query = encodeURIComponent(
-    `is:pr is:public is:closed is:unmerged author:${OWNER} -user:${OWNER}`,
+    `is:pr is:public is:closed is:unmerged author:${OWNER} -user:${OWNER}${own}`,
   );
   const found = [];
   for (let page = 1; ; page += 1) {

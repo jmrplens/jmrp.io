@@ -502,6 +502,9 @@ const faqNode =
                       <p class="proj-card__repo-name">{project.id}</p>
                     )}
                 <p class="proj-card__summary">{project.summary[locale]}</p>
+                {project.note && (
+                  <p class="proj-card__note">{project.note[locale]}</p>
+                )}
 
                 <dl class="proj-card__meta">
                   <div class="proj-card__meta-pair">
@@ -1042,6 +1045,13 @@ const faqNode =
       var(--color-accent) var(--a-12),
       transparent
     );
+  }
+
+  .proj-card__note {
+    margin: 0 0 var(--space-md);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+    color: var(--color-text-muted);
   }
 
   .proj-card__summary {

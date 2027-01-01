@@ -17,7 +17,9 @@
     "it as `not published` and moves on, so the entry is already there on the day",
     "it appears.",
     "",
-    "Adding a consumer is adding an entry here.",
+    "Adding a consumer is adding an entry here. `owner` on an entry is for a",
+    "repository outside the account: arcane-mcp moved to getarcaneapp/mcp on",
+    "2026-12-31.",
     "",
     "`rebuildByHand` lists the sites that splice the same node but are built and",
     "published by hand, so nothing here can dispatch them. The script only prints",
@@ -38,7 +40,8 @@
       "dispatchWorkflow": "pages.yml"
     },
     {
-      "repo": "arcane-mcp",
+      "owner": "getarcaneapp",
+      "repo": "mcp",
       "dispatchWorkflow": "pages.yml"
     },
     {

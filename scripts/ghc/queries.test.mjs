@@ -147,6 +147,12 @@ describe("dedupedContributionsCte", () => {
     }
   });
 
+  it("leaves out the author's own project kept in another account", () => {
+    const sql = dedupedContributionsCte();
+    assert.match(sql, /full_name NOT IN \('getarcaneapp\/mcp'\)/u);
+    assert.doesNotMatch(sql, /NOT IN[^)]*getarcaneapp\/arcane'/u);
+  });
+
   it("still takes the latest row, whatever its state", () => {
     assert.deepEqual(
       keptStates([

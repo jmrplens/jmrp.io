@@ -1097,6 +1097,13 @@ const ProjectEntry = z.object({
    */
   cardSummary: LocalizedString.optional(),
   /**
+   * One fact about the project the reader needs beside `summary`, such as who
+   * maintains it when its repository belongs to somebody else's organization.
+   * Shown on the /projects/ card and in its markdown twin. Display-only, like
+   * `cardSummary`: `summary` must stay word for word what the docs site states.
+   */
+  note: LocalizedString.optional(),
+  /**
    * More of what the project's own site states on the shared `#software`
    * node, restated so both publishers say the same: the other names it goes
    * by, the one line that tells it apart from other things with its name, and

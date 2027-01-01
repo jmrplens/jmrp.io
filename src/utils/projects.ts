@@ -101,6 +101,8 @@ export interface Project {
   summary: { en: string; es: string };
   /** Shorter homepage-card copy; see the schema in content.config.ts. */
   cardSummary?: { en: string; es: string };
+  /** One fact beside `summary`, for the card and the twin only. */
+  note?: { en: string; es: string };
   /** Further names its own site gives it; see the schema. */
   alternateName?: string[];
   /** The one line that tells it apart; see the schema. */

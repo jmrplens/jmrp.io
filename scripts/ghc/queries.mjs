@@ -29,6 +29,7 @@ import {
   ACTIVE_REPOS,
   ALL_ROSTER_REPOS,
   MAINTENANCE_REPOS,
+  OWN_REPOS_ELSEWHERE,
   OWNER,
   sqlFullNameList,
   sqlRepoList,
@@ -96,6 +97,9 @@ function medianOf(values) {
 // external-contrib: header/summary numbers (idea 0, 1)
 // ─────────────────────────────────────────────────────────────────────────
 
+/** SQL condition that drops the author's own projects kept in other accounts. */
+const NOT_OWN_ELSEWHERE = `full_name NOT IN (${sqlFullNameList(OWN_REPOS_ELSEWHERE)})`;
+
 /**
  * Deduplicated, latest-row-per-item view of `gh_external_contribution`,
  * shared by every query below that needs the full ledger. Open items are
@@ -115,7 +119,8 @@ function medianOf(values) {
  * the table also holds the discussions the account opened elsewhere
  * (`kind = 'discussion'`); every reader below counts pull requests and
  * issues, and the ledger maps any kind that is not `issue` to a pull
- * request, so the CTE keeps those two kinds only.
+ * request, so the CTE keeps those two kinds only. The author's projects that
+ * live in another account (`OWN_REPOS_ELSEWHERE`) are left out too.
  *
  * A closed pull request the project landed itself (`landed-prs.mjs`) comes
  * out as merged, merged when it was closed: here and nowhere else, so every
@@ -145,6 +150,7 @@ export function dedupedContributionsCte(landed = new Map()) {
     FROM gh_external_contribution
     WHERE time >= '2018-01-01' AND user = 'jmrplens'
       AND kind IN ('pull_request', 'issue')
+      AND ${NOT_OWN_ELSEWHERE}
   ), r AS (
     SELECT rn, time, kind, full_name, owner, number, seconds_open, comments,
       title, additions, deletions, changed_files,
@@ -424,6 +430,7 @@ export async function getAcceptedAnswers(config) {
     FROM gh_discussion_comment
     WHERE time >= now() - INTERVAL '3650 days'
       AND own = 'false' AND answers = 1 AND answered_by = 'jmrplens'
+      AND ${NOT_OWN_ELSEWHERE}
       AND coalesce(private, false) = false
     GROUP BY full_name, number, url
     ORDER BY answered_at DESC`;
@@ -569,7 +576,8 @@ export function shapeReportedAdvisories(stateRows, publishedRows) {
  */
 export async function getReportedAdvisories(config) {
   const window = `time >= now() - INTERVAL '3650 days'`;
-  const filter = `${window} AND "user" = '${OWNER}' AND owner <> '${OWNER}'`;
+  const filter = `${window} AND "user" = '${OWNER}' AND owner <> '${OWNER}'
+        AND ${NOT_OWN_ELSEWHERE}`;
   const [stateRows, publishedRows] = await Promise.all([
     queryInflux(
       `SELECT ghsa, advisory_state, time FROM gh_advisory_reported
@@ -600,6 +608,7 @@ export async function getDiscussionTotals(config) {
       count(DISTINCT full_name) AS repos
     FROM gh_discussion_comment
     WHERE own = 'false' AND time >= now() - INTERVAL '3650 days'
+      AND ${NOT_OWN_ELSEWHERE}
       AND coalesce(private, false) = false`;
   const [row] = await queryInflux(sql, config);
   return {
@@ -1134,6 +1143,7 @@ export async function getUpstreamLandedCommits(config) {
       min(time) AS first_landed, max(time) AS last_landed
     FROM gh_contribution_day_repo
     WHERE time >= '2008-01-01T00:00:00Z' AND own = 'false'
+      AND ${NOT_OWN_ELSEWHERE}
       AND coalesce(repo_private, false) = false
     GROUP BY full_name ORDER BY last_landed DESC`;
   const rows = await queryInflux(sql, config);
