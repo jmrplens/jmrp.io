@@ -7187,8 +7187,8 @@ packages:
   tar-stream@3.2.2:
     resolution: {integrity: sha512-+8NeqHRjQWH9nYlwo2gamAMImZCVzI4UoEgDpWorBt9OEfppiZn+uSkskzQKPWIZyji/C8fpWO7u69G0DX0tbg==}
 
-  tar@8.1.12:
-    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
+  tar@8.2.4:
+    resolution: {integrity: sha512-AuMVS/ogNu+hQOm99w0Xp5ploZmO7EbPxXEV7hwy3E5IWj5eRdoO8CaXRdHHhascsTVN7DcGrVTb/YWpOajjiw==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -9284,7 +9284,7 @@ snapshots:
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.6
-      tar: 8.1.12
+      tar: 8.2.4
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -10626,7 +10626,7 @@ snapshots:
     dependencies:
       '@vercel/build-utils': 15.16.0
       smol-toml: 1.9.1
-      tar: 8.1.12
+      tar: 8.2.4
     optional: true
 
   '@vercel/detect-agent@2.0.2':
@@ -10691,7 +10691,7 @@ snapshots:
       path-to-regexp: 9.0.1
       semver: 7.8.6
       stat-mode: 0.3.0
-      tar: 8.1.12
+      tar: 8.2.4
       tinyexec: 0.3.2
       tree-kill: 1.2.2
       uid-promise: 1.0.0
@@ -15613,7 +15613,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.1.12:
+  tar@8.2.4:
     optional: true
 
   teex@1.0.1:
