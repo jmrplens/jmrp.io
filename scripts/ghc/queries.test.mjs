@@ -11,6 +11,7 @@ import {
   compareVersionTags,
   dedupedContributionsCte,
   influxTimeToIso,
+  ownRows,
   pickLatestReleases,
   shapeReportedAdvisories,
 } from "./queries.mjs";
@@ -160,6 +161,35 @@ describe("dedupedContributionsCte", () => {
         [1, "open", "2026-12-02T00:00:00"],
       ]),
       [[1, "open"]],
+    );
+  });
+});
+
+describe("ownRows", () => {
+  const sql = ownRows("gh_repo").replaceAll(/\s+/gu, " ");
+
+  it("gives a moved repository its roster name in the three columns", () => {
+    for (const [column, value] of [
+      ["owner", "jmrplens"],
+      ["repo", "arcane-mcp"],
+      ["full_name", "jmrplens/arcane-mcp"],
+    ]) {
+      assert.ok(
+        sql.includes(
+          `CASE full_name WHEN 'getarcaneapp/mcp' THEN '${value}' ELSE ${column} END AS ${column}`,
+        ),
+        column,
+      );
+    }
+  });
+
+  it("reads each name on its side of the move, so no row counts twice", () => {
+    const at = "'2026-12-31T18:10:00Z'";
+    assert.ok(
+      sql.includes(`NOT (full_name = 'jmrplens/arcane-mcp' AND time >= ${at})`),
+    );
+    assert.ok(
+      sql.includes(`NOT (full_name = 'getarcaneapp/mcp' AND time < ${at})`),
     );
   });
 });

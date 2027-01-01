@@ -29,6 +29,7 @@ import {
   ACTIVE_REPOS,
   ALL_ROSTER_REPOS,
   MAINTENANCE_REPOS,
+  MOVED_REPOS,
   OWN_REPOS_ELSEWHERE,
   OWNER,
   sqlFullNameList,
@@ -96,6 +97,40 @@ function medianOf(values) {
 // ─────────────────────────────────────────────────────────────────────────
 // external-contrib: header/summary numbers (idea 0, 1)
 // ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * A table of the account's own repositories, with the moved ones (see
+ * `MOVED_REPOS`) under their roster name throughout: `owner`, `repo` and
+ * `full_name` read as if the repository had never moved. Use it in place of the
+ * table name in every query about the roster.
+ *
+ * @param {string} table - Table name; it must carry the three columns.
+ * @returns {string} A parenthesized subquery, to alias where needed.
+ */
+export function ownRows(table) {
+  /**
+   * One column's `REPLACE` item: the roster's value for a moved repository.
+   *
+   * @param {"owner" | "repo" | "full_name"} column - Column to rewrite.
+   * @param {(moved: (typeof MOVED_REPOS)[number]) => string} value - Its value.
+   * @returns {string} The column's `REPLACE` item.
+   */
+  const rewrite = (column, value) =>
+    `CASE full_name ${MOVED_REPOS.map(
+      (moved) => `WHEN '${moved.fullName}' THEN '${value(moved)}'`,
+    ).join(" ")} ELSE ${column} END AS ${column}`;
+  const cut = MOVED_REPOS.map(
+    (
+      moved,
+    ) => `NOT (full_name = '${OWNER}/${moved.repo}' AND time >= '${moved.movedAt}')
+        AND NOT (full_name = '${moved.fullName}' AND time < '${moved.movedAt}')`,
+  ).join(" AND ");
+  return `(SELECT * REPLACE (
+        ${rewrite("owner", () => OWNER)},
+        ${rewrite("repo", (moved) => moved.repo)},
+        ${rewrite("full_name", (moved) => `${OWNER}/${moved.repo}`)}
+      ) FROM ${table} WHERE ${cut})`;
+}
 
 /** SQL condition that drops the author's own projects kept in other accounts. */
 const NOT_OWN_ELSEWHERE = `full_name NOT IN (${sqlFullNameList(OWN_REPOS_ELSEWHERE)})`;
@@ -651,7 +686,7 @@ export async function getCommunityIssueContributors(config) {
   // be added here, in the WHERE clause, not to KNOWN_BOT_LOGINS.
   const sql = `SELECT repo, count(DISTINCT number) AS issues,
       count(DISTINCT author_login) AS people
-    FROM gh_issue
+    FROM ${ownRows("gh_issue")}
     WHERE time >= '2008-01-01' AND owner = '${OWNER}'
       AND repo IN (${sqlRepoList(ALL_ROSTER_REPOS)})
       AND author_login <> '${OWNER}' AND author_login NOT LIKE '%[bot]'
@@ -683,7 +718,7 @@ export async function getCommunityPrContributors(config) {
   const sql = `SELECT repo, count(DISTINCT number) AS prs,
       count(DISTINCT author_login) AS people,
       string_agg(DISTINCT author_login, ',') AS authors
-    FROM gh_pull_request
+    FROM ${ownRows("gh_pull_request")}
     WHERE time >= '2008-01-01' AND owner = '${OWNER}'
       AND repo IN (${sqlRepoList(ALL_ROSTER_REPOS)})
       AND author_login <> '${OWNER}'
@@ -774,12 +809,12 @@ export async function getStars(config, repos = ACTIVE_REPOS) {
   const roster = sqlRepoList(repos);
   const sql = `WITH r AS (
       SELECT repo, stars, ROW_NUMBER() OVER (PARTITION BY repo ORDER BY time DESC) AS rn
-      FROM gh_repo
+      FROM ${ownRows("gh_repo")}
       WHERE time >= now() - INTERVAL '3 days' AND owner = '${OWNER}'
         AND visibility = 'public' AND repo IN (${roster})
     ), s AS (
       SELECT repo, sum(stars) AS stars_30d
-      FROM gh_star_day
+      FROM ${ownRows("gh_star_day")}
       WHERE time >= now() - INTERVAL '30 days' AND owner = '${OWNER}' AND repo IN (${roster})
       GROUP BY repo
     )
@@ -820,7 +855,7 @@ export async function getLatestRelease(
 ) {
   const roster = sqlRepoList(repos);
   const sql = `SELECT repo, tag, time
-    FROM gh_release_published
+    FROM ${ownRows("gh_release_published")}
     WHERE time >= now() - INTERVAL '3650 days'
       AND owner = '${OWNER}' AND prerelease = false
       AND repo IN (${roster})`;
@@ -972,12 +1007,12 @@ export async function getHeaderActivityBand(config) {
   const starsSql = `SELECT sum(stars) AS stars, sum(forks) AS forks, count(*) AS repos
     FROM (
       SELECT *, ROW_NUMBER() OVER (PARTITION BY repo ORDER BY time DESC) AS rn
-      FROM gh_repo_total
+      FROM ${ownRows("gh_repo_total")}
       WHERE time >= now() - INTERVAL '3 days' AND owner = '${OWNER}' AND repo IN (${fullRoster})
     ) WHERE rn = 1 AND visibility = 'public'`;
   const [starsRow] = await queryInflux(starsSql, config);
 
-  const stars30dSql = `SELECT sum(stars) AS n FROM gh_star_day
+  const stars30dSql = `SELECT sum(stars) AS n FROM ${ownRows("gh_star_day")}
     WHERE time >= now() - INTERVAL '30 days' AND owner = '${OWNER}' AND repo IN (${activeRoster})`;
   const [stars30dRow] = await queryInflux(stars30dSql, config);
 
@@ -985,7 +1020,7 @@ export async function getHeaderActivityBand(config) {
       count(DISTINCT repo || '@' || tag) AS rel_90d,
       count(DISTINCT CASE WHEN time >= now() - INTERVAL '30 days'
         THEN repo || '@' || tag END) AS rel_30d
-    FROM gh_release_published
+    FROM ${ownRows("gh_release_published")}
     WHERE time >= now() - INTERVAL '90 days' AND owner = '${OWNER}'
       AND repo IN (${activeRoster})`;
   const [releasesRow] = await queryInflux(releasesSql, config);
@@ -1058,8 +1093,8 @@ export async function getActivityBand(config) {
 export async function getMaintenanceActiveDays(config, repos = ACTIVE_REPOS) {
   const roster = sqlRepoList(repos);
   const sql = `SELECT repo, contributions AS commits_12m, days AS active_days
-    FROM gh_contribution_repo
-    WHERE time = (SELECT max(time) FROM gh_contribution_repo WHERE time >= now() - INTERVAL '10 days')
+    FROM ${ownRows("gh_contribution_repo")}
+    WHERE time = (SELECT max(time) FROM ${ownRows("gh_contribution_repo")} WHERE time >= now() - INTERVAL '10 days')
       AND owner = '${OWNER}' AND kind = 'commits' AND repo IN (${roster})
     ORDER BY days DESC`;
   const rows = await queryInflux(sql, config);
@@ -1088,7 +1123,7 @@ export async function getMaintenanceActiveDays(config, repos = ACTIVE_REPOS) {
 export async function getLastOwnerCommit(config, repos = ACTIVE_REPOS) {
   const roster = sqlRepoList(repos);
   const sql = `SELECT repo, max(time) AS last_commit
-    FROM gh_commit
+    FROM ${ownRows("gh_commit")}
     WHERE time >= now() - INTERVAL '5000 days' AND owner = '${OWNER}'
       AND commit_author = '${OWNER}' AND repo IN (${roster})
     GROUP BY repo ORDER BY last_commit DESC`;
@@ -1114,7 +1149,7 @@ export async function getLastOwnerCommit(config, repos = ACTIVE_REPOS) {
 export async function getLastOwnerActivity(config, repos = ACTIVE_REPOS) {
   const roster = sqlRepoList(repos);
   const sql = `SELECT repo, max(CASE WHEN actor_login = '${OWNER}' THEN time END) AS last_owner_activity
-    FROM gh_repo_activity
+    FROM ${ownRows("gh_repo_activity")}
     WHERE time >= now() - INTERVAL '5000 days' AND owner = '${OWNER}' AND repo IN (${roster})
     GROUP BY repo`;
   const rows = await queryInflux(sql, config);
@@ -1185,14 +1220,14 @@ export async function getCiMatrix(config, repos = MAINTENANCE_REPOS) {
   const roster = sqlRepoList(repos);
   const sql = `WITH lr AS (
       SELECT repo, max(run_id) AS rid
-      FROM gh_workflow_run
+      FROM ${ownRows("gh_workflow_run")}
       WHERE time >= now() - INTERVAL '180 days' AND head_branch = 'main' AND event = 'push'
         AND (workflow LIKE '%/ci.yml' OR name IN ('CI', 'Python CI', 'Tests'))
         AND conclusion = 'success' AND repo IN (${roster})
       GROUP BY repo
     )
     SELECT j.repo, count(*) AS jobs, string_agg(DISTINCT j.labels, '|') AS labels
-    FROM gh_workflow_job j
+    FROM ${ownRows("gh_workflow_job")} j
     JOIN lr ON j.repo = lr.repo AND j.run_id = lr.rid
     WHERE j.time >= now() - INTERVAL '181 days' AND j.conclusion <> 'skipped'
     GROUP BY j.repo ORDER BY jobs DESC`;
@@ -1222,7 +1257,7 @@ export async function getCiPassRate(config, repos = MAINTENANCE_REPOS) {
   const sql = `SELECT repo,
       count(*) FILTER (WHERE conclusion = 'success') AS ok,
       count(*) FILTER (WHERE conclusion IN ('failure', 'timed_out', 'startup_failure')) AS ko
-    FROM gh_workflow_run
+    FROM ${ownRows("gh_workflow_run")}
     WHERE time >= now() - INTERVAL '90 days' AND repo IN (${roster})
       AND head_branch = 'main' AND event IN ('push', 'schedule')
       AND workflow NOT LIKE '%${CI_WORKFLOW_EXCLUDE_LIKE}%'
@@ -1257,7 +1292,7 @@ export async function getCodeQlCoverage(config, repos = MAINTENANCE_REPOS) {
   const sql = `WITH r AS (
       SELECT repo, category, time,
         ROW_NUMBER() OVER (PARTITION BY repo, category ORDER BY time DESC) AS rn
-      FROM gh_code_scanning_analysis
+      FROM ${ownRows("gh_code_scanning_analysis")}
       WHERE time >= now() - INTERVAL '30 days' AND ref = 'main' AND tool = 'CodeQL'
         AND repo IN (${roster})
     )
@@ -1289,7 +1324,7 @@ export async function getCodeQlCoverage(config, repos = MAINTENANCE_REPOS) {
 export async function getDependabotFixed(config, repos = MAINTENANCE_REPOS) {
   const roster = sqlRepoList(repos);
   const sql = `SELECT repo, seconds_to_resolve
-    FROM gh_dependabot_alert_item
+    FROM ${ownRows("gh_dependabot_alert_item")}
     WHERE time >= now() - INTERVAL '3000 days' AND alert_state = 'fixed' AND repo IN (${roster})`;
   const rows = await queryInflux(sql, config);
 
@@ -1338,29 +1373,29 @@ export async function getRepoHygiene(config, repos = MAINTENANCE_REPOS) {
   const roster = sqlRepoList(repos);
 
   const policySql = `WITH l AS (
-      SELECT full_name, file, max(time) AS t FROM gh_policy_file
+      SELECT full_name, file, max(time) AS t FROM ${ownRows("gh_policy_file")}
       WHERE time >= now() - INTERVAL '3000 days' GROUP BY full_name, file
     )
     SELECT p.repo, string_agg(CASE WHEN p.present THEN p.file END, ',') AS present
-    FROM gh_policy_file p
+    FROM ${ownRows("gh_policy_file")} p
     JOIN l ON p.full_name = l.full_name AND p.file = l.file AND p.time = l.t
     WHERE p.repo IN (${roster}) AND lower(p.file) <> 'funding'
     GROUP BY p.repo`;
   const policyRows = await queryInflux(policySql, config);
 
   const rulesetSql = `SELECT repo, string_agg(DISTINCT rule, ',') AS rules
-    FROM gh_ruleset_rule
+    FROM ${ownRows("gh_ruleset_rule")}
     WHERE time >= now() - INTERVAL '2 days' AND repo IN (${roster})
     GROUP BY repo`;
   const rulesetRows = await queryInflux(rulesetSql, config);
 
   const classicSql = `SELECT repo, requires_status_checks, requires_linear_history
-    FROM gh_branch_protection
+    FROM ${ownRows("gh_branch_protection")}
     WHERE time >= now() - INTERVAL '2 days' AND pattern = 'main' AND repo IN (${roster})`;
   const classicRows = await queryInflux(classicSql, config);
 
   const ecosystemSql = `SELECT repo, string_agg(DISTINCT ecosystem, ',') AS ecosystems
-    FROM gh_dependabot_ecosystem
+    FROM ${ownRows("gh_dependabot_ecosystem")}
     WHERE time >= now() - INTERVAL '3000 days' AND repo IN (${roster})
     GROUP BY repo`;
   const ecosystemRows = await queryInflux(ecosystemSql, config);
@@ -1425,7 +1460,7 @@ export async function getDocsPublished(config, fullNames) {
   const sql = `SELECT full_name,
       max(time) FILTER (WHERE success) AS last_publish,
       count(*) FILTER (WHERE time >= now() - INTERVAL '90 days' AND success) AS deploys_90d
-    FROM gh_deployment
+    FROM ${ownRows("gh_deployment")}
     WHERE time >= now() - INTERVAL '4000 days' AND environment = 'github-pages'
       AND full_name IN (${roster})
     GROUP BY full_name ORDER BY last_publish DESC`;

@@ -1,5 +1,5 @@
 /**
- * Guards the repo allowlist and its SQL/token helpers — the privacy
+ * Guards the repo allowlist and its SQL/token helpers: the privacy
  * boundary every ghchronicle query relies on (never a deny-list, never an
  * open `GROUP BY owner`).
  *
@@ -13,7 +13,9 @@ import {
   ACTIVE_REPOS,
   ALL_ROSTER_REPOS,
   ARCHIVED_REPOS,
+  githubFullName,
   MAINTENANCE_REPOS,
+  MOVED_REPOS,
   projectTokenId,
   sqlFullNameList,
   sqlRepoList,
@@ -81,4 +83,15 @@ test("projectTokenId derives the documented examples", () => {
 test("projectTokenId never collides across the active roster", () => {
   const ids = ACTIVE_REPOS.map(projectTokenId);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test("githubFullName names the new owner of a moved repository only", () => {
+  assert.equal(githubFullName("arcane-mcp"), "getarcaneapp/mcp");
+  assert.equal(githubFullName("libgen-mcp"), "jmrplens/libgen-mcp");
+});
+
+test("every moved repository is still on the roster", () => {
+  for (const { repo } of MOVED_REPOS) {
+    assert.ok(ALL_ROSTER_REPOS.includes(repo), repo);
+  }
 });

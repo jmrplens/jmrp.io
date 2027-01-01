@@ -17,7 +17,7 @@
 
 import { ghHeaders } from "../download-sources.mjs";
 import { pickLatestReleases, releaseAgeDays } from "./queries.mjs";
-import { ACTIVE_REPOS, OWNER } from "./roster.mjs";
+import { ACTIVE_REPOS, githubFullName } from "./roster.mjs";
 
 /** Releases per page, GitHub's maximum. */
 const RELEASES_PER_PAGE = 100;
@@ -34,7 +34,7 @@ const TIMEOUT_MS = 15_000;
 /**
  * Fetches one repository's published stable releases.
  *
- * @param {string} repo - Bare repository name under {@link OWNER}.
+ * @param {string} repo - Roster name of the repository.
  * @param {number} nowMs - Clock, for the age.
  * @param {typeof fetch} fetchImpl - Injectable `fetch`.
  * @returns {Promise<{repo: string, tag: string, publishedAt: string, ageDays: number}[]>} Its releases.
@@ -64,14 +64,14 @@ async function fetchStableReleases(repo, nowMs, fetchImpl) {
 /**
  * One page of a repository's releases, as GitHub returns them.
  *
- * @param {string} repo - Bare repository name under {@link OWNER}.
+ * @param {string} repo - Roster name of the repository.
  * @param {number} page - Page number, from 1.
  * @param {typeof fetch} fetchImpl - Injectable `fetch`.
  * @returns {Promise<{tag_name: string, published_at: string | null, draft: boolean, prerelease: boolean}[]>} The page.
  */
 async function fetchReleasePage(repo, page, fetchImpl) {
   const res = await fetchImpl(
-    `https://api.github.com/repos/${OWNER}/${repo}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}`,
+    `https://api.github.com/repos/${githubFullName(repo)}/releases?per_page=${RELEASES_PER_PAGE}&page=${page}`,
     { headers: ghHeaders(), signal: AbortSignal.timeout(TIMEOUT_MS) },
   );
   if (!res.ok) throw new Error(`GitHub ${repo} releases: ${res.status}`);

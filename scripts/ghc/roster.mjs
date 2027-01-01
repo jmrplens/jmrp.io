@@ -76,14 +76,42 @@ export const MAINTENANCE_REPOS = ACTIVE_REPOS.filter(
 export const OWNER = "jmrplens";
 
 /**
- * The author's own projects whose repository now belongs to somebody else's
- * account, as `owner/repo`. GitHub and ghchronicle see a repository of another
- * owner, so its pull requests and issues come back as contributions to other
- * people's projects. They are not: every query that counts those leaves these
- * repositories out. arcane-mcp moved to the Arcane organization on 2026-12-31,
- * and its 50 pull requests would have gone into the upstream totals.
+ * The author's own projects whose repository now belongs to another account.
+ * `repo` is the name the roster and `projects.yaml` keep using.
+ *
+ * GitHub and ghchronicle see a repository of somebody else, which breaks two
+ * things. Its pull requests and issues come back as contributions to other
+ * people's projects, and they are not: every query that counts those leaves
+ * these repositories out ({@link OWN_REPOS_ELSEWHERE}). And its rows change
+ * name from one sweep to the next: `ownRows()` in `queries.mjs` joins the two
+ * halves, the old name's rows before `movedAt` and the new name's from then on.
+ * A strict cut, because ghchronicle can write part of the history again under
+ * the new name, and each of those rows would count twice.
+ *
+ * arcane-mcp moved to the Arcane organization on 2026-12-31: its last row under
+ * the old name is a run of 18:09 UTC.
  */
-export const OWN_REPOS_ELSEWHERE = /** @type {const} */ (["getarcaneapp/mcp"]);
+export const MOVED_REPOS = /** @type {const} */ ([
+  {
+    repo: "arcane-mcp",
+    fullName: "getarcaneapp/mcp",
+    movedAt: "2026-12-31T18:10:00Z",
+  },
+]);
+
+/** Where the {@link MOVED_REPOS} live now, as `owner/repo`. */
+export const OWN_REPOS_ELSEWHERE = MOVED_REPOS.map((moved) => moved.fullName);
+
+/**
+ * Where a roster repository lives on GitHub today.
+ *
+ * @param {string} repo - Roster name.
+ * @returns {string} `owner/repo`.
+ */
+export function githubFullName(repo) {
+  const moved = MOVED_REPOS.find((entry) => entry.repo === repo);
+  return moved?.fullName ?? `${OWNER}/${repo}`;
+}
 
 /**
  * Validates a repo name is one of the shapes this module hard-codes (letters,
