@@ -14,6 +14,8 @@
 
 import process from "node:process";
 
+import { githubFullName } from "./ghc/roster.mjs";
+
 const UA = "jmrp.io-build (https://jmrp.io/)";
 const GITHUB_API = "https://api.github.com";
 
@@ -246,7 +248,7 @@ export function ghHeaders(token) {
  */
 async function fetchReleasesPage(repo, page, token) {
   const res = await fetch(
-    `${GITHUB_API}/repos/${OWNER}/${repo}/releases?per_page=100&page=${page}`,
+    `${GITHUB_API}/repos/${githubFullName(repo)}/releases?per_page=100&page=${page}`,
     { headers: ghHeaders(token), signal: AbortSignal.timeout(15_000) },
   );
   if (!res.ok) throw new Error(`GitHub ${repo} releases: ${res.status}`);
