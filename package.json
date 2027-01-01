@@ -108,7 +108,7 @@
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-unicorn": "^81.0.2",
-    "glob": "^15.0.9",
+    "glob": "^15.0.14",
     "hast-util-from-html-isomorphic": "^2.0.0",
     "he": "^2.0.0",
     "html-minifier": "^5.8.6",
